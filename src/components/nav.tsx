@@ -1,0 +1,88 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+export const NAV = [
+  { href: "/", label: "Сьогодні", icon: "M3 12l9-8 9 8M5 10v10h14V10" },
+  { href: "/routes", label: "Напрямки", icon: "M4 17h16M4 7h16M8 3v18M16 3v18" },
+  { href: "/fleet", label: "Автопарк", icon: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z" },
+  { href: "/drivers", label: "Водії", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" },
+  { href: "/documents", label: "Документи", icon: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" },
+  { href: "/expenses", label: "Витрати", icon: "M3 7h18v12H3zM3 11h18M7 15h3" },
+  { href: "/calendar", label: "Календар", icon: "M4 6h16v15H4zM4 10h16M9 3v5M15 3v5" },
+];
+
+// На телефоні внизу вміщується 5 пунктів; решта — у верхньому меню.
+const MOBILE = ["/", "/fleet", "/drivers", "/documents", "/calendar"];
+
+function Icon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
+
+function isActive(path: string, href: string) {
+  return href === "/" ? path === "/" : path.startsWith(href);
+}
+
+export function SideNav() {
+  const path = usePathname();
+  return (
+    <nav className="flex flex-col gap-0.5">
+      {NAV.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+            isActive(path, item.href) ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"
+          }`}
+        >
+          <Icon d={item.icon} />
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function BottomNav() {
+  const path = usePathname();
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      {NAV.filter((n) => MOBILE.includes(n.href)).map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
+            isActive(path, item.href) ? "text-zinc-900" : "text-zinc-400"
+          }`}
+        >
+          <Icon d={item.icon} />
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function MobileExtraNav() {
+  const path = usePathname();
+  return (
+    <div className="flex gap-1 overflow-x-auto lg:hidden">
+      {NAV.filter((n) => !MOBILE.includes(n.href)).map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
+            isActive(path, item.href) ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
+          }`}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
