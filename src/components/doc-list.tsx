@@ -53,7 +53,7 @@ export function DocList({
                     </div>
                     <div className="flex items-center gap-2">
                       <ExpiryBadge date={doc.expires_on} today={today} />
-                      <span className="text-xs text-zinc-400 group-open:hidden">замінити ▾</span>
+                      <span className="hidden text-xs text-zinc-400 group-open:hidden sm:inline">замінити ▾</span>
                     </div>
                   </summary>
                   <div className="mt-3 rounded-xl bg-zinc-50 p-3">
