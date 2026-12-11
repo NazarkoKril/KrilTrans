@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EventForm } from "@/components/forms";
-import { Badge, Disclosure, PageHeader } from "@/components/ui";
+import { Badge, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { rescheduleEvent, toggleEventDone } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { addDays, daysBetween, eventsBetween, formatDate } from "@/lib/domain";
@@ -57,6 +57,9 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         </Disclosure>
       </div>
 
+      {events.length === 0 && docEnds.length === 0 && (
+        <div className="mb-3 md:hidden"><Empty>На ці два тижні нічого не заплановано</Empty></div>
+      )}
       <div className="grid gap-2 md:grid-cols-7">
         {WEEKDAYS.map((w) => (
           <div key={w} className="hidden px-1 text-xs font-medium text-zinc-500 md:block">{w}</div>
