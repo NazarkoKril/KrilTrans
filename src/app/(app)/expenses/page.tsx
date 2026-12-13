@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ActItem, ActUpload } from "@/components/acts";
 import { ExpenseForm, IncomeForm, RateForm } from "@/components/forms";
 import { History } from "@/components/history";
 import { Badge, Card, Disclosure, Empty, PageHeader } from "@/components/ui";
@@ -25,6 +26,12 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   const d = await loadAll();
   const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : d.today.slice(0, 7);
   const shown = d.direction === "all" ? d.directions : d.directions.filter((x) => x.id === d.direction);
+  const highlight = typeof sp.act === "string" ? sp.act : null;
+  const back = `/expenses?month=${month}`;
+  const visible = (dir: string | null) => d.direction === "all" || dir === null || dir === d.direction;
+  const review = d.acts.filter((a) => a.status === "review" && visible(a.direction_id));
+  const monthActs = d.acts.filter((a) => a.status !== "review" && visible(a.direction_id) && a.period_to && inMonth(a.period_to, month));
+  const linesOf = (id: string) => d.actLines.filter((l) => l.act_id === id);
 
   return (
     <>
@@ -40,13 +47,46 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
       />
 
       <div className="mb-6 grid gap-3 md:grid-cols-2">
-        <Disclosure label="＋ Внести дохід за тиждень (зі звіту замовника)">
+        <Disclosure label="＋ Внести дохід вручну (якщо акту немає)">
           <IncomeForm vehicles={d.vehicles} back="/expenses" />
         </Disclosure>
         <Disclosure label="＋ Внести витрату">
           <ExpenseForm vehicles={d.allVehicles} directions={d.directions} back="/expenses" />
         </Disclosure>
       </div>
+
+      <section id="acts" className="tile mb-8 min-w-0 scroll-mt-24 p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Акти від замовника</h2>
+            <p className="text-xs text-zinc-500">
+              Акти приходять з пошти самі: програма знаходить фуру за номером, перевіряє суми й ставку і зараховує дохід.
+              Можна завантажити й вручну (Excel).
+            </p>
+          </div>
+          <ActUpload back={back} />
+        </div>
+        {review.length > 0 && (
+          <div className="mb-4 rounded-2xl bg-amber-50/60 p-3">
+            <h3 className="mb-1 text-sm font-semibold text-amber-900">Потрібно перевірити: {review.length}</h3>
+            {review.map((a) => (
+              <ActItem key={a.id} act={a} lines={linesOf(a.id)} vehicles={d.vehicles} back={back} open />
+            ))}
+          </div>
+        )}
+        <h3 className="text-sm font-medium text-zinc-500">
+          За {monthName(month)}: {monthActs.length} актів
+        </h3>
+        {monthActs.length === 0 ? (
+          <Empty>Актів за цей місяць ще немає</Empty>
+        ) : (
+          <div>
+            {monthActs.map((a) => (
+              <ActItem key={a.id} act={a} lines={linesOf(a.id)} vehicles={d.vehicles} back={back} open={a.id === highlight} />
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="space-y-10">
         {shown.map((dir) => {
@@ -56,7 +96,8 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           const revenue = revenueFor(income, d.kmRates);
           const spent = expenseTotal(expenses);
           const km = income.reduce((s, x) => s + x.km, 0);
-          const fromReport = income.filter((x) => x.amount != null).length;
+          const fromActs = income.filter((x) => x.act_id).length;
+          const estimated = income.filter((x) => x.amount == null).length;
           const trucks = d.vehicles.filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
           const generalRate = rateOn(d.kmRates, dir.id, "", d.today);
           const ownRates = d.vehicles
@@ -94,7 +135,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                   <div className="text-sm text-zinc-500">Дохід</div>
                   <div className="text-3xl font-semibold tracking-tight tabular-nums">{formatMoney(revenue, cur)}</div>
                   <div className="mt-1 text-xs text-zinc-500">
-                    {km.toLocaleString("uk-UA")} закритих км · {fromReport} з {income.length} записів зі звіту замовника, решта за ставкою
+                    {km.toLocaleString("uk-UA", { maximumFractionDigits: 0 })} км · з актів: {fromActs}{estimated > 0 && `, ще без акту: ${estimated} (оцінка км × ставка)`}
                   </div>
                 </div>
                 <div className="tile p-5">
@@ -156,7 +197,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                   </tfoot>
                 </table>
                 <p className="mt-3 text-xs text-zinc-500">
-                  Дохід — із тижневих звітів замовника (закриті км і сума). Якщо суми у звіті немає, рахуємо км × ставка, що діяла на той тиждень. GPS для грошей не використовується.
+                  Дохід — з актів замовника (сума з акту). Поки акту за тиждень немає, показуємо оцінку: км × ставка. GPS для грошей не використовується.
                 </p>
               </Card>
 

@@ -115,8 +115,49 @@ export interface Income {
   period_to: string;
   km: number;
   amount: number | null;
-  source: "manual" | "np_report";
+  source: "manual" | "np_report" | "act";
   note: string | null;
+  /** Акт, з якого взято цей дохід. */
+  act_id?: string | null;
+}
+
+export type ActStatus = "ok" | "review" | "confirmed" | "rejected";
+
+/** Акт наданих послуг від замовника (приходить листом раз на період). */
+export interface Act {
+  id: string;
+  direction_id: DirectionId | null;
+  vehicle_id: string | null;
+  plate: string | null;
+  car: string | null;
+  customer: string | null;
+  contract: string | null;
+  period_from: string | null;
+  period_to: string | null;
+  km: number;
+  total: number | null;
+  status: ActStatus;
+  issues: string[];
+  source: "email" | "upload";
+  /** Ідентифікатор листа Gmail, щоб не завантажити той самий акт двічі. */
+  source_ref: string | null;
+  email_subject: string | null;
+  file_name: string | null;
+  file_path: string | null;
+  received_at: string;
+}
+
+export interface ActLineRow {
+  id: string;
+  act_id: string;
+  n: number;
+  route: string;
+  qty: number;
+  price: number;
+  amount: number;
+  kind: "km" | "service";
+  date_from: string | null;
+  date_to: string | null;
 }
 
 export interface MediaItem {
@@ -139,7 +180,7 @@ export interface Handover {
 
 export interface ChangeLog {
   id: string;
-  entity: "vehicle" | "driver" | "rate";
+  entity: "vehicle" | "driver" | "rate" | "act";
   entity_id: string;
   field: string;
   old_value: string | null;

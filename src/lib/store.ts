@@ -4,6 +4,8 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { buildDemoData } from "./demo-data";
 import type {
+  Act,
+  ActLineRow,
   CalendarEvent,
   Direction,
   DocumentRecord,
@@ -24,6 +26,8 @@ export interface Tables {
   expenses: Expense;
   km_rates: KmRate;
   income: Income;
+  acts: Act;
+  act_lines: ActLineRow;
   handovers: Handover;
   change_log: ChangeLog;
   calendar_events: CalendarEvent;

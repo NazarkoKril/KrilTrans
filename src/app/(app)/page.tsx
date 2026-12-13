@@ -45,6 +45,7 @@ export default async function TodayPage() {
     { n: expired, label: "прострочених документів", tone: "bg-rose-600 text-white", href: "/documents?filter=attention" },
     { n: week, label: "документів закінчуються за 7 днів", tone: "bg-rose-100 text-rose-900", href: "/documents?filter=attention" },
     { n: service.filter((s) => s.left <= 1000).length, label: "фур: ТО менше ніж за 1 000 км", tone: "bg-orange-100 text-orange-900", href: "#to" },
+    { n: d.acts.filter((a) => a.status === "review").length, label: "актів треба перевірити", tone: "bg-violet-100 text-violet-900", href: "/expenses#acts" },
     { n: noDriver.length, label: "фур без водія", tone: "bg-amber-100 text-amber-900", href: "/fleet" },
   ].filter((a) => a.n > 0);
 

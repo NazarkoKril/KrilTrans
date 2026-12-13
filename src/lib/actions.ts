@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { creditAct, importAct } from "./act-import";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { requireUser, saveDirection } from "./session";
@@ -505,4 +506,44 @@ export async function toggleEventDone(form: FormData) {
   const event = (await store.all("calendar_events")).find((e) => e.id === id);
   if (event) await store.update("calendar_events", id, { done: !event.done });
   done();
+}
+
+// ---------- акти від замовника ----------
+
+/** Завантажити акт вручну (той самий розбір, що й для листів з Gmail). */
+export async function uploadAct(form: FormData) {
+  await requireUser();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) throw new Error("Оберіть файл акту");
+  const back = str(form, "back") ?? "/expenses";
+  const result = await importAct(await getStore(), { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, { source: "upload" });
+  revalidatePath("/", "layout");
+  redirect(result.status === "skipped" ? back : `${back}${back.includes("?") ? "&" : "?"}act=${result.act.id}#acts`);
+}
+
+/** Підтвердити акт: за потреби вказати фуру, і дохід зарахується. */
+export async function confirmAct(form: FormData) {
+  await requireUser();
+  const store = await getStore();
+  const id = req(form, "id");
+  const act = (await store.all("acts")).find((a) => a.id === id);
+  if (!act) throw new Error("Акт не знайдено");
+  const vehicleId = str(form, "vehicle_id") ?? act.vehicle_id;
+  const vehicle = (await store.all("vehicles")).find((v) => v.id === vehicleId);
+  if (!vehicle) throw new Error("Вкажіть фуру для акту");
+  const patch = { vehicle_id: vehicle.id, direction_id: vehicle.direction_id, status: "confirmed" as const };
+  await store.update("acts", id, patch);
+  await creditAct(store, { ...act, ...patch });
+  await log("act", id, "status", "на перевірці", `зараховано на ${vehicleName(vehicle)}`);
+  done(str(form, "back") ?? "/expenses");
+}
+
+/** Відхилити акт (дубль, помилка в листі). Зарахований дохід з нього не створюється. */
+export async function rejectAct(form: FormData) {
+  await requireUser();
+  const store = await getStore();
+  const id = req(form, "id");
+  await store.update("acts", id, { status: "rejected" });
+  await log("act", id, "status", "на перевірці", "відхилено");
+  done(str(form, "back") ?? "/expenses");
 }

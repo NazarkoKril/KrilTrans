@@ -1,5 +1,9 @@
 import { addDays, todayKyiv } from "./domain";
+import { actKm, parseAct } from "./act";
+import { ACT_ROWS } from "./__fixtures__/act-sample";
 import type {
+  Act,
+  ActLineRow,
   CalendarEvent,
   ChangeLog,
   Direction,
@@ -184,13 +188,17 @@ export function buildDemoData() {
   expenses.push({ id: "e-ins", direction_id: "np", vehicle_id: null, driver_id: null, category: "insurance", amount: 18_400, currency: "UAH", spent_on: addDays(monthStart, 1), description: "Страхування вантажу (на всі машини)", deduct_from_driver: false });
 
   const kmRates: KmRate[] = [
-    { id: "r1", direction_id: "np", vehicle_id: null, rate_per_km: 42, currency: "UAH", valid_from: "2026-01-01" },
-    { id: "r3", direction_id: "np", vehicle_id: "v3", rate_per_km: 44.5, currency: "UAH", valid_from: "2026-10-01" },
+    { id: "r1", direction_id: "np", vehicle_id: null, rate_per_km: 22, currency: "UAH", valid_from: "2026-01-01" },
+    { id: "r3", direction_id: "np", vehicle_id: "v3", rate_per_km: 23, currency: "UAH", valid_from: "2026-10-01" },
     { id: "r2", direction_id: "eu", vehicle_id: null, rate_per_km: 1.15, currency: "EUR", valid_from: "2026-01-01" },
   ];
 
-  // Дохід потижнево (як у звіті Нової пошти): закриті км і сума.
+  // Дохід: за кожен закритий тиждень приходить акт від замовника (як лист НЕО-ТРАНС),
+  // з нього дохід зараховується автоматично. Поточний тиждень — оцінка км × ставка.
   const income: Income[] = [];
+  const acts: Act[] = [];
+  const actLines: ActLineRow[] = [];
+  const CITIES = ["Київ", "Рівне", "Львів", "Вінниця", "Чернігів", "Біла Церква", "Житомир", "Полтава", "Одеса", "Хмельницький"];
   const weekStarts: string[] = [];
   for (let d = monthStart; d <= today; d = addDays(d, 7)) weekStarts.push(d);
   trucks.forEach((v, i) => {
@@ -199,6 +207,28 @@ export function buildDemoData() {
       const closed = addDays(from, 6) <= today;
       const to = closed ? addDays(from, 6) : today;
       const km = 3_200 + ((i * 377 + w * 211) % 1_300);
+      const rate = v.direction_id === "np" ? (v.id === "v3" ? 23 : 22) : 1.15;
+      let actId: string | null = null;
+      if (closed && v.direction_id === "np") {
+        actId = `act-${v.id}-${w}`;
+        const legs = 5 + (i % 3);
+        let left = km;
+        let city = CITIES[i % CITIES.length];
+        for (let n = 1; n <= legs; n++) {
+          const qty = n === legs ? left : Math.round((km / legs) * (0.7 + ((i + n * 7) % 6) / 10));
+          left -= qty;
+          const next = CITIES[(i + n * 3) % CITIES.length];
+          const day = addDays(from, Math.min(6, Math.floor(((n - 1) * 7) / legs)));
+          actLines.push({ id: `${actId}-${n}`, act_id: actId, n, route: `${city} - ${next}`, qty, price: rate, amount: Math.round(qty * rate * 100) / 100, kind: "km", date_from: day, date_to: day });
+          city = next;
+        }
+        acts.push({
+          id: actId, direction_id: v.direction_id, vehicle_id: v.id, plate: v.plate.replace(/\s/g, ""), car: `${v.make} ${v.model ?? ""}`.trim(),
+          customer: "ТОВ \"НЕО-ТРАНС\"", contract: "573-НТ-П", period_from: from, period_to: to, km, total: Math.round(km * rate * 100) / 100,
+          status: "ok", issues: [], source: "email", source_ref: `demo-${actId}`, email_subject: `Акт ${v.plate.replace(/\s/g, "")} ${from}–${to}`,
+          file_name: `Акт_${v.plate.replace(/\s/g, "")}.xlsx`, file_path: null, received_at: `${addDays(to, 1)}T07:15:00Z`,
+        });
+      }
       income.push({
         id: `inc-${v.id}-${w}`,
         direction_id: v.direction_id,
@@ -206,13 +236,24 @@ export function buildDemoData() {
         period_from: from,
         period_to: to,
         km,
-        // Завершений тиждень — сума зі звіту НП; поточний рахується за ставкою.
-        amount: closed && v.direction_id === "np" ? km * (v.id === "v3" ? 44.5 : 42) : null,
-        source: closed ? "np_report" : "manual",
-        note: null,
+        // Закритий тиждень НП — сума з акту; поточний рахується за ставкою.
+        amount: actId ? Math.round(km * rate * 100) / 100 : null,
+        source: actId ? "act" : "manual",
+        note: actId ? "договір 573-НТ-П · ТОВ \"НЕО-ТРАНС\"" : null,
+        act_id: actId,
       });
     });
   });
+
+  // Акт з листа, фури якого ще немає в автопарку: чекає на перевірку.
+  const sample = parseAct(ACT_ROWS);
+  acts.push({
+    id: "act-sample", direction_id: null, vehicle_id: null, plate: sample.plate, car: sample.car, customer: sample.customer,
+    contract: sample.contract, period_from: sample.period_from, period_to: sample.period_to, km: actKm(sample), total: sample.total,
+    status: "review", issues: [`Фури ${sample.plate} немає в автопарку`], source: "email", source_ref: "demo-sample",
+    email_subject: "Акт BC9731TP 01.12–05.12", file_name: "Акт_BC9731TP.xlsx", file_path: null, received_at: `${addDays(today, -7)}T07:20:00Z`,
+  });
+  sample.lines.forEach((l) => actLines.push({ id: `act-sample-${l.n}`, act_id: "act-sample", ...l }));
 
   const events: CalendarEvent[] = [
     { id: "c1", kind: "repair", title: "Ремонт коробки", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: addDays(today, 4), original_starts_on: addDays(today, 0), done: false, notes: "Перенесли: водій був у рейсі" },
@@ -248,8 +289,8 @@ export function buildDemoData() {
     { id: "l2", entity: "vehicle", entity_id: "v1", field: "second_driver_id", old_value: null, new_value: "Кушнір Денис", changed_by: null, at: at(-6) },
     { id: "l3", entity: "vehicle", entity_id: "v1", field: "trailer_id", old_value: "BC 9917 XT (П-17)", new_value: "BC 1100 XT (П-01)", changed_by: null, at: at(-20) },
     { id: "l4", entity: "vehicle", entity_id: "v1", field: "status", old_value: "Ремонт", new_value: "В рейсі", changed_by: null, at: at(-21) },
-    { id: "l5", entity: "rate", entity_id: "np", field: "rate", old_value: "40 UAH/км", new_value: "42 UAH/км для всіх машин з 01.01.2026", changed_by: null, at: "2026-01-01T09:00:00Z" },
-    { id: "l6", entity: "rate", entity_id: "np", field: "rate", old_value: null, new_value: "44.5 UAH/км для AA 5520 TP з 01.10.2026", changed_by: null, at: "2026-10-01T09:00:00Z" },
+    { id: "l5", entity: "rate", entity_id: "np", field: "rate", old_value: "20 UAH/км", new_value: "22 UAH/км для всіх машин з 01.01.2026", changed_by: null, at: "2026-01-01T09:00:00Z" },
+    { id: "l6", entity: "rate", entity_id: "np", field: "rate", old_value: null, new_value: "23 UAH/км для AA 5520 TP з 01.10.2026", changed_by: null, at: "2026-10-01T09:00:00Z" },
   ];
 
   return {
@@ -260,6 +301,8 @@ export function buildDemoData() {
     expenses,
     km_rates: kmRates,
     income,
+    acts,
+    act_lines: actLines,
     handovers,
     change_log: changeLog,
     calendar_events: events,

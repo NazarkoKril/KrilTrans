@@ -1,3 +1,4 @@
+import { ActItem } from "@/components/acts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DocList } from "@/components/doc-list";
@@ -402,8 +403,17 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="space-y-4">
-        {isTruck && (
-          <Card title="Дохід потижнево (закриті км Новою поштою)">
+        {isTruck && (<>
+          <Card title="Акти від замовника" action={<a href="/expenses#acts" className="text-xs text-zinc-500 underline">усі акти</a>}>
+            {d.acts.filter((a) => a.vehicle_id === v.id).length === 0 ? <Empty>Актів по цій фурі ще немає</Empty> : (
+              <div>
+                {d.acts.filter((a) => a.vehicle_id === v.id).slice(0, 8).map((a) => (
+                  <ActItem key={a.id} act={a} lines={d.actLines.filter((l) => l.act_id === a.id)} vehicles={d.vehicles} back={back} />
+                ))}
+              </div>
+            )}
+          </Card>
+          <Card title="Дохід по періодах">
             {income.length === 0 ? <Empty>Доходу ще не внесено</Empty> : (
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-zinc-500">
@@ -413,19 +423,19 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
                   {income.map((x) => (
                     <tr key={x.id}>
                       <td className="py-2">{formatDate(x.period_from).slice(0, 5)} – {formatDate(x.period_to)}</td>
-                      <td className="py-2 text-right tabular-nums">{x.km.toLocaleString("uk-UA")}</td>
+                      <td className="py-2 text-right tabular-nums">{x.km.toLocaleString("uk-UA", { maximumFractionDigits: 2 })}</td>
                       <td className="py-2 text-right tabular-nums">
                         {formatMoney(incomeAmount(x, d.kmRates), currency)}
-                        <div className="text-[11px] text-zinc-500">{x.amount != null ? "зі звіту НП" : "за ставкою"}</div>
+                        <div className="text-[11px] text-zinc-500">{x.act_id ? "з акту" : x.amount != null ? "внесено вручну" : "оцінка за ставкою"}</div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
-            <div className="mt-4"><Disclosure label="＋ Додати дохід за тиждень"><IncomeForm vehicles={[]} vehicleId={v.id} back={back} /></Disclosure></div>
+            <div className="mt-4"><Disclosure label="＋ Додати дохід вручну"><IncomeForm vehicles={[]} vehicleId={v.id} back={back} /></Disclosure></div>
           </Card>
-        )}
+        </>)}
         <Card title="Витрати">
           {expenses.length === 0 ? <Empty>Витрат ще немає</Empty> : (
             <ul className="divide-y divide-zinc-100 text-sm">
@@ -447,7 +457,7 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
       </div>
       <Card title="Цей місяць">
         <dl className="space-y-2 text-sm">
-          {isTruck && <div className="flex justify-between"><dt className="text-zinc-500">Закрито км</dt><dd className="tabular-nums">{km.toLocaleString("uk-UA")}</dd></div>}
+          {isTruck && <div className="flex justify-between"><dt className="text-zinc-500">Закрито км</dt><dd className="tabular-nums">{km.toLocaleString("uk-UA", { maximumFractionDigits: 0 })}</dd></div>}
           {isTruck && <div className="flex justify-between"><dt className="text-zinc-500">Дохід</dt><dd className="tabular-nums">{formatMoney(revenue, currency)}</dd></div>}
           <div className="flex justify-between"><dt className="text-zinc-500">Витрати</dt><dd className="tabular-nums">{formatMoney(spent, currency)}</dd></div>
           {isTruck && <div className="flex justify-between border-t border-zinc-100 pt-2 text-base font-semibold"><dt>Прибуток</dt><dd className={`tabular-nums ${revenue - spent < 0 ? "text-rose-600" : "text-emerald-700"}`}>{formatMoney(revenue - spent, currency)}</dd></div>}

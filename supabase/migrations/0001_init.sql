@@ -135,12 +135,53 @@ create table income (
   vehicle_id uuid not null references vehicles(id) on delete cascade,
   period_from date not null,
   period_to date not null,
-  km int not null default 0 check (km >= 0),
+  km numeric(10,2) not null default 0 check (km >= 0),
   amount numeric(12,2),
-  source text not null default 'manual',  -- 'manual' | 'np_report'
+  source text not null default 'manual',  -- 'manual' | 'np_report' | 'act'
   note text,
+  act_id uuid,  -- посилання на акт, див. нижче
   created_at timestamptz not null default now()
 );
+
+-- Акти наданих послуг від замовника (приходять листом, скрипт Gmail пересилає їх у програму).
+-- status: ok — зараховано автоматично; review — треба перевірити; confirmed — підтверджено вручну; rejected — відхилено.
+create table acts (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text references directions(id),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  plate text,
+  car text,
+  customer text,
+  contract text,
+  period_from date,
+  period_to date,
+  km numeric(10,2) not null default 0,
+  total numeric(12,2),
+  status text not null default 'review' check (status in ('ok','review','confirmed','rejected')),
+  issues text[] not null default '{}',
+  source text not null default 'upload',
+  source_ref text unique,
+  email_subject text,
+  file_name text,
+  file_path text,
+  received_at timestamptz not null default now()
+);
+
+create table act_lines (
+  id uuid primary key default gen_random_uuid(),
+  act_id uuid not null references acts(id) on delete cascade,
+  n int not null,
+  route text not null,
+  qty numeric(10,2) not null,
+  price numeric(10,2) not null,
+  amount numeric(12,2) not null,
+  kind text not null default 'km' check (kind in ('km','service')),
+  date_from date,
+  date_to date
+);
+create index act_lines_act on act_lines(act_id);
+
+alter table income add constraint income_act_fk foreign key (act_id) references acts(id) on delete cascade;
 
 -- Передача машини між водіями: чек-лист, пробіг, фото й відео пошкоджень.
 create table handovers (
@@ -201,7 +242,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
-    'documents','expenses','km_rates','income','handovers','change_log','calendar_events','reminder_log']
+    'documents','expenses','km_rates','income','acts','act_lines','handovers','change_log','calendar_events','reminder_log']
   loop
     execute format('alter table %I enable row level security', t);
     execute format('create policy "owners_all" on %I for all to authenticated using (true) with check (true)', t);

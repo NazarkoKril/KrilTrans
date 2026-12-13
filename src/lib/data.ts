@@ -11,7 +11,7 @@ import { getStore } from "./store";
 export const loadAll = cache(async () => {
   const user = await requireUser();
   const store = await getStore();
-  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog] =
+  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines] =
     await Promise.all([
       store.all("directions"),
       store.all("vehicles"),
@@ -23,6 +23,8 @@ export const loadAll = cache(async () => {
       store.all("calendar_events"),
       store.all("handovers"),
       store.all("change_log"),
+      store.all("acts"),
+      store.all("act_lines"),
     ]);
   allVehicles.sort((a, b) => a.plate.localeCompare(b.plate));
   const vehicles = allVehicles.filter((v) => v.kind === "truck");
@@ -43,6 +45,9 @@ export const loadAll = cache(async () => {
     expenses,
     kmRates,
     income,
+    /** Акти від замовника, найновіші зверху. */
+    acts: acts.sort((a, b) => ((a.period_to ?? a.received_at) < (b.period_to ?? b.received_at) ? 1 : -1)),
+    actLines: actLines.sort((a, b) => a.n - b.n),
     events,
     handovers: handovers.sort((a, b) => (a.handed_on < b.handed_on ? 1 : -1)),
     changeLog: changeLog.sort((a, b) => (a.at < b.at ? 1 : -1)),
