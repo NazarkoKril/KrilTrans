@@ -61,7 +61,7 @@ function demoDb(): DemoDb {
 const demoStore: Store = {
   mode: "demo",
   async all(table) {
-    return [...(demoDb()[table] as Tables[typeof table][])];
+    return (demoDb()[table] as Tables[typeof table][]).map((r) => ({ ...r }));
   },
   async insert(table, row) {
     const full = { id: crypto.randomUUID(), ...row } as Tables[typeof table];
