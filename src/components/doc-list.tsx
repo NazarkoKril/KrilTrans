@@ -40,7 +40,8 @@ export function DocList({
                         {doc.doc_type}
                       </div>
                       <div className="text-xs text-zinc-500">
-                        {doc.number && `№ ${doc.number} · `}до {formatDate(doc.expires_on)}
+                        {doc.number && `№ ${doc.number} · `}
+                        {doc.issued_on ? `${formatDate(doc.issued_on)} – ${formatDate(doc.expires_on)}` : `до ${formatDate(doc.expires_on)}`}
                         {doc.file_path && (
                           <>
                             {" · "}

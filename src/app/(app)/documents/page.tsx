@@ -3,7 +3,7 @@ import { DocList } from "@/components/doc-list";
 import { DocumentForm } from "@/components/forms";
 import { Card, Disclosure, PageHeader } from "@/components/ui";
 import { loadAll } from "@/lib/data";
-import { expiryState, inDirection, matches } from "@/lib/domain";
+import { expiryState, inDirection, matches, vehicleName } from "@/lib/domain";
 
 /** Усі документи машин і водіїв в одному місці, з пошуком за номером авто чи прізвищем. */
 export default async function DocumentsPage({ searchParams }: PageProps<"/documents">) {
@@ -12,14 +12,14 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
   const attention = sp.filter === "attention";
   const d = await loadAll();
 
-  const vehicleIds = new Set(inDirection(d.vehicles, d.direction).map((v) => v.id));
+  const vehicleIds = new Set(inDirection(d.allVehicles, d.direction).map((v) => v.id));
   const driverIds = new Set(
     (d.direction === "all" ? d.drivers : d.drivers.filter((x) => x.direction_id === d.direction)).map((x) => x.id),
   );
 
   const owner = (doc: (typeof d.documents)[number]) =>
     doc.vehicle_id
-      ? { label: d.vehicleById.get(doc.vehicle_id)?.plate ?? "?", href: `/fleet/${doc.vehicle_id}` }
+      ? { label: vehicleName(d.vehicleById.get(doc.vehicle_id)), href: `/fleet/${doc.vehicle_id}?tab=documents` }
       : { label: d.driverById.get(doc.driver_id!)?.full_name ?? "?", href: `/drivers/${doc.driver_id}` };
 
   const docs = d.documents
@@ -28,7 +28,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
     .filter((doc) => !attention || ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today)))
     .filter((doc) => {
       const o = doc.vehicle_id ? d.vehicleById.get(doc.vehicle_id) : null;
-      return matches([owner(doc).label, o?.short_code, doc.doc_type, doc.number], q);
+      return matches([owner(doc).label, o?.alias, doc.doc_type, doc.number], q);
     });
 
   const vehicleDocs = docs.filter((doc) => doc.vehicle_id);
@@ -48,12 +48,12 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
 
       <div className="mb-5">
         <Disclosure label="＋ Додати документ">
-          <DocumentForm vehicles={d.vehicles} drivers={d.drivers} back="/documents" />
+          <DocumentForm vehicles={d.allVehicles} drivers={d.drivers} back="/documents" />
         </Disclosure>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title={`Фури (${vehicleDocs.length})`}>
+        <Card title={`Фури і причепи (${vehicleDocs.length})`}>
           <DocList docs={vehicleDocs} today={d.today} ownerLabel={owner} back="/documents" />
         </Card>
         <Card title={`Водії (${driverDocs.length})`}>

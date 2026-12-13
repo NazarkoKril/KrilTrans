@@ -45,7 +45,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs ${className}`}>
+    <section className={`tile min-w-0 p-4 sm:p-5 ${className}`}>
       {(title || action) && (
         <div className="mb-3 flex items-center justify-between gap-2">
           {title && <h2 className="text-sm font-semibold text-zinc-800">{title}</h2>}
@@ -61,7 +61,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-zinc-500">{subtitle}</p>}
       </div>
       {action}
@@ -71,9 +71,9 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
   const body = (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs transition hover:border-zinc-300">
+    <div className="tile p-4 transition hover:-translate-y-0.5">
       <div className="text-xs font-medium text-zinc-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-zinc-500">{hint}</div>}
     </div>
   );
@@ -87,7 +87,7 @@ export function Empty({ children }: { children: ReactNode }) {
 /** Розгортний блок з формою, працює без JavaScript. */
 export function Disclosure({ label, children, open = false }: { label: string; children: ReactNode; open?: boolean }) {
   return (
-    <details className="group rounded-2xl border border-zinc-200 bg-white shadow-xs" open={open}>
+    <details className="group rounded-2xl border border-zinc-200 bg-white" open={open}>
       <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium">
         {label}
         <span className="text-zinc-400 transition group-open:rotate-45">＋</span>

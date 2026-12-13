@@ -11,7 +11,7 @@ import { getStore } from "./store";
 export const loadAll = cache(async () => {
   const user = await requireUser();
   const store = await getStore();
-  const [directions, vehicles, drivers, documents, expenses, kmRates, mileage, events] =
+  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog] =
     await Promise.all([
       store.all("directions"),
       store.all("vehicles"),
@@ -19,10 +19,14 @@ export const loadAll = cache(async () => {
       store.all("documents"),
       store.all("expenses"),
       store.all("km_rates"),
-      store.all("mileage"),
+      store.all("income"),
       store.all("calendar_events"),
+      store.all("handovers"),
+      store.all("change_log"),
     ]);
-  vehicles.sort((a, b) => a.plate.localeCompare(b.plate));
+  allVehicles.sort((a, b) => a.plate.localeCompare(b.plate));
+  const vehicles = allVehicles.filter((v) => v.kind === "truck");
+  const trailers = allVehicles.filter((v) => v.kind === "trailer");
   drivers.sort((a, b) => a.full_name.localeCompare(b.full_name, "uk"));
   return {
     user,
@@ -30,14 +34,22 @@ export const loadAll = cache(async () => {
     today: todayKyiv(),
     direction: await getDirection(),
     directions,
+    /** Лише фури (БДФ). */
     vehicles,
+    trailers,
+    allVehicles,
     drivers,
     documents,
     expenses,
     kmRates,
-    mileage,
+    income,
     events,
-    vehicleById: new Map(vehicles.map((v) => [v.id, v])),
+    handovers: handovers.sort((a, b) => (a.handed_on < b.handed_on ? 1 : -1)),
+    changeLog: changeLog.sort((a, b) => (a.at < b.at ? 1 : -1)),
+    /** Будь-яка одиниця: фура або причіп. */
+    vehicleById: new Map(allVehicles.map((v) => [v.id, v])),
+    /** Фура, до якої зараз прикріплено причіп. */
+    truckByTrailer: new Map(vehicles.filter((v) => v.trailer_id).map((v) => [v.trailer_id!, v])),
     driverById: new Map(drivers.map((d) => [d.id, d])),
     directionById: new Map(directions.map((d) => [d.id, d])),
   };

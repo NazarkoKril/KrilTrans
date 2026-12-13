@@ -8,18 +8,23 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Поля форм в одному стилі */
 @layer components {
   .field {
-    @apply w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm shadow-xs outline-none focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200;
+    @apply w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-900 shadow-xs outline-none transition focus:border-zinc-500 focus:ring-4 focus:ring-zinc-200 sm:text-sm;
   }
   .label {
-    @apply mb-1 block text-xs font-medium text-zinc-600;
+    @apply mb-1 block text-xs font-medium text-zinc-500;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-700 active:scale-[.98] disabled:opacity-50;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-50;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-lg bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600;
+  }
+  .tile {
+    @apply rounded-3xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.08)];
   }
 }

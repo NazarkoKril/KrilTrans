@@ -1,22 +1,54 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { BottomNav, MobileExtraNav, SideNav } from "@/components/nav";
-import { logout, setDirection } from "@/lib/actions";
+import { logout, setDirection, setTheme } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
+const THEMES = [
+  { id: "light", label: "Світла", icon: "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" },
+  { id: "dark", label: "Темна", icon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" },
+  { id: "system", label: "Як у системі", icon: "M3 5h18v11H3zM8 21h8M12 16v5" },
+];
+
+function Logo() {
+  return (
+    <span className="flex items-center gap-2.5">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icon.svg" alt="" className="size-8 rounded-xl shadow-sm" />
+      <span className="text-lg font-semibold tracking-tight">KrilTrans</span>
+    </span>
+  );
+}
+
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { direction, directions, mode, user } = await loadAll();
+  const theme = (await cookies()).get("kt_theme")?.value ?? "system";
+  const next = THEMES[(THEMES.findIndex((t) => t.id === theme) + 1) % THEMES.length];
+  const current = THEMES.find((t) => t.id === theme) ?? THEMES[2];
   const options = [{ id: "all", name: "Усі", color: "#71717a" }, ...directions];
 
+  const themeButton = (
+    <form action={setTheme}>
+      <button
+        name="theme"
+        value={next.id}
+        data-theme-toggle
+        title={`Тема: ${current.label}. Натисніть, щоб змінити`}
+        className="flex size-9 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-900"
+      >
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <path d={current.icon} />
+        </svg>
+      </button>
+    </form>
+  );
+
   return (
-    <div className="lg:grid lg:min-h-screen lg:grid-cols-[232px_1fr]">
-      <aside className="hidden border-r border-zinc-200 bg-white p-4 lg:flex lg:flex-col">
-        <Link href="/" className="mb-6 flex items-center gap-2 px-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="" className="size-8" />
-          <span className="text-lg font-semibold tracking-tight">KrilTrans</span>
-        </Link>
+    <div className="lg:grid lg:min-h-screen lg:grid-cols-[248px_1fr]">
+      <aside className="sticky top-0 hidden h-screen border-r border-zinc-200 bg-white/70 p-4 backdrop-blur lg:flex lg:flex-col">
+        <Link href="/" className="mb-8 px-2 pt-1"><Logo /></Link>
         <SideNav />
         <div className="mt-auto space-y-2 px-2 text-xs text-zinc-500">
           {user.email && <div className="truncate">{user.email}</div>}
@@ -34,21 +66,20 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             Демо-режим: дані вигадані, зміни зникнуть після перезапуску. Інструкція з підключення бази — у README.
           </div>
         )}
-        <header className="sticky top-0 z-10 space-y-2 border-b border-zinc-200 bg-zinc-50/90 px-4 py-3 backdrop-blur lg:px-8">
-          <div className="flex items-center justify-between gap-3">
-            <Link href="/" className="flex items-center gap-2 lg:hidden">
+        <header className="sticky top-0 z-10 space-y-2 border-b border-zinc-200/70 bg-zinc-50/80 px-4 py-3 backdrop-blur-xl lg:px-8">
+          <div className="flex items-center justify-between gap-2">
+            <Link href="/" className="lg:hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icon.svg" alt="" className="size-7" />
-              <span className="hidden font-semibold sm:inline">KrilTrans</span>
+              <img src="/icon.svg" alt="KrilTrans" className="size-8 rounded-xl" />
             </Link>
-            <form action={setDirection} className="flex shrink-0 rounded-xl bg-zinc-200/70 p-1 text-xs sm:text-sm">
+            <form action={setDirection} className="flex shrink-0 rounded-2xl bg-zinc-200/70 p-1 text-xs sm:text-sm">
               {options.map((o) => (
                 <button
                   key={o.id}
                   name="direction"
                   value={o.id}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 font-medium transition sm:px-3 ${
-                    direction === o.id ? "bg-white shadow-sm" : "text-zinc-600 hover:text-zinc-900"
+                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 font-medium transition sm:px-3.5 ${
+                    direction === o.id ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
                   <span className="size-2 rounded-full" style={{ background: o.color }} />
@@ -56,10 +87,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
                 </button>
               ))}
             </form>
+            {themeButton}
           </div>
           <MobileExtraNav />
         </header>
-        <main className="mx-auto max-w-6xl px-4 pt-5 pb-28 lg:px-8 lg:pb-10">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:px-8 lg:pb-12">{children}</main>
       </div>
       <BottomNav />
     </div>

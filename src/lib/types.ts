@@ -12,21 +12,37 @@ export type VehicleKind = "truck" | "trailer";
 export type VehicleStatus = "on_trip" | "rest" | "waiting" | "repair" | "inactive";
 export type DriverStatus = "working" | "rest" | "vacation" | "sick" | "inactive";
 
+export type Coupling = "turntable" | "drawbar" | "other";
+
+/** Фура (БДФ) або причіп (БДФ-причіп). */
 export interface Vehicle {
   id: string;
   plate: string;
-  short_code: string | null;
+  alias: string | null;
   kind: VehicleKind;
   make: string | null;
   model: string | null;
   year: number | null;
   vin: string | null;
+  color: string | null;
   direction_id: DirectionId;
   status: VehicleStatus;
+  photo_path: string | null;
+  notes: string | null;
+  // фура
+  power_hp: number | null;
+  adblue: boolean | null;
+  tank1_l: number | null;
+  tank2_l: number | null;
   current_driver_id: string | null;
+  second_driver_id: string | null;
+  trailer_id: string | null;
   odometer_km: number | null;
   next_service_km: number | null;
-  notes: string | null;
+  gps_source: string | null;
+  // причіп
+  axles: number | null;
+  coupling: Coupling | null;
 }
 
 export interface Driver {
@@ -90,14 +106,46 @@ export interface KmRate {
   valid_from: string;
 }
 
-export interface Mileage {
+/** Дохід за період: закриті км і сума з тижневого звіту Нової пошти. */
+export interface Income {
   id: string;
   direction_id: DirectionId;
   vehicle_id: string;
-  driver_id: string | null;
-  on_date: string;
+  period_from: string;
+  period_to: string;
   km: number;
+  amount: number | null;
+  source: "manual" | "np_report";
   note: string | null;
+}
+
+export interface MediaItem {
+  path: string;
+  kind: "photo" | "video";
+}
+
+export interface Handover {
+  id: string;
+  vehicle_id: string;
+  trailer_id: string | null;
+  handed_on: string;
+  from_driver_ids: string[];
+  to_driver_ids: string[];
+  odometer_km: number | null;
+  checklist: Record<string, boolean>;
+  notes: string | null;
+  media: MediaItem[];
+}
+
+export interface ChangeLog {
+  id: string;
+  entity: "vehicle" | "driver" | "rate";
+  entity_id: string;
+  field: string;
+  old_value: string | null;
+  new_value: string | null;
+  changed_by: string | null;
+  at: string;
 }
 
 export type EventKind = "repair" | "service" | "shift" | "vacation" | "other";

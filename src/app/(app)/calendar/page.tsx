@@ -3,7 +3,7 @@ import { EventForm } from "@/components/forms";
 import { Badge, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { rescheduleEvent, toggleEventDone } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
-import { addDays, daysBetween, eventsBetween, formatDate } from "@/lib/domain";
+import { addDays, daysBetween, eventsBetween, formatDate, vehicleName } from "@/lib/domain";
 import { EVENT_KIND } from "@/lib/labels";
 
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
@@ -21,7 +21,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const end = addDays(start, 13);
 
   const vehicleIds = new Set(
-    (d.direction === "all" ? d.vehicles : d.vehicles.filter((v) => v.direction_id === d.direction)).map((v) => v.id),
+    (d.direction === "all" ? d.allVehicles : d.allVehicles.filter((v) => v.direction_id === d.direction)).map((v) => v.id),
   );
   const driverIds = new Set(
     (d.direction === "all" ? d.drivers : d.drivers.filter((x) => x.direction_id === d.direction)).map((x) => x.id),
@@ -36,7 +36,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
 
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
   const who = (vehicleId: string | null, driverId: string | null) =>
-    [vehicleId && d.vehicleById.get(vehicleId)?.plate, driverId && d.driverById.get(driverId)?.full_name].filter(Boolean).join(" · ");
+    [vehicleId && vehicleName(d.vehicleById.get(vehicleId)), driverId && d.driverById.get(driverId)?.full_name].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -53,7 +53,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       />
       <div className="mb-5">
         <Disclosure label="＋ Запланувати ремонт, ТО, зміну чи відпустку">
-          <EventForm vehicles={d.vehicles} drivers={d.drivers} back="/calendar" />
+          <EventForm vehicles={d.allVehicles} drivers={d.drivers} back="/calendar" />
         </Disclosure>
       </div>
 

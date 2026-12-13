@@ -1,19 +1,21 @@
 import { addDays, todayKyiv } from "./domain";
 import type {
   CalendarEvent,
+  ChangeLog,
   Direction,
   DocumentRecord,
   Driver,
   Expense,
+  Handover,
+  Income,
   KmRate,
-  Mileage,
   Vehicle,
   VehicleStatus,
 } from "./types";
 
 /**
  * Демо-дані: показуються, поки не підключено Supabase.
- * Номери й імена вигадані.
+ * Номери, імена й суми вигадані.
  */
 export function buildDemoData() {
   const today = todayKyiv();
@@ -28,59 +30,116 @@ export function buildDemoData() {
     "Петренко Олег", "Коваль Іван", "Шевчук Андрій", "Бондар Сергій", "Ткаченко Микола",
     "Мельник Василь", "Кравчук Роман", "Олійник Юрій", "Лисенко Віктор", "Савчук Тарас",
     "Гнатюк Богдан", "Романюк Петро", "Марчук Ігор", "Дмитрук Степан", "Захарчук Олександр",
-    "Поліщук Максим",
+    "Поліщук Максим", "Кушнір Денис", "Яковенко Артем", "Сидоренко Павло", "Литвин Євген",
   ];
   const driverStatuses: Driver["status"][] = ["working", "working", "working", "rest", "working", "vacation"];
   const drivers: Driver[] = names.map((full_name, i) => ({
     id: `d${i + 1}`,
     full_name,
-    phone: `+380 67 ${String(1000000 + i * 7919).slice(0, 3)} ${String(10 + i).padStart(2, "0")} ${String(30 + i)}`,
+    phone: `+380 67 ${String(210 + i * 13).padStart(3, "0")} ${String(10 + i).padStart(2, "0")} ${30 + i}`,
     telegram_chat_id: null,
-    direction_id: i >= 14 ? "eu" : "np",
-    status: driverStatuses[i % driverStatuses.length],
-    pay_note: i % 2 ? "2,2 грн/км" : "Фіксована ставка + добові",
+    direction_id: i === 14 || i === 15 ? "eu" : "np",
+    status: i >= 16 ? "working" : driverStatuses[i % driverStatuses.length],
+    pay_note: i % 2 ? "2,2 грн за закритий км" : "Фіксована ставка + добові",
     notes: null,
   }));
 
   const codes = ["3031", "4417", "5520", "1208", "7733", "2690", "8812", "3305", "6147", "9021", "1576", "4888", "7402", "5639", "0915", "2274"];
-  const makes = [["DAF", "XF 480"], ["MAN", "TGX 18.470"], ["Volvo", "FH 460"], ["Renault", "T 480"], ["Scania", "R 450"]];
+  const aliases = ["Біла", null, "Стара", null, "Синя", null, null, "Нова", null, null, "Червона", null, null, null, "Європейка", null];
+  const makes: [string, string, number][] = [["DAF", "XF", 480], ["MAN", "TGX 18.470", 470], ["Volvo", "FH", 460], ["Renault", "T", 480], ["Scania", "R", 450], ["DAF", "XF", 440]];
+  const colors = ["Білий", "Сріблястий", "Синій", "Білий", "Червоний", "Білий"];
   const statusCycle: VehicleStatus[] = ["on_trip", "on_trip", "rest", "on_trip", "waiting", "on_trip", "repair", "on_trip"];
-  const vehicles: Vehicle[] = codes.map((code, i) => {
-    const [make, model] = makes[i % makes.length];
+  // Другий водій на деяких фурах (екіпаж із двох).
+  const second: Record<number, string> = { 0: "d17", 2: "d18", 7: "d19", 14: "d20" };
+
+  const trucks: Vehicle[] = codes.map((code, i) => {
+    const [make, model, hp] = makes[i % makes.length];
     const odometer = 380_000 + i * 23_517;
     return {
       id: `v${i + 1}`,
       plate: `${i % 3 === 0 ? "BC" : "AA"} ${code} ${["HI", "KX", "TP", "EM"][i % 4]}`,
-      short_code: code,
+      alias: aliases[i],
       kind: "truck",
       make,
       model,
       year: 2016 + (i % 7),
       vin: `XLRTE47MS0E${String(612000 + i * 37)}`,
+      color: colors[i % colors.length],
       direction_id: i >= 14 ? "eu" : "np",
       status: i === 13 ? "inactive" : statusCycle[i % statusCycle.length],
-      current_driver_id: i === 4 || i === 13 ? null : `d${i + 1}`,
-      odometer_km: odometer,
-      next_service_km: odometer + (i % 4 === 0 ? 600 + i * 90 : 12_000 + i * 300),
+      photo_path: null,
       notes: null,
+      power_hp: hp,
+      adblue: i % 5 !== 3,
+      tank1_l: [430, 400, 600, 430][i % 4],
+      tank2_l: i % 3 === 0 ? 400 : null,
+      current_driver_id: i === 4 || i === 13 ? null : `d${i + 1}`,
+      second_driver_id: second[i] ?? null,
+      trailer_id: i === 13 ? null : `t${i + 1}`,
+      odometer_km: odometer,
+      next_service_km: odometer + [300, 12_400, 960, 14_100, 1_320, 9_800, 600, 15_500, 1_680, 7_300, 11_200, 500][i % 12],
+      gps_source: i === 9 ? "wialon" : "freetrack",
+      axles: null,
+      coupling: null,
     };
   });
+
+  const trailerMakes: [string, string][] = [["Krone", "BDF Tandem"], ["Schmitz Cargobull", "ZWF 18"], ["Kögel", "BDF Tandem"]];
+  const trailers: Vehicle[] = codes.map((_, i) => {
+    const [make, model] = trailerMakes[i % trailerMakes.length];
+    return {
+      id: `t${i + 1}`,
+      plate: `${i % 2 ? "AA" : "BC"} ${String(1100 + i * 271).slice(0, 4)} X${["T", "K", "M"][i % 3]}`,
+      alias: `П-${String(i + 1).padStart(2, "0")}`,
+      kind: "trailer",
+      make,
+      model,
+      year: 2014 + (i % 8),
+      vin: `WKESD000000${String(781000 + i * 53)}`,
+      color: "Сірий",
+      direction_id: i >= 14 ? "eu" : "np",
+      status: i === 13 ? "waiting" : "on_trip",
+      photo_path: null,
+      notes: null,
+      power_hp: null,
+      adblue: null,
+      tank1_l: null,
+      tank2_l: null,
+      current_driver_id: null,
+      second_driver_id: null,
+      trailer_id: null,
+      odometer_km: null,
+      next_service_km: null,
+      gps_source: null,
+      axles: i % 4 === 0 ? 3 : 2,
+      coupling: i % 3 === 1 ? "turntable" : "drawbar",
+    };
+  });
+  // Ще два вільні причепи без машини.
+  trailers.push(
+    { ...trailers[0], id: "t17", plate: "BC 9917 XT", alias: "П-17", status: "waiting", direction_id: "np" },
+    { ...trailers[1], id: "t18", plate: "AA 9918 XK", alias: "П-18", status: "repair", direction_id: "np" },
+  );
+  const vehicles = [...trucks, ...trailers];
 
   // Терміни документів розкидані так, щоб були і прострочені, і ті, що скоро закінчуються.
   const offsets = [120, 9, 200, 45, -3, 13, 300, 6, 80, 160, 30, 250];
   const documents: DocumentRecord[] = [];
   vehicles.forEach((v, i) => {
-    const types = ["ОСЦПВ (автоцивілка)", "Обов'язковий технічний контроль", "Калібрування тахографа"];
+    const types = v.kind === "truck"
+      ? ["ОСЦПВ (автоцивілка)", "Обов'язковий технічний контроль", "Калібрування тахографа"]
+      : ["ОСЦПВ (автоцивілка)", "Обов'язковий технічний контроль"];
     types.forEach((t, j) => {
+      const expires = addDays(today, offsets[(i * 5 + j * 7) % offsets.length] + (j === 1 ? 3 : 0) + (v.kind === "trailer" ? 40 : 0));
       documents.push({
-        id: `doc-v${i + 1}-${j}`,
+        id: `doc-${v.id}-${j}`,
         owner_type: "vehicle",
         vehicle_id: v.id,
         driver_id: null,
         doc_type: t,
         number: `${["ЕР", "ТК", "ТХ"][j]}-${200000 + i * 131 + j}`,
-        issued_on: addDays(today, -300),
-        expires_on: addDays(today, offsets[(i * 5 + j * 7) % offsets.length] + (j === 1 ? 3 : 0)),
+        issued_on: addDays(expires, -365),
+        expires_on: expires,
         file_path: null,
         notes: null,
         archived_at: null,
@@ -89,15 +148,16 @@ export function buildDemoData() {
   });
   drivers.forEach((d, i) => {
     ["Посвідчення водія", "Медична довідка"].forEach((t, j) => {
+      const expires = addDays(today, j === 0 ? 400 + i * 30 : offsets[(i + 5) % offsets.length] + 40);
       documents.push({
-        id: `doc-d${i + 1}-${j}`,
+        id: `doc-${d.id}-${j}`,
         owner_type: "driver",
         vehicle_id: null,
         driver_id: d.id,
         doc_type: t,
         number: `${["ВХ", "МД"][j]}${100000 + i * 97}`,
-        issued_on: addDays(today, -700),
-        expires_on: addDays(today, j === 0 ? 400 + i * 30 : offsets[(i + 5) % offsets.length] + 40),
+        issued_on: addDays(expires, j === 0 ? -3650 : -365),
+        expires_on: expires,
         file_path: null,
         notes: null,
         archived_at: null,
@@ -106,42 +166,90 @@ export function buildDemoData() {
   });
 
   const expenses: Expense[] = [];
-  vehicles.forEach((v, i) => {
+  trucks.forEach((v, i) => {
     if (v.status === "inactive") return;
     const currency = v.direction_id === "eu" ? "EUR" : "UAH";
     const k = currency === "EUR" ? 0.024 : 1;
     expenses.push(
-      { id: `e${i}-1`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fuel", amount: Math.round((38_000 + i * 1_250) * k), currency, spent_on: addDays(monthStart, 2), description: "Заправки за тиждень", deduct_from_driver: false },
-      { id: `e${i}-2`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fuel", amount: Math.round((41_500 + i * 900) * k), currency, spent_on: addDays(monthStart, 8), description: "Заправки за тиждень", deduct_from_driver: false },
+      { id: `e${i}-1`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fuel", amount: Math.round((38_000 + i * 1_250) * k), currency, spent_on: addDays(monthStart, 2), description: "Пальне, паливна картка", deduct_from_driver: false },
+      { id: `e${i}-2`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fuel", amount: Math.round((41_500 + i * 900) * k), currency, spent_on: addDays(monthStart, 8), description: "Пальне, паливна картка", deduct_from_driver: false },
     );
     if (i % 3 === 0)
       expenses.push({ id: `e${i}-3`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: null, category: "repair", amount: Math.round((12_000 + i * 2_000) * k), currency, spent_on: addDays(monthStart, 5), description: i === 0 ? "Ремонт коробки передач" : "Заміна гальмівних колодок", deduct_from_driver: false });
+    if (i % 4 === 1)
+      expenses.push({ id: `e${i}-5`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: null, category: "parts", amount: Math.round((4_800 + i * 300) * k), currency, spent_on: addDays(monthStart, 4), description: "Фільтри, олива", deduct_from_driver: false });
     if (i === 2)
       expenses.push({ id: `e${i}-4`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fines", amount: 1_700, currency, spent_on: addDays(monthStart, 6), description: "Штраф за перевищення", deduct_from_driver: true });
   });
+  expenses.push({ id: "e-ins", direction_id: "np", vehicle_id: null, driver_id: null, category: "insurance", amount: 18_400, currency: "UAH", spent_on: addDays(monthStart, 1), description: "Страхування вантажу (на всі машини)", deduct_from_driver: false });
 
   const kmRates: KmRate[] = [
     { id: "r1", direction_id: "np", vehicle_id: null, rate_per_km: 42, currency: "UAH", valid_from: "2026-01-01" },
+    { id: "r3", direction_id: "np", vehicle_id: "v3", rate_per_km: 44.5, currency: "UAH", valid_from: "2026-10-01" },
     { id: "r2", direction_id: "eu", vehicle_id: null, rate_per_km: 1.15, currency: "EUR", valid_from: "2026-01-01" },
   ];
 
-  const mileage: Mileage[] = [];
-  const daysSoFar = Math.max(1, Number(today.slice(8, 10)));
-  vehicles.forEach((v, i) => {
+  // Дохід потижнево (як у звіті Нової пошти): закриті км і сума.
+  const income: Income[] = [];
+  const weekStarts: string[] = [];
+  for (let d = monthStart; d <= today; d = addDays(d, 7)) weekStarts.push(d);
+  trucks.forEach((v, i) => {
     if (v.status === "inactive") return;
-    for (let d = 0; d < daysSoFar; d++) {
-      if ((d + i) % 7 === 6) continue; // вихідний
-      mileage.push({ id: `m${i}-${d}`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, on_date: addDays(monthStart, d), km: 520 + ((i * 37 + d * 53) % 260), note: null });
-    }
+    weekStarts.forEach((from, w) => {
+      const closed = addDays(from, 6) <= today;
+      const to = closed ? addDays(from, 6) : today;
+      const km = 3_200 + ((i * 377 + w * 211) % 1_300);
+      income.push({
+        id: `inc-${v.id}-${w}`,
+        direction_id: v.direction_id,
+        vehicle_id: v.id,
+        period_from: from,
+        period_to: to,
+        km,
+        // Завершений тиждень — сума зі звіту НП; поточний рахується за ставкою.
+        amount: closed && v.direction_id === "np" ? km * (v.id === "v3" ? 44.5 : 42) : null,
+        source: closed ? "np_report" : "manual",
+        note: null,
+      });
+    });
   });
 
   const events: CalendarEvent[] = [
     { id: "c1", kind: "repair", title: "Ремонт коробки", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: addDays(today, 4), original_starts_on: addDays(today, 0), done: false, notes: "Перенесли: водій був у рейсі" },
-    { id: "c2", kind: "service", title: "ТО-2, заміна масла", vehicle_id: "v5", driver_id: null, starts_on: addDays(today, 1), ends_on: null, original_starts_on: null, done: false, notes: null },
+    { id: "c2", kind: "service", title: "ТО-2, заміна оливи", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 1), ends_on: null, original_starts_on: null, done: false, notes: null },
     { id: "c3", kind: "shift", title: "Зміна водіїв", vehicle_id: "v3", driver_id: "d3", starts_on: addDays(today, 2), ends_on: null, original_starts_on: null, done: false, notes: null },
     { id: "c4", kind: "vacation", title: "Відпустка", vehicle_id: null, driver_id: "d6", starts_on: addDays(today, -2), ends_on: addDays(today, 12), original_starts_on: null, done: false, notes: "Заміняє: Гнатюк Богдан" },
     { id: "c5", kind: "repair", title: "Заміна ресори", vehicle_id: "v7", driver_id: null, starts_on: addDays(today, 0), ends_on: addDays(today, 1), original_starts_on: null, done: false, notes: null },
     { id: "c6", kind: "service", title: "Калібрування тахографа", vehicle_id: "v9", driver_id: null, starts_on: addDays(today, 9), ends_on: null, original_starts_on: null, done: false, notes: null },
+    { id: "c7", kind: "repair", title: "Ремонт тенту причепа", vehicle_id: "t18", driver_id: null, starts_on: addDays(today, 1), ends_on: addDays(today, 2), original_starts_on: null, done: false, notes: null },
+    { id: "c8", kind: "shift", title: "Зміна екіпажу", vehicle_id: "v15", driver_id: "d15", starts_on: addDays(today, 5), ends_on: null, original_starts_on: null, done: false, notes: null },
+  ];
+
+  const handovers: Handover[] = [
+    {
+      id: "h1", vehicle_id: "v1", trailer_id: "t1", handed_on: addDays(today, -6),
+      from_driver_ids: ["d11"], to_driver_ids: ["d1", "d17"], odometer_km: 379_410,
+      checklist: { tires: true, lights: true, fluids: true, body: false, trailer: true, docs: true, tools: true, clean: false },
+      notes: "Подряпина на правих дверях кабіни, тріщина на дзеркалі. У кабіні брудно.",
+      media: [],
+    },
+    {
+      id: "h2", vehicle_id: "v3", trailer_id: "t3", handed_on: addDays(today, -12),
+      from_driver_ids: ["d12"], to_driver_ids: ["d3", "d18"], odometer_km: 426_120,
+      checklist: { tires: true, lights: true, fluids: true, body: true, trailer: true, docs: true, tools: true, clean: true },
+      notes: "Без зауважень.",
+      media: [],
+    },
+  ];
+
+  const at = (days: number) => `${addDays(today, days)}T09:00:00Z`;
+  const changeLog: ChangeLog[] = [
+    { id: "l1", entity: "vehicle", entity_id: "v1", field: "current_driver_id", old_value: "Гнатюк Богдан", new_value: "Петренко Олег", changed_by: null, at: at(-6) },
+    { id: "l2", entity: "vehicle", entity_id: "v1", field: "second_driver_id", old_value: null, new_value: "Кушнір Денис", changed_by: null, at: at(-6) },
+    { id: "l3", entity: "vehicle", entity_id: "v1", field: "trailer_id", old_value: "BC 9917 XT (П-17)", new_value: "BC 1100 XT (П-01)", changed_by: null, at: at(-20) },
+    { id: "l4", entity: "vehicle", entity_id: "v1", field: "status", old_value: "Ремонт", new_value: "В рейсі", changed_by: null, at: at(-21) },
+    { id: "l5", entity: "rate", entity_id: "np", field: "rate", old_value: "40 UAH/км", new_value: "42 UAH/км для всіх машин з 01.01.2026", changed_by: null, at: "2026-01-01T09:00:00Z" },
+    { id: "l6", entity: "rate", entity_id: "np", field: "rate", old_value: null, new_value: "44.5 UAH/км для AA 5520 TP з 01.10.2026", changed_by: null, at: "2026-10-01T09:00:00Z" },
   ];
 
   return {
@@ -151,7 +259,9 @@ export function buildDemoData() {
     documents,
     expenses,
     km_rates: kmRates,
-    mileage,
+    income,
+    handovers,
+    change_log: changeLog,
     calendar_events: events,
     reminder_log: [] as { document_id: string; stage: number }[],
     vehicle_direction_history: [] as Record<string, unknown>[],

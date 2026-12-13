@@ -9,8 +9,9 @@ export const NAV = [
   { href: "/fleet", label: "Автопарк", icon: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z" },
   { href: "/drivers", label: "Водії", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" },
   { href: "/documents", label: "Документи", icon: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" },
-  { href: "/expenses", label: "Витрати", icon: "M3 7h18v12H3zM3 11h18M7 15h3" },
+  { href: "/expenses", label: "Гроші", icon: "M3 7h18v12H3zM3 11h18M7 15h3" },
   { href: "/calendar", label: "Календар", icon: "M4 6h16v15H4zM4 10h16M9 3v5M15 3v5" },
+  { href: "/gps", label: "GPS", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" },
 ];
 
 // На телефоні внизу вміщується 5 пунктів; решта — у верхньому меню.
@@ -37,7 +38,7 @@ export function SideNav() {
           key={item.href}
           href={item.href}
           className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
-            isActive(path, item.href) ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"
+            isActive(path, item.href) ? "bg-zinc-900 text-white shadow-sm" : "text-zinc-600 hover:bg-zinc-100"
           }`}
         >
           <Icon d={item.icon} />

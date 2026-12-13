@@ -3,8 +3,9 @@ import type {
   DirectionFilter,
   DocumentRecord,
   Expense,
+  Income,
   KmRate,
-  Mileage,
+  Vehicle,
 } from "./types";
 
 /** Нагадування про документи: за 14 і за 7 днів, плюс коли прострочено. */
@@ -93,14 +94,40 @@ export function rateOn(
   return pick(own) ?? pick(rates.filter((r) => r.direction_id === directionId && !r.vehicle_id));
 }
 
-/** Дохід: кожен запис пробігу × ставка, що діяла на його дату. */
-export function revenueFor(mileage: Mileage[], rates: KmRate[]): number {
-  let total = 0;
-  for (const m of mileage) {
-    const rate = rateOn(rates, m.direction_id, m.vehicle_id, m.on_date);
-    if (rate) total += m.km * rate.rate_per_km;
-  }
+/**
+ * Дохід із запису: сума зі звіту Нової пошти, а якщо її не вказано —
+ * закриті км × ставка, що діяла на кінець періоду. GPS для доходу не
+ * використовується: через РЕБ він часто рахує відстань неправильно.
+ */
+export function incomeAmount(entry: Income, rates: KmRate[]): number {
+  if (entry.amount != null) return Number(entry.amount);
+  const rate = rateOn(rates, entry.direction_id, entry.vehicle_id, entry.period_to);
+  return rate ? entry.km * rate.rate_per_km : 0;
+}
+
+export function revenueFor(entries: Income[], rates: KmRate[]): number {
+  const total = entries.reduce((s, e) => s + incomeAmount(e, rates), 0);
   return Math.round(total * 100) / 100;
+}
+
+/** Фури, яким скоро ТО: від найкритичнішої (найменше км лишилось). */
+export function serviceQueue(vehicles: Vehicle[], withinKm = 2000) {
+  return vehicles
+    .filter((v) => v.kind === "truck" && v.odometer_km != null && v.next_service_km != null)
+    .map((v) => ({ vehicle: v, left: v.next_service_km! - v.odometer_km! }))
+    .filter((x) => x.left <= withinKm)
+    .sort((a, b) => a.left - b.left);
+}
+
+/** Водії, закріплені за фурою (до двох). */
+export function crewOf(v: Vehicle): string[] {
+  return [v.current_driver_id, v.second_driver_id].filter((x): x is string => Boolean(x));
+}
+
+/** Назва з псевдонімом: «BC 3031 HI (Біла)». */
+export function vehicleName(v: Pick<Vehicle, "plate" | "alias"> | undefined | null): string {
+  if (!v) return "—";
+  return v.alias ? `${v.plate} (${v.alias})` : v.plate;
 }
 
 export function inDirection<T extends { direction_id: string | null }>(

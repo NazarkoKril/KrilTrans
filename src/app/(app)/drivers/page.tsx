@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Badge, DirectionDot, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { createDriver } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
-import { expiryState, matches } from "@/lib/domain";
+import { Avatar } from "@/components/vehicle";
+import { expiryState, matches, vehicleName } from "@/lib/domain";
 import { DRIVER_STATUS } from "@/lib/labels";
 import type { DriverStatus } from "@/lib/types";
 
@@ -12,7 +13,9 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
   const d = await loadAll();
   const drivers = (d.direction === "all" ? d.drivers : d.drivers.filter((x) => x.direction_id === d.direction))
     .filter((x) => matches([x.full_name, x.phone], q));
-  const vehicleOf = new Map(d.vehicles.filter((v) => v.current_driver_id).map((v) => [v.current_driver_id!, v]));
+  const vehicleOf = new Map(
+    d.vehicles.flatMap((v) => [v.current_driver_id, v.second_driver_id].filter(Boolean).map((id) => [id!, v] as const)),
+  );
 
   const groups = (Object.keys(DRIVER_STATUS) as DriverStatus[])
     .map((s) => ({ status: s, list: drivers.filter((x) => x.status === s) }))
@@ -69,11 +72,16 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
                   (doc) => doc.driver_id === x.id && !doc.archived_at && ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today)),
                 );
                 return (
-                  <Link key={x.id} href={`/drivers/${x.id}`} className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs hover:border-zinc-300">
-                    <div className="font-semibold">{x.full_name}</div>
-                    <div className="text-xs text-zinc-500">{x.phone ?? "без телефону"}</div>
+                  <Link key={x.id} href={`/drivers/${x.id}`} className="tile p-4 transition hover:-translate-y-0.5">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={x.full_name} size="size-10" />
+                      <div>
+                        <div className="font-semibold">{x.full_name}</div>
+                        <div className="text-xs text-zinc-500">{x.phone ?? "без телефону"}</div>
+                      </div>
+                    </div>
                     <div className="mt-2 flex items-center justify-between text-sm">
-                      <span className="text-zinc-600">{v ? `Фура ${v.plate}` : "без фури"}</span>
+                      <span className="text-zinc-600">{v ? `Фура ${vehicleName(v)}` : "без фури"}</span>
                       {bad.length > 0 && <Badge tone="bg-rose-100 text-rose-800">документи: {bad.length}</Badge>}
                     </div>
                     <div className="mt-2"><DirectionDot direction={x.direction_id ? d.directionById.get(x.direction_id) : undefined} /></div>

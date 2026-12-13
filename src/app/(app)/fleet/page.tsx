@@ -1,81 +1,114 @@
 import Link from "next/link";
 import { Badge, DirectionDot, Empty, PageHeader } from "@/components/ui";
+import { Crew, Plate, VehiclePhoto } from "@/components/vehicle";
 import { loadAll } from "@/lib/data";
 import { expiryState, inDirection, matches } from "@/lib/domain";
-import { VEHICLE_KIND, VEHICLE_STATUS } from "@/lib/labels";
+import { COUPLING, VEHICLE_STATUS } from "@/lib/labels";
 import type { VehicleStatus } from "@/lib/types";
 
 export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
+  const tab = sp.tab === "trailers" ? "trailers" : "trucks";
   const status = typeof sp.status === "string" ? (sp.status as VehicleStatus) : null;
   const d = await loadAll();
 
-  const vehicles = inDirection(d.vehicles, d.direction)
+  const source = tab === "trucks" ? d.vehicles : d.trailers;
+  const list = inDirection(source, d.direction)
     .filter((v) => !status || v.status === status)
-    .filter((v) => matches([v.plate, v.short_code, v.make, v.model, v.vin], q));
+    .filter((v) => matches([v.plate, v.alias, v.make, v.model, v.vin], q));
+
+  const badDocs = (id: string) =>
+    d.documents.filter((doc) => doc.vehicle_id === id && !doc.archived_at && ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today))).length;
 
   return (
     <>
       <PageHeader
         title="Автопарк"
-        subtitle={`${vehicles.length} одиниць техніки`}
-        action={<Link href="/fleet/new" className="btn">＋ Додати</Link>}
+        subtitle={`${inDirection(d.vehicles, d.direction).length} фур (БДФ) · ${inDirection(d.trailers, d.direction).length} причепів`}
+        action={<Link href={`/fleet/new?kind=${tab === "trucks" ? "truck" : "trailer"}`} className="btn">＋ Додати</Link>}
       />
-      <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} placeholder="Пошук: номер, марка, VIN…" className="field max-w-xs" />
-        <select name="status" defaultValue={status ?? ""} className="field w-auto">
-          <option value="">Усі статуси</option>
-          {Object.entries(VEHICLE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
-        <button className="btn-ghost">Знайти</button>
-      </form>
 
-      {vehicles.length === 0 ? (
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="flex rounded-2xl bg-zinc-200/70 p-1 text-sm">
+          {[["trucks", "Фури"], ["trailers", "Причепи"]].map(([id, label]) => (
+            <Link
+              key={id}
+              href={`/fleet?tab=${id}`}
+              className={`rounded-xl px-4 py-1.5 font-medium ${tab === id ? "bg-white shadow-sm" : "text-zinc-600"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+        <form className="flex flex-1 flex-wrap gap-2">
+          <input type="hidden" name="tab" value={tab} />
+          <input name="q" defaultValue={q} placeholder="Номер, псевдонім, марка…" className="field max-w-xs" />
+          <select name="status" defaultValue={status ?? ""} className="field w-auto">
+            <option value="">Усі статуси</option>
+            {Object.entries(VEHICLE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <button className="btn-ghost">Знайти</button>
+        </form>
+      </div>
+
+      {list.length === 0 ? (
         <Empty>Нічого не знайдено</Empty>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {vehicles.map((v) => {
-            const driver = v.current_driver_id ? d.driverById.get(v.current_driver_id) : null;
-            const docs = d.documents.filter((doc) => doc.vehicle_id === v.id && !doc.archived_at);
-            const bad = docs.filter((doc) => ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today)));
-            const toService = v.next_service_km != null && v.odometer_km != null ? v.next_service_km - v.odometer_km : null;
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {list.map((v) => {
+            const bad = badDocs(v.id);
+            const trailer = v.trailer_id ? d.vehicleById.get(v.trailer_id) : null;
+            const truck = v.kind === "trailer" ? d.truckByTrailer.get(v.id) : null;
+            const left = v.next_service_km != null && v.odometer_km != null ? v.next_service_km - v.odometer_km : null;
             return (
-              <Link
-                key={v.id}
-                href={`/fleet/${v.id}`}
-                className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs transition hover:border-zinc-300 hover:shadow-sm"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-lg font-semibold tracking-tight">{v.plate}</div>
-                    <div className="text-xs text-zinc-500">
-                      {v.make} {v.model} {v.year && `· ${v.year}`} · {VEHICLE_KIND[v.kind]}
+              <div key={v.id} className="tile group overflow-hidden transition hover:-translate-y-0.5">
+                <Link href={`/fleet/${v.id}`} className="relative block">
+                  <VehiclePhoto vehicle={v} className="h-36 w-full" />
+                  <div className="absolute top-3 left-3"><Badge tone={`${VEHICLE_STATUS[v.status].tone} shadow-sm`}>{VEHICLE_STATUS[v.status].label}</Badge></div>
+                  {bad > 0 && <div className="absolute top-3 right-3"><Badge tone="bg-rose-600 text-white shadow-sm">документи: {bad}</Badge></div>}
+                </Link>
+                <div className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <Plate vehicle={v} className="text-lg" />
+                      <div className="text-xs text-zinc-500">
+                        {v.make} {v.model}
+                        {v.power_hp && ` ${v.power_hp}`} {v.year && `· ${v.year}`}
+                        {v.kind === "trailer" && v.axles && ` · ${v.axles} осі`}
+                      </div>
                     </div>
+                    <DirectionDot direction={d.directionById.get(v.direction_id)} />
                   </div>
-                  <Badge tone={VEHICLE_STATUS[v.status].tone}>{VEHICLE_STATUS[v.status].label}</Badge>
+
+                  {v.kind === "truck" ? (
+                    <div className="mt-3 space-y-2.5">
+                      <Crew drivers={[v.current_driver_id, v.second_driver_id].map((x) => (x ? d.driverById.get(x) : undefined))} />
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-zinc-500">Причіп</span>
+                        {trailer ? <Plate vehicle={trailer} /> : <span className="text-amber-700">не прикріплено</span>}
+                      </div>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-zinc-500">До ТО</span>
+                        <span className={`tabular-nums ${left != null && left <= 1000 ? "font-semibold text-orange-600" : ""}`}>
+                          {left != null ? `${left.toLocaleString("uk-UA")} км` : "—"}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">На фурі</span>
+                        {truck ? <Plate vehicle={truck} /> : <span className="text-zinc-500">вільний</span>}
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">З’єднання</span>
+                        <span>{v.coupling ? COUPLING[v.coupling] : "—"}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="mt-3 space-y-1 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Водій</span>
-                    <span className={driver ? "" : "text-rose-600"}>{driver?.full_name ?? "немає"}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Пробіг</span>
-                    <span className="tabular-nums">{v.odometer_km?.toLocaleString("uk-UA") ?? "—"} км</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">До ТО</span>
-                    <span className={`tabular-nums ${toService != null && toService <= 2000 ? "font-medium text-orange-700" : ""}`}>
-                      {toService != null ? `${toService.toLocaleString("uk-UA")} км` : "—"}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <DirectionDot direction={d.directionById.get(v.direction_id)} />
-                  {bad.length > 0 && <Badge tone="bg-rose-100 text-rose-800">документи: {bad.length}</Badge>}
-                </div>
-              </Link>
+              </div>
             );
           })}
         </div>

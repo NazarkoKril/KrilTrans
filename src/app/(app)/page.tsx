@@ -1,85 +1,95 @@
 import Link from "next/link";
-import { Badge, Card, Empty, ExpiryBadge, PageHeader, Stat } from "@/components/ui";
+import { Badge, Card, Empty, ExpiryBadge } from "@/components/ui";
+import { Plate } from "@/components/vehicle";
 import { loadAll } from "@/lib/data";
-import {
-  addDays,
-  daysBetween,
-  eventsBetween,
-  expenseTotal,
-  formatDate,
-  formatMoney,
-  inDirection,
-  inMonth,
-  revenueFor,
-} from "@/lib/domain";
+import { addDays, daysBetween, eventsBetween, formatDate, inDirection, serviceQueue, vehicleName } from "@/lib/domain";
 import { EVENT_KIND, VEHICLE_STATUS } from "@/lib/labels";
 import type { VehicleStatus } from "@/lib/types";
 
+const WEEKDAY = new Intl.DateTimeFormat("uk-UA", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
 export default async function TodayPage() {
   const d = await loadAll();
-  const vehicles = inDirection(d.vehicles, d.direction);
-  const vehicleIds = new Set(vehicles.map((v) => v.id));
+  const trucks = inDirection(d.vehicles, d.direction);
+  const trailers = inDirection(d.trailers, d.direction);
+  const unitIds = new Set([...trucks, ...trailers].map((v) => v.id));
   const drivers = d.direction === "all" ? d.drivers : d.drivers.filter((x) => x.direction_id === d.direction);
   const driverIds = new Set(drivers.map((x) => x.id));
 
   // Документи, що потребують уваги: прострочені або закінчуються за 14 днів.
   const docs = d.documents
     .filter((doc) => !doc.archived_at && doc.expires_on)
-    .filter((doc) => (doc.vehicle_id ? vehicleIds.has(doc.vehicle_id) : driverIds.has(doc.driver_id!)))
+    .filter((doc) => (doc.vehicle_id ? unitIds.has(doc.vehicle_id) : driverIds.has(doc.driver_id!)))
     .filter((doc) => daysBetween(d.today, doc.expires_on!) <= 14)
     .sort((a, b) => (a.expires_on! < b.expires_on! ? -1 : 1));
+  const expired = docs.filter((x) => x.expires_on! < d.today).length;
+  const week = docs.filter((x) => x.expires_on! >= d.today && daysBetween(d.today, x.expires_on!) <= 7).length;
 
   const events = eventsBetween(d.events, d.today, addDays(d.today, 7))
     .filter((e) => !e.done)
-    .filter((e) => (e.vehicle_id ? vehicleIds.has(e.vehicle_id) : e.driver_id ? driverIds.has(e.driver_id) : true));
+    .filter((e) => (e.vehicle_id ? unitIds.has(e.vehicle_id) : e.driver_id ? driverIds.has(e.driver_id) : true));
 
-  const noDriver = vehicles.filter((v) => !v.current_driver_id && v.status !== "inactive");
-  const serviceSoon = vehicles.filter(
-    (v) => v.odometer_km != null && v.next_service_km != null && v.next_service_km - v.odometer_km <= 2000,
-  );
+  const noDriver = trucks.filter((v) => !v.current_driver_id && v.status !== "inactive");
+  const noTrailer = trucks.filter((v) => !v.trailer_id && v.status !== "inactive");
+  const service = serviceQueue(trucks);
 
   const byStatus = new Map<VehicleStatus, number>();
-  vehicles.forEach((v) => byStatus.set(v.status, (byStatus.get(v.status) ?? 0) + 1));
-
-  // Гроші за місяць показуємо лише для одного напрямку, щоб не змішувати валюти.
-  const month = d.today.slice(0, 7);
-  const dir = d.direction === "all" ? null : d.directionById.get(d.direction);
-  const monthMileage = inDirection(d.mileage, d.direction).filter((m) => inMonth(m.on_date, month));
-  const km = monthMileage.reduce((s, m) => s + m.km, 0);
+  trucks.forEach((v) => byStatus.set(v.status, (byStatus.get(v.status) ?? 0) + 1));
 
   const ownerName = (doc: (typeof docs)[number]) =>
-    doc.vehicle_id ? d.vehicleById.get(doc.vehicle_id)?.plate : d.driverById.get(doc.driver_id!)?.full_name;
+    doc.vehicle_id ? vehicleName(d.vehicleById.get(doc.vehicle_id)) : d.driverById.get(doc.driver_id!)?.full_name;
   const ownerHref = (doc: (typeof docs)[number]) =>
     doc.vehicle_id ? `/fleet/${doc.vehicle_id}` : `/drivers/${doc.driver_id}`;
 
+  const alerts = [
+    { n: expired, label: "прострочених документів", tone: "bg-rose-600 text-white", href: "/documents?filter=attention" },
+    { n: week, label: "документів закінчуються за 7 днів", tone: "bg-rose-100 text-rose-900", href: "/documents?filter=attention" },
+    { n: service.filter((s) => s.left <= 1000).length, label: "фур: ТО менше ніж за 1 000 км", tone: "bg-orange-100 text-orange-900", href: "#to" },
+    { n: noDriver.length, label: "фур без водія", tone: "bg-amber-100 text-amber-900", href: "/fleet" },
+  ].filter((a) => a.n > 0);
+
   return (
     <>
-      <PageHeader title="Сьогодні" subtitle={formatDate(d.today)} />
+      <section className="relative mb-6 overflow-hidden rounded-[2rem] bg-[#111113] p-6 text-[#fafafa] ring-1 ring-[#ffffff14] sm:p-8">
+        <div className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-gradient-to-br from-red-500/50 to-orange-400/10 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-gradient-to-tr from-blue-500/40 to-transparent blur-2xl" />
+        <div className="relative">
+          <p className="text-sm text-[#a1a1aa] first-letter:uppercase">{WEEKDAY.format(new Date(`${d.today}T00:00:00Z`))}</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">
+            {alerts.length === 0 ? "Усе під контролем" : `${alerts.reduce((s, a) => s + a.n, 0)} речей потребують уваги`}
+          </h1>
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: "Фур", value: trucks.length, hint: `${byStatus.get("on_trip") ?? 0} в рейсі` },
+              { label: "Причепів", value: trailers.length, hint: `${trailers.filter((t) => !d.truckByTrailer.has(t.id)).length} вільних` },
+              { label: "Водіїв", value: drivers.length, hint: `${drivers.filter((x) => x.status === "vacation").length} у відпустці` },
+              { label: "Подій за тиждень", value: events.length, hint: "ремонти, ТО, зміни" },
+            ].map((s) => (
+              <div key={s.label} className="rounded-2xl bg-[#ffffff12] p-4 ring-1 ring-[#ffffff1a]">
+                <div className="text-3xl font-semibold tabular-nums">{s.value}</div>
+                <div className="text-sm text-[#d4d4d8]">{s.label}</div>
+                <div className="text-xs text-[#8b8b94]">{s.hint}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Фури" value={vehicles.length} hint={`${byStatus.get("on_trip") ?? 0} в рейсі`} href="/fleet" />
-        <Stat label="Документи до 14 днів" value={docs.length} hint={`${docs.filter((x) => x.expires_on! < d.today).length} прострочено`} href="/documents?filter=attention" />
-        <Stat label="Пробіг за місяць" value={`${km.toLocaleString("uk-UA")} км`} href="/routes" />
-        {dir ? (
-          <Stat
-            label="Дохід − витрати за місяць"
-            value={formatMoney(
-              revenueFor(monthMileage, d.kmRates) -
-                expenseTotal(inDirection(d.expenses, d.direction).filter((e) => inMonth(e.spent_on, month))),
-              dir.currency,
-            )}
-            href="/expenses"
-          />
-        ) : (
-          <Stat label="Водії" value={drivers.length} hint={`${drivers.filter((x) => x.status === "vacation").length} у відпустці`} href="/drivers" />
-        )}
-      </div>
+      {alerts.length > 0 && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {alerts.map((a) => (
+            <Link key={a.label} href={a.href} className={`rounded-2xl px-4 py-2.5 text-sm font-medium transition hover:opacity-90 ${a.tone}`}>
+              <b className="text-base tabular-nums">{a.n}</b> {a.label}
+            </Link>
+          ))}
+        </div>
+      )}
 
-      <div className="mb-5 flex flex-wrap gap-2">
+      <div className="mb-6 flex flex-wrap gap-2">
         {(Object.keys(VEHICLE_STATUS) as VehicleStatus[]).map((s) => (
           <Link key={s} href={`/fleet?status=${s}`}>
-            <Badge tone={VEHICLE_STATUS[s].tone}>
-              {VEHICLE_STATUS[s].label}: {byStatus.get(s) ?? 0}
+            <Badge tone={`${VEHICLE_STATUS[s].tone} px-3 py-1 text-sm`}>
+              {VEHICLE_STATUS[s].label}: <b className="ml-1">{byStatus.get(s) ?? 0}</b>
             </Badge>
           </Link>
         ))}
@@ -91,8 +101,8 @@ export default async function TodayPage() {
             <Empty>Усі документи в порядку</Empty>
           ) : (
             <ul className="divide-y divide-zinc-100">
-              {docs.slice(0, 10).map((doc) => (
-                <li key={doc.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              {docs.slice(0, 8).map((doc) => (
+                <li key={doc.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                   <div className="min-w-0">
                     <Link href={ownerHref(doc)} className="font-medium hover:underline">{ownerName(doc)}</Link>
                     <div className="truncate text-xs text-zinc-500">{doc.doc_type} · до {formatDate(doc.expires_on)}</div>
@@ -110,12 +120,12 @@ export default async function TodayPage() {
           ) : (
             <ul className="divide-y divide-zinc-100">
               {events.map((e) => (
-                <li key={e.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <li key={e.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                   <div className="min-w-0">
                     <div className="font-medium">
                       {e.title}
-                      {e.vehicle_id && <span className="text-zinc-500"> · {d.vehicleById.get(e.vehicle_id)?.plate}</span>}
-                      {!e.vehicle_id && e.driver_id && <span className="text-zinc-500"> · {d.driverById.get(e.driver_id)?.full_name}</span>}
+                      {e.vehicle_id && <span className="font-normal text-zinc-500"> · {vehicleName(d.vehicleById.get(e.vehicle_id))}</span>}
+                      {!e.vehicle_id && e.driver_id && <span className="font-normal text-zinc-500"> · {d.driverById.get(e.driver_id)?.full_name}</span>}
                     </div>
                     <div className="text-xs text-zinc-500">
                       {formatDate(e.starts_on)}
@@ -130,34 +140,51 @@ export default async function TodayPage() {
           )}
         </Card>
 
-        <Card title="Фури без водія">
-          {noDriver.length === 0 ? (
-            <Empty>На всіх фурах є водій</Empty>
+        <Card title="Скоро ТО: від найтерміновішого" className="scroll-mt-24" >
+          <div id="to" />
+          {service.length === 0 ? (
+            <Empty>Найближчим часом ТО не потрібне</Empty>
           ) : (
-            <ul className="flex flex-wrap gap-2">
-              {noDriver.map((v) => (
-                <li key={v.id}>
-                  <Link href={`/fleet/${v.id}`} className="btn-ghost">{v.plate}</Link>
+            <ul className="space-y-2.5">
+              {service.map(({ vehicle: v, left }) => (
+                <li key={v.id} className="text-sm">
+                  <div className="flex items-center justify-between">
+                    <Plate vehicle={v} />
+                    <span className={`font-semibold tabular-nums ${left <= 500 ? "text-rose-600" : left <= 1000 ? "text-orange-600" : "text-zinc-600"}`}>
+                      {left <= 0 ? `прострочено на ${(-left).toLocaleString("uk-UA")} км` : `${left.toLocaleString("uk-UA")} км`}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-100">
+                    <div
+                      className={`h-full rounded-full ${left <= 500 ? "bg-rose-500" : left <= 1000 ? "bg-orange-400" : "bg-zinc-400"}`}
+                      style={{ width: `${Math.max(4, 100 - (Math.max(left, 0) / 2000) * 100)}%` }}
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
           )}
+          <p className="mt-3 text-xs text-zinc-500">Залишок рахується від пробігу на одометрі, який ви вносите в картці фури.</p>
         </Card>
 
-        <Card title="Скоро ТО (до 2 000 км)">
-          {serviceSoon.length === 0 ? (
-            <Empty>Найближчим часом ТО не потрібне</Empty>
+        <Card title="Без екіпажу чи причепа">
+          {noDriver.length === 0 && noTrailer.length === 0 ? (
+            <Empty>На всіх фурах є водій і причіп</Empty>
           ) : (
-            <ul className="divide-y divide-zinc-100">
-              {serviceSoon.map((v) => (
-                <li key={v.id} className="flex items-center justify-between py-2 text-sm">
-                  <Link href={`/fleet/${v.id}`} className="font-medium hover:underline">{v.plate}</Link>
-                  <span className="tabular-nums text-zinc-600">
-                    ще {(v.next_service_km! - v.odometer_km!).toLocaleString("uk-UA")} км
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-3 text-sm">
+              {noDriver.length > 0 && (
+                <div>
+                  <div className="mb-1.5 text-xs text-zinc-500">Без водія</div>
+                  <div className="flex flex-wrap gap-2">{noDriver.map((v) => <Link key={v.id} href={`/fleet/${v.id}`} className="btn-ghost">{vehicleName(v)}</Link>)}</div>
+                </div>
+              )}
+              {noTrailer.length > 0 && (
+                <div>
+                  <div className="mb-1.5 text-xs text-zinc-500">Без причепа</div>
+                  <div className="flex flex-wrap gap-2">{noTrailer.map((v) => <Link key={v.id} href={`/fleet/${v.id}`} className="btn-ghost">{vehicleName(v)}</Link>)}</div>
+                </div>
+              )}
+            </div>
           )}
         </Card>
       </div>

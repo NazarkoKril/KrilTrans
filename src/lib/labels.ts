@@ -1,4 +1,5 @@
 import type {
+  Coupling,
   DriverStatus,
   EventKind,
   ExpenseCategory,
@@ -23,8 +24,41 @@ export const DRIVER_STATUS: Record<DriverStatus, { label: string; tone: string }
 };
 
 export const VEHICLE_KIND: Record<VehicleKind, string> = {
-  truck: "Тягач / фура",
-  trailer: "Причіп",
+  truck: "БДФ",
+  trailer: "БДФ-причіп",
+};
+
+export const COUPLING: Record<Coupling, string> = {
+  turntable: "Поворотний круг",
+  drawbar: "Шток (центральна вісь)",
+  other: "Інше",
+};
+
+/** Пункти чек-листа при передачі машини. */
+export const HANDOVER_CHECKS: Record<string, string> = {
+  tires: "Шини і диски",
+  lights: "Світло і сигнали",
+  fluids: "Олива, антифриз, AdBlue",
+  body: "Кабіна і кузов без нових пошкоджень",
+  trailer: "Причіп, з'єднання, тент",
+  docs: "Документи на місці",
+  tools: "Інструмент, аптечка, вогнегасник",
+  clean: "Чистота в кабіні",
+};
+
+/** Назви полів для історії змін. */
+export const FIELD_LABEL: Record<string, string> = {
+  status: "Статус",
+  current_driver_id: "Водій 1",
+  second_driver_id: "Водій 2",
+  trailer_id: "Причіп",
+  direction_id: "Напрямок",
+  odometer_km: "Пробіг",
+  next_service_km: "Наступне ТО",
+  data: "Дані",
+  rate: "Ставка за км",
+  handover: "Передача машини",
+  photo: "Фото",
 };
 
 export const EXPENSE_CATEGORY: Record<ExpenseCategory, string> = {

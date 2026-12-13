@@ -7,9 +7,11 @@ import {
   rateOn,
   remindersDue,
   revenueFor,
+  serviceQueue,
   todayKyiv,
+  vehicleName,
 } from "./domain";
-import type { DocumentRecord, KmRate, Mileage } from "./types";
+import type { DocumentRecord, Income, KmRate, Vehicle } from "./types";
 
 const doc = (id: string, expires_on: string | null, archived = false): DocumentRecord => ({
   id,
@@ -89,12 +91,25 @@ describe("rates and revenue", () => {
   it("prefers a vehicle-specific rate", () => {
     expect(rateOn(rates, "np", "v2", "2026-11-15")?.rate_per_km).toBe(50);
   });
-  it("sums revenue with historical rates", () => {
-    const m: Mileage[] = [
-      { id: "a", direction_id: "np", vehicle_id: "v1", driver_id: null, on_date: "2026-10-30", km: 100, note: null },
-      { id: "b", direction_id: "np", vehicle_id: "v1", driver_id: null, on_date: "2026-11-02", km: 100, note: null },
-    ];
-    expect(revenueFor(m, rates)).toBe(8500);
+  it("uses the reported amount, else km × rate at period end", () => {
+    const inc = (over: Partial<Income>): Income => ({
+      id: "x", direction_id: "np", vehicle_id: "v1", period_from: "2026-10-26", period_to: "2026-10-31",
+      km: 100, amount: null, source: "manual", note: null, ...over,
+    });
+    expect(revenueFor([inc({}), inc({ period_to: "2026-11-02" })], rates)).toBe(8500);
+    expect(revenueFor([inc({ amount: 5000 })], rates)).toBe(5000);
+  });
+});
+
+describe("serviceQueue", () => {
+  const v = (id: string, odo: number, next: number, kind: Vehicle["kind"] = "truck") =>
+    ({ id, plate: id, alias: null, kind, odometer_km: odo, next_service_km: next }) as Vehicle;
+  it("sorts by the fewest km left and skips trailers and far ones", () => {
+    const q = serviceQueue([v("a", 0, 1320), v("b", 0, 300), v("c", 0, 960), v("d", 0, 5000), v("t", 0, 10, "trailer")]);
+    expect(q.map((x) => x.vehicle.id)).toEqual(["b", "c", "a"]);
+  });
+  it("shows alias in brackets", () => {
+    expect(vehicleName({ plate: "BC 3031 HI", alias: "Біла" })).toBe("BC 3031 HI (Біла)");
   });
 });
 

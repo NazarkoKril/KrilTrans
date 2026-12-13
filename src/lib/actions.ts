@@ -2,15 +2,21 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { todayKyiv } from "./domain";
+import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
+import { DRIVER_STATUS, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { requireUser, saveDirection } from "./session";
 import { createSupabaseServerClient, getStore, supabaseConfigured } from "./store";
 import type {
+  ChangeLog,
+  Coupling,
   DirectionFilter,
   DirectionId,
   DriverStatus,
   EventKind,
   ExpenseCategory,
+  MediaItem,
+  Vehicle,
+  VehicleKind,
   VehicleStatus,
 } from "./types";
 
@@ -53,6 +59,19 @@ export async function logout() {
   redirect("/login");
 }
 
+// ---------- тема ----------
+
+export async function setTheme(form: FormData) {
+  const v = str(form, "theme");
+  const { cookies } = await import("next/headers");
+  (await cookies()).set("kt_theme", v === "dark" || v === "light" ? v : "system", {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: "lax",
+  });
+  revalidatePath("/", "layout");
+}
+
 // ---------- напрямок ----------
 
 export async function setDirection(form: FormData) {
@@ -61,56 +80,226 @@ export async function setDirection(form: FormData) {
   revalidatePath("/", "layout");
 }
 
-// ---------- фури ----------
+// ---------- історія змін ----------
 
-export async function createVehicle(form: FormData) {
-  await requireUser();
-  const store = await getStore();
-  const v = await store.insert("vehicles", {
+async function log(
+  entity: ChangeLog["entity"],
+  entityId: string,
+  field: string,
+  oldValue: string | null,
+  newValue: string | null,
+) {
+  if ((oldValue ?? "") === (newValue ?? "")) return;
+  const user = await requireUser();
+  await (await getStore()).insert("change_log", {
+    entity,
+    entity_id: entityId,
+    field,
+    old_value: oldValue,
+    new_value: newValue,
+    changed_by: user.email,
+    at: new Date().toISOString(),
+  });
+}
+
+// ---------- фури й причепи ----------
+
+const bool = (f: FormData, k: string) => {
+  const v = str(f, k);
+  return v === null ? null : v === "yes";
+};
+
+function vehicleFields(form: FormData): Partial<Vehicle> {
+  const kind = (str(form, "kind") ?? "truck") as VehicleKind;
+  const base: Partial<Vehicle> = {
     plate: req(form, "plate").toUpperCase(),
-    short_code: str(form, "short_code"),
-    kind: (str(form, "kind") ?? "truck") as "truck" | "trailer",
+    alias: str(form, "alias"),
+    kind,
     make: str(form, "make"),
     model: str(form, "model"),
     year: num(form, "year"),
     vin: str(form, "vin"),
+    color: str(form, "color"),
+    notes: str(form, "notes"),
+  };
+  if (kind === "truck") {
+    return {
+      ...base,
+      power_hp: num(form, "power_hp"),
+      adblue: bool(form, "adblue"),
+      tank1_l: num(form, "tank1_l"),
+      tank2_l: num(form, "tank2_l"),
+      gps_source: str(form, "gps_source"),
+    };
+  }
+  return { ...base, axles: num(form, "axles"), coupling: str(form, "coupling") as Coupling | null };
+}
+
+async function savePhoto(form: FormData, vehicleId: string) {
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.size === 0) return null;
+  const safe = file.name.replace(/[^\w.\-]+/g, "_");
+  return (await getStore()).uploadFile(`vehicle/${vehicleId}/photo-${Date.now()}-${safe}`, file);
+}
+
+export async function createVehicle(form: FormData) {
+  await requireUser();
+  const store = await getStore();
+  const fields = vehicleFields(form);
+  const v = await store.insert("vehicles", {
+    ...fields,
     direction_id: req(form, "direction_id") as DirectionId,
     status: "waiting",
-    current_driver_id: str(form, "current_driver_id"),
+    current_driver_id: null,
+    second_driver_id: null,
+    trailer_id: null,
     odometer_km: num(form, "odometer_km"),
     next_service_km: num(form, "next_service_km"),
-    notes: str(form, "notes"),
+    photo_path: null,
   });
+  const photo = await savePhoto(form, v.id);
+  if (photo) await store.update("vehicles", v.id, { photo_path: photo });
   done(`/fleet/${v.id}`);
 }
 
-export async function updateVehicle(form: FormData) {
+/** Редагування даних (марка, потужність, баки, осі...) і фото. */
+export async function updateVehicleData(form: FormData) {
   await requireUser();
   const store = await getStore();
   const id = req(form, "id");
-  const [current] = (await store.all("vehicles")).filter((v) => v.id === id);
-  if (!current) throw new Error("Машину не знайдено");
+  const current = (await store.all("vehicles")).find((v) => v.id === id);
+  if (!current) throw new Error("Не знайдено");
+  const fields = vehicleFields(form);
+  delete fields.kind;
+  const changed = Object.entries(fields)
+    .filter(([k, v]) => (current[k as keyof Vehicle] ?? null) !== (v ?? null))
+    .map(([k]) => k);
+  const photo = await savePhoto(form, id);
+  await store.update("vehicles", id, { ...fields, ...(photo ? { photo_path: photo } : {}) });
+  if (changed.length) await log("vehicle", id, "data", null, `змінено: ${changed.join(", ")}`);
+  if (photo) await log("vehicle", id, "photo", null, "нове фото");
+  done();
+}
 
-  const direction = (str(form, "direction_id") ?? current.direction_id) as DirectionId;
-  if (direction !== current.direction_id) {
-    // Історія залишається у старому напрямку, нові записи підуть у новий.
+/**
+ * Екіпаж і стан фури: статус, до двох водіїв, причіп, напрямок, пробіг.
+ * Кожна зміна пишеться в історію. Якщо причіп стоїть на іншій фурі,
+ * він переставляється сюди (а з тієї фури знімається).
+ */
+export async function updateCrew(form: FormData) {
+  await requireUser();
+  const store = await getStore();
+  const id = req(form, "id");
+  const all = await store.all("vehicles");
+  const drivers = await store.all("drivers");
+  const v = all.find((x) => x.id === id);
+  if (!v) throw new Error("Машину не знайдено");
+  const byId = new Map(all.map((x) => [x.id, x]));
+  const driverName = (d: string | null) => (d ? drivers.find((x) => x.id === d)?.full_name ?? d : null);
+  const vName = (x: string | null) => (x ? vehicleName(byId.get(x)) : null);
+
+  const d1 = form.has("current_driver_id") ? str(form, "current_driver_id") : v.current_driver_id;
+  let d2 = form.has("second_driver_id") ? str(form, "second_driver_id") : v.second_driver_id;
+  if (d2 && d2 === d1) d2 = null;
+  const trailer = form.has("trailer_id") ? str(form, "trailer_id") : v.trailer_id;
+  const direction = (str(form, "direction_id") ?? v.direction_id) as DirectionId;
+  const status = (str(form, "status") ?? v.status) as VehicleStatus;
+  const odometer = num(form, "odometer_km") ?? v.odometer_km;
+  const nextService = num(form, "next_service_km") ?? v.next_service_km;
+
+  // Водій може бути лише на одній фурі: знімаємо його з інших.
+  for (const other of all.filter((x) => x.kind === "truck" && x.id !== id)) {
+    for (const slot of ["current_driver_id", "second_driver_id"] as const) {
+      const dId = other[slot];
+      if (dId && (dId === d1 || dId === d2)) {
+        await store.update("vehicles", other.id, { [slot]: null });
+        await log("vehicle", other.id, slot, driverName(dId), `переведено на ${vName(id)}`);
+      }
+    }
+  }
+  if (trailer && trailer !== v.trailer_id) {
+    const holder = all.find((x) => x.trailer_id === trailer && x.id !== id);
+    if (holder) {
+      await store.update("vehicles", holder.id, { trailer_id: null });
+      await log("vehicle", holder.id, "trailer_id", vName(trailer), `переставлено на ${vName(id)}`);
+    }
+  }
+  if (direction !== v.direction_id) {
     await store.insert("vehicle_direction_history", {
       vehicle_id: id,
-      direction_id: current.direction_id,
+      direction_id: v.direction_id,
       from_date: null,
       to_date: todayKyiv(),
     });
   }
+
   await store.update("vehicles", id, {
-    status: (str(form, "status") ?? current.status) as VehicleStatus,
-    current_driver_id: form.has("current_driver_id")
-      ? str(form, "current_driver_id")
-      : current.current_driver_id,
+    status,
+    current_driver_id: d1,
+    second_driver_id: d2,
+    trailer_id: trailer,
     direction_id: direction,
-    odometer_km: num(form, "odometer_km") ?? current.odometer_km,
-    next_service_km: num(form, "next_service_km") ?? current.next_service_km,
+    odometer_km: odometer,
+    next_service_km: nextService,
   });
+
+  const directions = await store.all("directions");
+  const dirName = (x: string) => directions.find((d) => d.id === x)?.name ?? x;
+  await log("vehicle", id, "status", VEHICLE_STATUS[v.status].label, VEHICLE_STATUS[status].label);
+  await log("vehicle", id, "current_driver_id", driverName(v.current_driver_id), driverName(d1));
+  await log("vehicle", id, "second_driver_id", driverName(v.second_driver_id), driverName(d2));
+  await log("vehicle", id, "trailer_id", vName(v.trailer_id), vName(trailer));
+  if (trailer !== v.trailer_id) {
+    if (v.trailer_id) await log("vehicle", v.trailer_id, "trailer_id", vName(id), null);
+    if (trailer) await log("vehicle", trailer, "trailer_id", null, vName(id));
+  }
+  await log("vehicle", id, "direction_id", dirName(v.direction_id), dirName(direction));
+  await log("vehicle", id, "odometer_km", v.odometer_km?.toString() ?? null, odometer?.toString() ?? null);
+  await log("vehicle", id, "next_service_km", v.next_service_km?.toString() ?? null, nextService?.toString() ?? null);
   done();
+}
+
+/** Передача машини: новий екіпаж, пробіг, чек-лист, фото й відео пошкоджень. */
+export async function createHandover(form: FormData) {
+  await requireUser();
+  const store = await getStore();
+  const id = req(form, "vehicle_id");
+  const v = (await store.all("vehicles")).find((x) => x.id === id);
+  if (!v) throw new Error("Машину не знайдено");
+  const to = [str(form, "to_driver_1"), str(form, "to_driver_2")].filter((x): x is string => Boolean(x));
+
+  const media: MediaItem[] = [];
+  for (const file of form.getAll("media")) {
+    if (!(file instanceof File) || file.size === 0) continue;
+    const safe = file.name.replace(/[^\w.\-]+/g, "_");
+    const path = await store.uploadFile(`vehicle/${id}/handover-${Date.now()}-${safe}`, file);
+    if (path) media.push({ path, kind: file.type.startsWith("video") ? "video" : "photo" });
+  }
+  const checklist = Object.fromEntries(
+    Object.keys(HANDOVER_CHECKS).map((k) => [k, form.get(`check_${k}`) === "on"]),
+  );
+
+  await store.insert("handovers", {
+    vehicle_id: id,
+    trailer_id: v.trailer_id,
+    handed_on: str(form, "handed_on") ?? todayKyiv(),
+    from_driver_ids: crewOf(v),
+    to_driver_ids: to,
+    odometer_km: num(form, "odometer_km"),
+    checklist,
+    notes: str(form, "notes"),
+    media,
+  });
+  await log("vehicle", id, "handover", null, `${to.length} водій(ї), ${media.length} файлів`);
+
+  // Новий екіпаж і пробіг записуємо одразу у фуру.
+  const crew = new FormData();
+  crew.set("id", id);
+  crew.set("current_driver_id", to[0] ?? "");
+  crew.set("second_driver_id", to[1] ?? "");
+  const odo = str(form, "odometer_km");
+  if (odo) crew.set("odometer_km", odo);
+  await updateCrew(crew);
 }
 
 // ---------- водії ----------
@@ -133,7 +322,11 @@ export async function createDriver(form: FormData) {
 export async function updateDriverStatus(form: FormData) {
   await requireUser();
   const store = await getStore();
-  await store.update("drivers", req(form, "id"), { status: req(form, "status") as DriverStatus });
+  const id = req(form, "id");
+  const status = req(form, "status") as DriverStatus;
+  const before = (await store.all("drivers")).find((d) => d.id === id);
+  await store.update("drivers", id, { status });
+  if (before) await log("driver", id, "status", DRIVER_STATUS[before.status].label, DRIVER_STATUS[status].label);
   done();
 }
 
@@ -220,39 +413,46 @@ export async function createExpense(form: FormData) {
   done(str(form, "back") ?? "/expenses");
 }
 
-export async function createMileage(form: FormData) {
+/** Дохід за період: закриті км і сума зі звіту Нової пошти. Пробіг (одометр) не змінює. */
+export async function createIncome(form: FormData) {
   await requireUser();
   const store = await getStore();
   const vehicleId = req(form, "vehicle_id");
   const vehicle = (await store.all("vehicles")).find((v) => v.id === vehicleId);
   if (!vehicle) throw new Error("Машину не знайдено");
-  const km = num(form, "km") ?? 0;
-  await store.insert("mileage", {
+  const to = str(form, "period_to") ?? todayKyiv();
+  await store.insert("income", {
     direction_id: vehicle.direction_id,
     vehicle_id: vehicleId,
-    driver_id: vehicle.current_driver_id,
-    on_date: str(form, "on_date") ?? todayKyiv(),
-    km,
+    period_from: str(form, "period_from") ?? to,
+    period_to: to,
+    km: num(form, "km") ?? 0,
+    amount: num(form, "amount"),
+    source: str(form, "amount") ? "np_report" : "manual",
     note: str(form, "note"),
   });
-  if (vehicle.odometer_km != null) {
-    await store.update("vehicles", vehicleId, { odometer_km: vehicle.odometer_km + km });
-  }
   done(str(form, "back") ?? "/expenses");
 }
 
+/** Нова ставка за км: на всі машини напрямку або на одну. Старі періоди рахуються за старою. */
 export async function setKmRate(form: FormData) {
   await requireUser();
   const store = await getStore();
   const direction = req(form, "direction_id") as DirectionId;
+  const vehicleId = str(form, "vehicle_id");
   const directions = await store.all("directions");
+  const currency = directions.find((d) => d.id === direction)?.currency ?? "UAH";
+  const rate = num(form, "rate_per_km") ?? 0;
+  const from = str(form, "valid_from") ?? todayKyiv();
   await store.insert("km_rates", {
     direction_id: direction,
-    vehicle_id: str(form, "vehicle_id"),
-    rate_per_km: num(form, "rate_per_km") ?? 0,
-    currency: directions.find((d) => d.id === direction)?.currency ?? "UAH",
-    valid_from: str(form, "valid_from") ?? todayKyiv(),
+    vehicle_id: vehicleId,
+    rate_per_km: rate,
+    currency,
+    valid_from: from,
   });
+  const vehicle = vehicleId ? (await store.all("vehicles")).find((v) => v.id === vehicleId) : null;
+  await log("rate", direction, "rate", null, `${rate} ${currency}/км для ${vehicle ? vehicleName(vehicle) : "всіх машин"} з ${formatDate(from)}`);
   done();
 }
 

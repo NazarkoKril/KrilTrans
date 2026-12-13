@@ -2,13 +2,19 @@ import {
   createDocument,
   createEvent,
   createExpense,
-  createMileage,
+  createHandover,
+  createIncome,
   replaceDocument,
+  setKmRate,
+  updateVehicleData,
 } from "@/lib/actions";
+import { addDays, todayKyiv, vehicleName } from "@/lib/domain";
 import {
+  COUPLING,
   DRIVER_DOC_TYPES,
   EVENT_KIND,
   EXPENSE_CATEGORY,
+  HANDOVER_CHECKS,
   VEHICLE_DOC_TYPES,
 } from "@/lib/labels";
 import type { Direction, DocumentRecord, Driver, Vehicle } from "@/lib/types";
@@ -35,8 +41,8 @@ export function DocumentForm({
         <div className="sm:col-span-2">
           <label className="label">Чий документ</label>
           <select name="owner" className="field" required>
-            <optgroup label="Фури">
-              {vehicles.map((v) => <option key={v.id} value={`vehicle:${v.id}`}>{v.plate}</option>)}
+            <optgroup label="Фури і причепи">
+              {vehicles.map((v) => <option key={v.id} value={`vehicle:${v.id}`}>{vehicleName(v)}</option>)}
             </optgroup>
             <optgroup label="Водії">
               {drivers.map((d) => <option key={d.id} value={`driver:${d.id}`}>{d.full_name}</option>)}
@@ -58,9 +64,15 @@ export function DocumentForm({
         <label className="label">Номер</label>
         <input name="number" className="field" />
       </div>
-      <div>
-        <label className="label">Діє до</label>
-        <input name="expires_on" type="date" className="field" />
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="label">Діє з</label>
+          <input name="issued_on" type="date" className="field" />
+        </div>
+        <div>
+          <label className="label">Діє до</label>
+          <input name="expires_on" type="date" className="field" />
+        </div>
       </div>
       <div className="sm:col-span-2">
         <label className="label">Файл (фото або PDF)</label>
@@ -75,12 +87,16 @@ export function DocumentForm({
 
 export function ReplaceDocumentForm({ doc, back }: { doc: DocumentRecord; back?: string }) {
   return (
-    <form action={replaceDocument} className="grid gap-2 sm:grid-cols-[1fr_1fr_2fr_auto] sm:items-end">
+    <form action={replaceDocument} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_2fr_auto] sm:items-end">
       <input type="hidden" name="id" value={doc.id} />
       {back && <input type="hidden" name="back" value={back} />}
       <div>
         <label className="label">Новий номер</label>
         <input name="number" defaultValue={doc.number ?? ""} className="field" />
+      </div>
+      <div>
+        <label className="label">Діє з</label>
+        <input name="issued_on" type="date" className="field" />
       </div>
       <div>
         <label className="label">Діє до</label>
@@ -117,7 +133,7 @@ export function ExpenseForm({
             <label className="label">Фура</label>
             <select name="vehicle_id" className="field">
               <option value="">— без фури (загальні) —</option>
-              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
+              {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
             </select>
           </div>
           <div>
@@ -136,7 +152,7 @@ export function ExpenseForm({
       </div>
       <div>
         <label className="label">Сума</label>
-        <input name="amount" inputMode="decimal" className="field" required placeholder="0" />
+        <input name="amount" inputMode="decimal" className="field" required placeholder="напр. 12500 або 12 500,50" />
       </div>
       <div>
         <label className="label">Дата</label>
@@ -157,29 +173,229 @@ export function ExpenseForm({
   );
 }
 
-export function MileageForm({ vehicles, vehicleId, back }: { vehicles: Vehicle[]; vehicleId?: string; back?: string }) {
+/** Дохід за тиждень: закриті Новою поштою км і сума зі звіту. */
+export function IncomeForm({ vehicles, vehicleId, back }: { vehicles: Vehicle[]; vehicleId?: string; back?: string }) {
+  const today = todayKyiv();
   return (
-    <form action={createMileage} className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+    <form action={createIncome} className="grid gap-3 sm:grid-cols-2">
       {back && <input type="hidden" name="back" value={back} />}
       {vehicleId ? (
         <input type="hidden" name="vehicle_id" value={vehicleId} />
       ) : (
-        <div>
+        <div className="sm:col-span-2">
           <label className="label">Фура</label>
           <select name="vehicle_id" className="field">
-            {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
+            {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
           </select>
         </div>
       )}
+      <div className="grid grid-cols-2 gap-2 sm:col-span-2">
+        <div>
+          <label className="label">Тиждень з</label>
+          <input name="period_from" type="date" defaultValue={addDays(today, -6)} className="field" />
+        </div>
+        <div>
+          <label className="label">по</label>
+          <input name="period_to" type="date" defaultValue={today} className="field" />
+        </div>
+      </div>
+      <div>
+        <label className="label">Закриті км</label>
+        <input name="km" inputMode="numeric" className="field" required placeholder="напр. 3850" />
+      </div>
+      <div>
+        <label className="label">Сума зі звіту (якщо є)</label>
+        <input name="amount" inputMode="decimal" className="field" placeholder="напр. 161700" />
+      </div>
+      <p className="text-xs text-zinc-500 sm:col-span-2">
+        Пишіть просто число: <b>3850</b>. Пробіли й кома теж підійдуть (<b>3 850</b>, <b>161 700,50</b>).
+        Якщо суму не вказати, вона порахується як км × ставка.
+      </p>
+      <div className="sm:col-span-2">
+        <button className="btn">Додати дохід</button>
+      </div>
+    </form>
+  );
+}
+
+/** Ставка за км: на всі машини напрямку або на одну. */
+export function RateForm({ direction, vehicles }: { direction: Direction; vehicles: Vehicle[] }) {
+  return (
+    <form action={setKmRate} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+      <input type="hidden" name="direction_id" value={direction.id} />
+      <div>
+        <label className="label">Для кого</label>
+        <select name="vehicle_id" className="field">
+          <option value="">Усі машини напрямку</option>
+          {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="label">{direction.currency} за км</label>
+        <input name="rate_per_km" inputMode="decimal" className="field" required placeholder="42" />
+      </div>
+      <div>
+        <label className="label">Діє з</label>
+        <input name="valid_from" type="date" className="field" />
+      </div>
+      <button className="btn">Зберегти</button>
+    </form>
+  );
+}
+
+/** Редагування даних фури або причепа. */
+export function VehicleDataForm({ vehicle }: { vehicle?: Vehicle }) {
+  const v = vehicle;
+  const truck = !v || v.kind === "truck";
+  return (
+    <form action={updateVehicleData} className="grid gap-3 sm:grid-cols-2">
+      {v && <input type="hidden" name="id" value={v.id} />}
+      <input type="hidden" name="kind" value={v?.kind ?? "truck"} />
+      <VehicleFields vehicle={v} truck={truck} />
+      <div className="sm:col-span-2"><button className="btn">Зберегти дані</button></div>
+    </form>
+  );
+}
+
+export function VehicleFields({ vehicle: v, truck }: { vehicle?: Vehicle; truck: boolean }) {
+  return (
+    <>
+      <div>
+        <label className="label">Держномер *</label>
+        <input name="plate" required defaultValue={v?.plate} className="field" placeholder="BC 3031 HI" />
+      </div>
+      <div>
+        <label className="label">Псевдонім</label>
+        <input name="alias" defaultValue={v?.alias ?? ""} className="field" placeholder={truck ? "напр. Біла" : "напр. П-01"} />
+      </div>
+      <div>
+        <label className="label">Марка</label>
+        <input name="make" defaultValue={v?.make ?? ""} className="field" placeholder={truck ? "DAF" : "Krone"} />
+      </div>
+      <div>
+        <label className="label">Модель</label>
+        <input name="model" defaultValue={v?.model ?? ""} className="field" placeholder={truck ? "XF" : "BDF Tandem"} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="label">Рік</label>
+          <input name="year" inputMode="numeric" defaultValue={v?.year ?? ""} className="field" />
+        </div>
+        <div>
+          <label className="label">Колір</label>
+          <input name="color" defaultValue={v?.color ?? ""} className="field" placeholder="Білий" list="colors" />
+          <datalist id="colors">{["Білий", "Сріблястий", "Сірий", "Синій", "Червоний", "Чорний"].map((c) => <option key={c} value={c} />)}</datalist>
+        </div>
+      </div>
+      <div>
+        <label className="label">VIN</label>
+        <input name="vin" defaultValue={v?.vin ?? ""} className="field" />
+      </div>
+      {truck ? (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="label">Потужність, к.с.</label>
+              <input name="power_hp" inputMode="numeric" defaultValue={v?.power_hp ?? ""} className="field" placeholder="480" />
+            </div>
+            <div>
+              <label className="label">AdBlue</label>
+              <select name="adblue" defaultValue={v?.adblue == null ? "" : v.adblue ? "yes" : "no"} className="field">
+                <option value="">—</option>
+                <option value="yes">Є</option>
+                <option value="no">Немає</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="label">Бак 1, л</label>
+              <input name="tank1_l" inputMode="numeric" defaultValue={v?.tank1_l ?? ""} className="field" placeholder="430" />
+            </div>
+            <div>
+              <label className="label">Бак 2, л</label>
+              <input name="tank2_l" inputMode="numeric" defaultValue={v?.tank2_l ?? ""} className="field" placeholder="немає" />
+            </div>
+          </div>
+          <div>
+            <label className="label">GPS</label>
+            <select name="gps_source" defaultValue={v?.gps_source ?? ""} className="field">
+              <option value="">—</option>
+              <option value="freetrack">FreeTrack</option>
+              <option value="wialon">Wialon</option>
+            </select>
+          </div>
+        </>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="label">Осей</label>
+            <input name="axles" inputMode="numeric" defaultValue={v?.axles ?? ""} className="field" placeholder="2" />
+          </div>
+          <div>
+            <label className="label">З’єднання</label>
+            <select name="coupling" defaultValue={v?.coupling ?? ""} className="field">
+              <option value="">—</option>
+              {Object.entries(COUPLING).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+      <div className="sm:col-span-2">
+        <label className="label">Фото</label>
+        <input name="photo" type="file" accept="image/*" className="field" />
+      </div>
+    </>
+  );
+}
+
+/** Передача машини: новий екіпаж, пробіг, чек-лист, фото й відео. */
+export function HandoverForm({ vehicle, drivers }: { vehicle: Vehicle; drivers: Driver[] }) {
+  return (
+    <form action={createHandover} className="grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="vehicle_id" value={vehicle.id} />
+      <div>
+        <label className="label">Новий водій 1</label>
+        <select name="to_driver_1" className="field" required>
+          <option value="">—</option>
+          {drivers.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="label">Новий водій 2 (якщо є)</label>
+        <select name="to_driver_2" className="field">
+          <option value="">—</option>
+          {drivers.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
+        </select>
+      </div>
       <div>
         <label className="label">Дата</label>
-        <input name="on_date" type="date" className="field" />
+        <input name="handed_on" type="date" defaultValue={todayKyiv()} className="field" />
       </div>
       <div>
-        <label className="label">Км</label>
-        <input name="km" inputMode="numeric" className="field" required />
+        <label className="label">Пробіг на одометрі, км</label>
+        <input name="odometer_km" inputMode="numeric" defaultValue={vehicle.odometer_km ?? ""} className="field" />
       </div>
-      <button className="btn">Додати пробіг</button>
+      <fieldset className="sm:col-span-2">
+        <legend className="label">Перевірено</legend>
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {Object.entries(HANDOVER_CHECKS).map(([k, l]) => (
+            <label key={k} className="flex items-center gap-2 rounded-lg bg-zinc-50 px-2.5 py-2 text-sm">
+              <input type="checkbox" name={`check_${k}`} className="size-4 accent-emerald-600" defaultChecked />
+              {l}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="sm:col-span-2">
+        <label className="label">Пошкодження, зауваження</label>
+        <textarea name="notes" rows={3} className="field" placeholder="напр. подряпина на правих дверях" />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="label">Фото і відео пошкоджень</label>
+        <input name="media" type="file" accept="image/*,video/*" multiple className="field" />
+      </div>
+      <div className="sm:col-span-2"><button className="btn">Зберегти передачу</button></div>
     </form>
   );
 }
@@ -214,7 +430,7 @@ export function EventForm({
         <label className="label">Фура</label>
         <select name="vehicle_id" className="field" defaultValue={vehicleId ?? ""}>
           <option value="">—</option>
-          {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
+          {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
         </select>
       </div>
       <div>

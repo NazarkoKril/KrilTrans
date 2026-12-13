@@ -9,8 +9,10 @@ import type {
   DocumentRecord,
   Driver,
   Expense,
+  ChangeLog,
+  Handover,
+  Income,
   KmRate,
-  Mileage,
   Vehicle,
 } from "./types";
 
@@ -21,7 +23,9 @@ export interface Tables {
   documents: DocumentRecord;
   expenses: Expense;
   km_rates: KmRate;
-  mileage: Mileage;
+  income: Income;
+  handovers: Handover;
+  change_log: ChangeLog;
   calendar_events: CalendarEvent;
   reminder_log: { document_id: string; stage: number };
   vehicle_direction_history: Record<string, unknown>;

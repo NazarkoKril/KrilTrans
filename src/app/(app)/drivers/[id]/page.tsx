@@ -5,7 +5,8 @@ import { DocumentForm, EventForm } from "@/components/forms";
 import { Badge, Card, DirectionDot, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { updateDriverStatus } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
-import { expenseTotal, formatDate, formatMoney, inMonth } from "@/lib/domain";
+import { History } from "@/components/history";
+import { expenseTotal, formatDate, formatMoney, inMonth, vehicleName } from "@/lib/domain";
 import { DRIVER_STATUS, EVENT_KIND, EXPENSE_CATEGORY } from "@/lib/labels";
 
 export default async function DriverPage({ params }: PageProps<"/drivers/[id]">) {
@@ -16,10 +17,10 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
 
   const back = `/drivers/${x.id}`;
   const month = d.today.slice(0, 7);
-  const vehicle = d.vehicles.find((v) => v.current_driver_id === x.id);
+  const vehicle = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
+  const partnerId = vehicle ? [vehicle.current_driver_id, vehicle.second_driver_id].find((p) => p && p !== x.id) : null;
   const docs = d.documents.filter((doc) => doc.driver_id === x.id);
   const deductions = d.expenses.filter((e) => e.driver_id === x.id && e.deduct_from_driver && inMonth(e.spent_on, month));
-  const km = d.mileage.filter((m) => m.driver_id === x.id && inMonth(m.on_date, month)).reduce((s, m) => s + m.km, 0);
   const events = d.events.filter((e) => e.driver_id === x.id).sort((a, b) => (a.starts_on < b.starts_on ? 1 : -1));
   const currency = x.direction_id ? d.directionById.get(x.direction_id)?.currency ?? "UAH" : "UAH";
 
@@ -67,14 +68,14 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
             )}
             <div className="mt-3">
               <Disclosure label="＋ Запланувати відпустку чи зміну">
-                <EventForm vehicles={d.vehicles} drivers={d.drivers} driverId={x.id} back={back} />
+                <EventForm vehicles={d.allVehicles} drivers={d.drivers} driverId={x.id} back={back} />
               </Disclosure>
             </div>
           </Card>
         </div>
 
         <div className="space-y-4">
-          <Card title="Статус">
+          <Card title="Статус" action={<History entries={d.changeLog.filter((e) => e.entity === "driver" && e.entity_id === x.id)} />}>
             <form action={updateDriverStatus} className="flex gap-2">
               <input type="hidden" name="id" value={x.id} />
               <select name="status" defaultValue={x.status} className="field">
@@ -84,7 +85,10 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
             </form>
             <p className="mt-3 text-sm">
               {vehicle ? (
-                <>Зараз на фурі <Link href={`/fleet/${vehicle.id}`} className="font-medium underline">{vehicle.plate}</Link></>
+                <>
+                  Зараз на фурі <Link href={`/fleet/${vehicle.id}`} className="font-medium underline">{vehicleName(vehicle)}</Link>
+                  {partnerId && <span className="block text-zinc-500">в екіпажі з {d.driverById.get(partnerId)?.full_name}</span>}
+                </>
               ) : (
                 <span className="text-zinc-500">Зараз без фури</span>
               )}
@@ -93,7 +97,6 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
 
           <Card title="Цей місяць">
             <dl className="space-y-1.5 text-sm">
-              <div className="flex justify-between"><dt className="text-zinc-500">Пробіг</dt><dd className="tabular-nums">{km.toLocaleString("uk-UA")} км</dd></div>
               <div className="flex justify-between"><dt className="text-zinc-500">Зарплата</dt><dd>{x.pay_note ?? "—"}</dd></div>
               <div className="flex justify-between font-medium"><dt>Вирахувати</dt><dd className="tabular-nums">{formatMoney(expenseTotal(deductions), currency)}</dd></div>
             </dl>

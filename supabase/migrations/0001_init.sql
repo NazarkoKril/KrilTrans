@@ -31,23 +31,41 @@ create table drivers (
   created_at timestamptz not null default now()
 );
 
+create type coupling_type as enum ('turntable', 'drawbar', 'other');
+
+-- Фури (БДФ) і причепи (БДФ-причепи) в одній таблиці: у них спільні документи,
+-- ремонти, фото й історія. Поля, що стосуються лише одного виду, можуть бути порожні.
 create table vehicles (
   id uuid primary key default gen_random_uuid(),
   plate text not null unique,         -- держномер, напр. 'BC 3031 HI'
-  short_code text,                    -- як називаєте між собою, напр. '3031'
+  alias text,                         -- псевдонім, напр. '3031' або 'Біла'
   kind vehicle_kind not null default 'truck',
   make text,
   model text,
   year int,
   vin text,
+  color text,
   direction_id text not null references directions(id),
   status vehicle_status not null default 'waiting',
+  photo_path text,
+  notes text,
+  -- лише для фур
+  power_hp int,                       -- 480, 460, 440 ...
+  adblue boolean,
+  tank1_l int,
+  tank2_l int,                        -- null = другого бака немає
   current_driver_id uuid references drivers(id) on delete set null,
+  second_driver_id uuid references drivers(id) on delete set null,
+  trailer_id uuid references vehicles(id) on delete set null,
   odometer_km int,
   next_service_km int,
-  notes text,
+  gps_source text,                    -- 'freetrack' | 'wialon'
+  -- лише для причепів
+  axles int,
+  coupling coupling_type,
   created_at timestamptz not null default now()
 );
+create unique index vehicles_one_truck_per_trailer on vehicles (trailer_id) where trailer_id is not null;
 
 -- Історія переходу фури між напрямками: стара історія лишається у старому напрямку.
 create table vehicle_direction_history (
@@ -109,16 +127,48 @@ create table km_rates (
   valid_from date not null
 );
 
--- Пробіг по днях/рейсах: з нього рахується дохід (км × ставка на дату).
-create table mileage (
+-- Дохід: закриті Новою поштою км і сума за період (з тижневого звіту).
+-- Якщо суму не вказано, вона рахується як км × ставка, що діяла на кінець періоду.
+create table income (
   id uuid primary key default gen_random_uuid(),
   direction_id text not null references directions(id),
   vehicle_id uuid not null references vehicles(id) on delete cascade,
-  driver_id uuid references drivers(id) on delete set null,
-  on_date date not null,
-  km int not null check (km >= 0),
-  note text
+  period_from date not null,
+  period_to date not null,
+  km int not null default 0 check (km >= 0),
+  amount numeric(12,2),
+  source text not null default 'manual',  -- 'manual' | 'np_report'
+  note text,
+  created_at timestamptz not null default now()
 );
+
+-- Передача машини між водіями: чек-лист, пробіг, фото й відео пошкоджень.
+create table handovers (
+  id uuid primary key default gen_random_uuid(),
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  trailer_id uuid references vehicles(id) on delete set null,
+  handed_on date not null default current_date,
+  from_driver_ids uuid[] not null default '{}',
+  to_driver_ids uuid[] not null default '{}',
+  odometer_km int,
+  checklist jsonb not null default '{}',   -- {"tires": true, "lights": false, ...}
+  notes text,
+  media jsonb not null default '[]',       -- [{"path": "...", "kind": "photo"|"video"}]
+  created_at timestamptz not null default now()
+);
+
+-- Історія змін: хто, що і коли змінив (екіпаж, причіп, статус, ставка, дані).
+create table change_log (
+  id uuid primary key default gen_random_uuid(),
+  entity text not null,               -- 'vehicle' | 'driver' | 'rate'
+  entity_id text not null,
+  field text not null,
+  old_value text,
+  new_value text,
+  changed_by text,
+  at timestamptz not null default now()
+);
+create index change_log_entity_idx on change_log (entity, entity_id, at desc);
 
 create type event_kind as enum ('repair', 'service', 'shift', 'vacation', 'other');
 
@@ -151,7 +201,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
-    'documents','expenses','km_rates','mileage','calendar_events','reminder_log']
+    'documents','expenses','km_rates','income','handovers','change_log','calendar_events','reminder_log']
   loop
     execute format('alter table %I enable row level security', t);
     execute format('create policy "owners_all" on %I for all to authenticated using (true) with check (true)', t);
