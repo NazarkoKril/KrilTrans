@@ -48,6 +48,7 @@ export const HANDOVER_CHECKS: Record<string, string> = {
 
 /** Назви полів для історії змін. */
 export const FIELD_LABEL: Record<string, string> = {
+  expense: "Витрата",
   status: "Статус",
   current_driver_id: "Водій 1",
   second_driver_id: "Водій 2",

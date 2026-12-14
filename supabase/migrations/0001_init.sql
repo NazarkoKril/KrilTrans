@@ -114,6 +114,8 @@ create table expenses (
   description text,
   receipt_path text,
   deduct_from_driver boolean not null default false,  -- вирахувати з зарплати водія
+  source text not null default 'manual',  -- 'manual' | 'email'
+  inbox_id uuid,                          -- лист, з якого ШІ взяв витрату
   created_at timestamptz not null default now()
 );
 
@@ -181,6 +183,24 @@ create table act_lines (
 );
 create index act_lines_act on act_lines(act_id);
 
+-- Вхідні: листи з пошти, які прочитав ШІ (чеки, таблиці). items — знайдені витрати по машинах.
+create table inbox (
+  id uuid primary key default gen_random_uuid(),
+  source_ref text not null unique,  -- id листа Gmail
+  from_addr text,
+  subject text,
+  received_at timestamptz not null default now(),
+  kind text not null default 'unknown',
+  supplier text,
+  summary text,
+  status text not null default 'review' check (status in ('done','review','ignored')),
+  items jsonb not null default '[]',
+  files jsonb not null default '[]',
+  act_ids uuid[] not null default '{}',
+  note text
+);
+alter table expenses add constraint expenses_inbox_fk foreign key (inbox_id) references inbox(id) on delete set null;
+
 alter table income add constraint income_act_fk foreign key (act_id) references acts(id) on delete cascade;
 
 -- Передача машини між водіями: чек-лист, пробіг, фото й відео пошкоджень.
@@ -242,7 +262,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
-    'documents','expenses','km_rates','income','acts','act_lines','handovers','change_log','calendar_events','reminder_log']
+    'documents','expenses','km_rates','income','acts','act_lines','inbox','handovers','change_log','calendar_events','reminder_log']
   loop
     execute format('alter table %I enable row level security', t);
     execute format('create policy "owners_all" on %I for all to authenticated using (true) with check (true)', t);

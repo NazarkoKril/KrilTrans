@@ -4,6 +4,7 @@ import { ACT_ROWS } from "./__fixtures__/act-sample";
 import type {
   Act,
   ActLineRow,
+  InboxMail,
   CalendarEvent,
   ChangeLog,
   Direction,
@@ -283,6 +284,49 @@ export function buildDemoData() {
     },
   ];
 
+  // Вхідні: листи з пошти, які вже пройшли через ШІ.
+  const iso = (days: number, hm: string) => `${addDays(today, days)}T${hm}:00+02:00`;
+  const gearbox = expenses.find((e) => e.id === "e0-3");
+  if (gearbox) Object.assign(gearbox, { source: "email", inbox_id: "m1", description: "СТО «Трак-Сервіс Рівне»: Ремонт коробки передач" });
+  const fuelA = trucks[1];
+  const fuelB = trucks[3];
+  expenses.push(
+    { id: "e-mail-1", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -2), description: "ОККО: Паливна картка, 408 л ДП", deduct_from_driver: false, source: "email", inbox_id: "m3" },
+    { id: "e-mail-2", direction_id: fuelB.direction_id, vehicle_id: fuelB.id, driver_id: null, category: "fuel", amount: 18_270, currency: "UAH", spent_on: addDays(today, -2), description: "ОККО: Паливна картка, 348 л ДП", deduct_from_driver: false, source: "email", inbox_id: "m3" },
+  );
+  const inbox: InboxMail[] = [
+    {
+      id: "m0", source_ref: "demo-m0", from_addr: "buh@neo-trans.example", subject: "Акт BC9731TP 01.12–05.12", received_at: iso(-7, "09:20"),
+      kind: "act", supplier: null, summary: "Акт(и) від замовника: 1", status: "done", items: [], files: [{ name: "Акт_BC9731TP.xlsx", path: null }], act_ids: ["act-sample"], note: null,
+    },
+    {
+      id: "m1", source_ref: "demo-m1", from_addr: "office@trak-servis.example", subject: "Рахунок №1287 за ремонт ВС3031НІ", received_at: iso(-8, "16:05"),
+      kind: "receipt", supplier: "СТО «Трак-Сервіс Рівне»", summary: "Рахунок за ремонт коробки передач фури ВС 3031 НІ.", status: "done",
+      items: [{ plate: "ВС3031НІ", vehicle_id: gearbox?.vehicle_id ?? trucks[0].id, description: "Ремонт коробки передач", category: "repair", amount: gearbox?.amount ?? 12_000, currency: "UAH", spent_on: gearbox?.spent_on ?? addDays(monthStart, 5), expense_id: "e0-3" }],
+      files: [{ name: "Рахунок_1287.pdf", path: null }], act_ids: [], note: null,
+    },
+    {
+      id: "m2", source_ref: "demo-m2", from_addr: "rivne@intercars.example", subject: "Видаткова накладна 55120", received_at: iso(-1, "11:42"),
+      kind: "receipt", supplier: "Inter Cars Україна", summary: "Накладна на запчастини: фільтри, колодки. Номера машини в документі немає.", status: "review",
+      items: [{ plate: null, vehicle_id: null, description: "Фільтри паливні й повітряні, колодки гальмівні", category: "parts", amount: 8_640, currency: "UAH", spent_on: addDays(today, -1), expense_id: null }],
+      files: [{ name: "Накладна_55120.pdf", path: null }], act_ids: [], note: null,
+    },
+    {
+      id: "m3", source_ref: "demo-m3", from_addr: "cards@okko.example", subject: "Звіт по паливних картках за тиждень", received_at: iso(-1, "08:10"),
+      kind: "table", supplier: "ОККО", summary: "Тижневий звіт паливних карток: заправки трьох машин.", status: "review",
+      items: [
+        { plate: fuelA.plate.replace(/\s/g, ""), vehicle_id: fuelA.id, description: "Паливна картка, 408 л ДП", category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-1" },
+        { plate: fuelB.plate.replace(/\s/g, ""), vehicle_id: fuelB.id, description: "Паливна картка, 348 л ДП", category: "fuel", amount: 18_270, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-2" },
+        { plate: "АА9999ХХ", vehicle_id: null, description: "Паливна картка, 120 л ДП", category: "fuel", amount: 6_300, currency: "UAH", spent_on: addDays(today, -3), expense_id: null },
+      ],
+      files: [{ name: "okko_week.xlsx", path: null }], act_ids: [], note: null,
+    },
+    {
+      id: "m4", source_ref: "demo-m4", from_addr: "promo@shiny.example", subject: "Знижки на вантажні шини до -20%", received_at: iso(-2, "10:00"),
+      kind: "other", supplier: null, summary: "Рекламна розсилка.", status: "ignored", items: [], files: [], act_ids: [], note: null,
+    },
+  ];
+
   const at = (days: number) => `${addDays(today, days)}T09:00:00Z`;
   const changeLog: ChangeLog[] = [
     { id: "l1", entity: "vehicle", entity_id: "v1", field: "current_driver_id", old_value: "Гнатюк Богдан", new_value: "Петренко Олег", changed_by: null, at: at(-6) },
@@ -303,6 +347,7 @@ export function buildDemoData() {
     income,
     acts,
     act_lines: actLines,
+    inbox,
     handovers,
     change_log: changeLog,
     calendar_events: events,

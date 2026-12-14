@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { creditAct, importAct } from "./act-import";
+import { bookItems } from "./mail-import";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { requireUser, saveDirection } from "./session";
@@ -15,6 +16,7 @@ import type {
   DriverStatus,
   EventKind,
   ExpenseCategory,
+  InboxItem,
   MediaItem,
   Vehicle,
   VehicleKind,
@@ -546,4 +548,52 @@ export async function rejectAct(form: FormData) {
   await store.update("acts", id, { status: "rejected" });
   await log("act", id, "status", "на перевірці", "відхилено");
   done(str(form, "back") ?? "/expenses");
+}
+
+// ---------- вхідні листи ----------
+
+async function inboxStatusAfter(store: Awaited<ReturnType<typeof getStore>>, id: string, items: InboxItem[]) {
+  const status = items.length > 0 && items.every((i) => i.expense_id) ? "done" : "review";
+  await store.update("inbox", id, { items, status });
+}
+
+/**
+ * Рознести рядок листа на машину: index — номер рядка від ШІ,
+ * або без index — новий рядок, вписаний вручну (коли ШІ не впорався).
+ */
+export async function assignInboxItem(form: FormData) {
+  await requireUser();
+  const store = await getStore();
+  const id = req(form, "id");
+  const mail = (await store.all("inbox")).find((m) => m.id === id);
+  if (!mail) throw new Error("Лист не знайдено");
+  const vehicle = (await store.all("vehicles")).find((v) => v.id === req(form, "vehicle_id"));
+  if (!vehicle) throw new Error("Оберіть машину");
+  const amount = num(form, "amount");
+  if (!amount || amount <= 0) throw new Error("Вкажіть суму");
+  const index = form.has("index") ? Number(str(form, "index")) : -1;
+  const base = index >= 0 ? mail.items[index] : undefined;
+  const item: InboxItem = {
+    plate: base?.plate ?? null,
+    vehicle_id: vehicle.id,
+    description: str(form, "description") ?? base?.description ?? mail.subject ?? "З пошти",
+    category: (str(form, "category") ?? base?.category ?? "repair") as InboxItem["category"],
+    amount,
+    currency: base?.currency ?? "UAH",
+    spent_on: str(form, "spent_on") ?? base?.spent_on ?? todayKyiv(),
+    expense_id: null,
+  };
+  const items = index >= 0 ? mail.items.map((x, i) => (i === index ? item : x)) : [...mail.items, item];
+  const at = index >= 0 ? index : items.length - 1;
+  const booked = await bookItems(store, mail, items, at);
+  await inboxStatusAfter(store, id, booked);
+  await log("vehicle", vehicle.id, "expense", null, `з пошти: ${item.description} — ${amount} ${item.currency}`);
+  done(str(form, "back") ?? "/inbox");
+}
+
+/** Лист не про витрати — сховати з «Вхідних». */
+export async function ignoreInbox(form: FormData) {
+  await requireUser();
+  await (await getStore()).update("inbox", req(form, "id"), { status: "ignored" });
+  done(str(form, "back") ?? "/inbox");
 }

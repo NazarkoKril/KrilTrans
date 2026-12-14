@@ -14,6 +14,7 @@ import type {
   ChangeLog,
   Handover,
   Income,
+  InboxMail,
   KmRate,
   Vehicle,
 } from "./types";
@@ -28,6 +29,7 @@ export interface Tables {
   income: Income;
   acts: Act;
   act_lines: ActLineRow;
+  inbox: InboxMail;
   handovers: Handover;
   change_log: ChangeLog;
   calendar_events: CalendarEvent;

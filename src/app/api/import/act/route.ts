@@ -3,7 +3,7 @@ import { importAct } from "@/lib/act-import";
 import { getServiceStore } from "@/lib/store";
 
 /**
- * Прийом актів зі скрипта Gmail (див. integrations/gmail-acts.gs).
+ * Прийом актів зі скрипта Gmail (див. integrations/gmail-import.gs).
  * Захищено секретом IMPORT_SECRET. Тіло запиту — JSON:
  * { messageId, subject, fileName, contentBase64 }
  */

@@ -95,6 +95,9 @@ export interface Expense {
   spent_on: string;
   description: string | null;
   deduct_from_driver: boolean;
+  /** Звідки запис: вручну чи з пошти (ШІ прочитав чек). */
+  source?: "manual" | "email";
+  inbox_id?: string | null;
 }
 
 export interface KmRate {
@@ -202,4 +205,36 @@ export interface CalendarEvent {
   original_starts_on: string | null;
   done: boolean;
   notes: string | null;
+}
+
+export type InboxStatus = "done" | "review" | "ignored";
+
+/** Один рядок, який ШІ знайшов у листі: витрата на конкретну машину (або ще без машини). */
+export interface InboxItem {
+  plate: string | null;
+  vehicle_id: string | null;
+  description: string;
+  category: ExpenseCategory;
+  amount: number | null;
+  currency: string;
+  spent_on: string | null;
+  /** Створена витрата; null — ще не рознесено. */
+  expense_id: string | null;
+}
+
+/** Лист з пошти, який пройшов через програму. */
+export interface InboxMail {
+  id: string;
+  source_ref: string;
+  from_addr: string | null;
+  subject: string | null;
+  received_at: string;
+  kind: "receipt" | "table" | "act" | "other" | "unknown";
+  supplier: string | null;
+  summary: string | null;
+  status: InboxStatus;
+  items: InboxItem[];
+  files: { name: string; path: string | null }[];
+  act_ids: string[];
+  note: string | null;
 }

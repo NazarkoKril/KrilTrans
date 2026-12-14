@@ -10,6 +10,7 @@ export const NAV = [
   { href: "/drivers", label: "Водії", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" },
   { href: "/documents", label: "Документи", icon: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" },
   { href: "/expenses", label: "Гроші", icon: "M3 7h18v12H3zM3 11h18M7 15h3" },
+  { href: "/inbox", label: "Вхідні", icon: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z" },
   { href: "/calendar", label: "Календар", icon: "M4 6h16v15H4zM4 10h16M9 3v5M15 3v5" },
   { href: "/gps", label: "GPS", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" },
 ];
