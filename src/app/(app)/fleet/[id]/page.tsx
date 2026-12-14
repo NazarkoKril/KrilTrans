@@ -446,6 +446,9 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
                     {EXPENSE_CATEGORY[e.category]}
                     {e.description && <span className="text-zinc-500"> · {e.description}</span>}
                     {e.deduct_from_driver && <Badge tone="ml-1 bg-amber-100 text-amber-800">з водія</Badge>}
+                    {e.inbox_id && (
+                      <a href={`/inbox?open=${e.inbox_id}#mail-${e.inbox_id}`} className="ml-1 text-xs text-sky-700 underline">з пошти · перенести</a>
+                    )}
                   </span>
                   <span className="tabular-nums">{formatMoney(e.amount, e.currency)}</span>
                 </li>

@@ -232,6 +232,8 @@ export interface InboxMail {
   kind: "receipt" | "table" | "act" | "other" | "unknown";
   supplier: string | null;
   summary: string | null;
+  /** «Разом до сплати» з документа — щоб бачити, чи все розподілено. */
+  total: number | null;
   status: InboxStatus;
   items: InboxItem[];
   files: { name: string; path: string | null }[];

@@ -18,6 +18,7 @@ function fakeStore(vehicles: Partial<Vehicle>[]): Store & { db: Record<string, u
     async all(t) { return (db[t] ?? []).map((r) => ({ ...(r as object) })) as never; },
     async insert(t, row) { const full = { id: `${t}-${(db[t] ??= []).length + 1}`, ...row }; db[t].push(full); return full as never; },
     async update(t, id, patch) { const r = (db[t] as { id: string }[]).find((x) => x.id === id); if (r) Object.assign(r, patch); },
+    async remove(t, id) { db[t] = (db[t] ?? []).filter((r) => (r as { id: string }).id !== id); },
     async uploadFile() { return null; },
     async fileUrl() { return null; },
   } as Store & { db: Record<string, unknown[]> };

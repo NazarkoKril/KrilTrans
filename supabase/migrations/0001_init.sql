@@ -193,6 +193,7 @@ create table inbox (
   kind text not null default 'unknown',
   supplier text,
   summary text,
+  total numeric(12,2),
   status text not null default 'review' check (status in ('done','review','ignored')),
   items jsonb not null default '[]',
   files jsonb not null default '[]',

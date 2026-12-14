@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { creditAct, importAct } from "./act-import";
-import { bookItems } from "./mail-import";
+import { applySplit, bookItems } from "./mail-import";
+import { splitItem, type SplitRow } from "./inbox";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { requireUser, saveDirection } from "./session";
@@ -17,6 +18,7 @@ import type {
   EventKind,
   ExpenseCategory,
   InboxItem,
+  InboxMail,
   MediaItem,
   Vehicle,
   VehicleKind,
@@ -596,4 +598,64 @@ export async function ignoreInbox(form: FormData) {
   await requireUser();
   await (await getStore()).update("inbox", req(form, "id"), { status: "ignored" });
   done(str(form, "back") ?? "/inbox");
+}
+
+function splitRows(form: FormData, count: number): SplitRow[] {
+  return Array.from({ length: count }, (_, i) => ({
+    vehicle_id: str(form, `vehicle_${i}`),
+    amount: num(form, `amount_${i}`),
+    category: (str(form, `category_${i}`) ?? "parts") as SplitRow["category"],
+    description: str(form, `description_${i}`) ?? "Позиція з рахунку",
+  }));
+}
+
+async function saveSplit(id: string, rows: (mail: InboxMail) => SplitRow[], then?: (items: InboxItem[]) => InboxItem[]) {
+  const store = await getStore();
+  const mail = (await store.all("inbox")).find((m) => m.id === id);
+  if (!mail) throw new Error("Лист не знайдено");
+  const { items, moves } = await applySplit(store, mail, rows(mail), todayKyiv());
+  const vehicles = await store.all("vehicles");
+  const name = (vid: string | null) => (vid ? vehicleName(vehicles.find((v) => v.id === vid)) : null);
+  for (const m of moves) {
+    if (m.from) await log("vehicle", m.from, "expense", `${m.text}`, m.to ? `перенесено на ${name(m.to)}` : "знято");
+    if (m.to) await log("vehicle", m.to, "expense", m.from ? `з ${name(m.from)}` : null, `${m.text}`);
+  }
+  if (then) {
+    const next = then(items);
+    await store.update("inbox", id, { items: next, status: next.every((i) => i.expense_id) ? "done" : "review" });
+  }
+}
+
+/**
+ * Таблиця розподілу рахунку: для кожної позиції — машина, сума, категорія.
+ * Кнопка «÷» (name="split") ще й ділить позицію на дві частини.
+ */
+export async function saveInboxSplit(form: FormData) {
+  await requireUser();
+  const id = req(form, "id");
+  const count = Number(req(form, "count"));
+  const split = form.get("split");
+  const store = await getStore();
+  await saveSplit(
+    id,
+    () => splitRows(form, count),
+    typeof split === "string" ? (items) => splitItem(items, Number(split)) : undefined,
+  );
+  // Друга половина одразу записується на ту ж машину, щоб сума не зникла; далі її можна перенести.
+  if (typeof split === "string") {
+    const mail = (await store.all("inbox")).find((m) => m.id === id)!;
+    await applySplit(store, mail, mail.items.map((i) => ({ vehicle_id: i.vehicle_id, amount: i.amount, category: i.category, description: i.description })), todayKyiv());
+  }
+  done(`/inbox?open=${id}#mail-${id}`);
+}
+
+/** Записати всі позиції листа на одну машину (або перенести все з однієї на іншу). */
+export async function assignAllInbox(form: FormData) {
+  await requireUser();
+  const id = req(form, "id");
+  const vehicleId = req(form, "vehicle_id");
+  await saveSplit(id, (mail) =>
+    mail.items.map((i) => ({ vehicle_id: vehicleId, amount: i.amount, category: i.category, description: i.description })),
+  );
+  done(`/inbox?open=${id}#mail-${id}`);
 }

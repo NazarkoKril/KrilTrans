@@ -47,6 +47,7 @@ export interface Store {
   all<T extends TableName>(table: T): Promise<Tables[T][]>;
   insert<T extends TableName>(table: T, row: Partial<Tables[T]>): Promise<Tables[T]>;
   update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>): Promise<void>;
+  remove(table: TableName, id: string): Promise<void>;
   uploadFile(path: string, file: File): Promise<string | null>;
   fileUrl(path: string): Promise<string | null>;
 }
@@ -79,6 +80,11 @@ const demoStore: Store = {
     const row = rows.find((r) => r.id === id);
     if (row) Object.assign(row, patch);
   },
+  async remove(table, id) {
+    const rows = demoDb()[table] as unknown as { id: string }[];
+    const i = rows.findIndex((r) => r.id === id);
+    if (i >= 0) rows.splice(i, 1);
+  },
   async uploadFile() {
     return null; // у демо-режимі файли не зберігаються
   },
@@ -104,6 +110,10 @@ function supabaseStore(client: SupabaseClient): Store {
     },
     async update(table, id, patch) {
       const { error } = await client.from(table).update(patch as never).eq("id", id);
+      if (error) throw new Error(`${table}: ${error.message}`);
+    },
+    async remove(table, id) {
+      const { error } = await client.from(table).delete().eq("id", id);
       if (error) throw new Error(`${table}: ${error.message}`);
     },
     async uploadFile(path, file) {

@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Badge, Card, Empty, PageHeader, Stat } from "@/components/ui";
-import { Plate } from "@/components/vehicle";
-import { assignInboxItem, ignoreInbox } from "@/lib/actions";
+import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
+import { assignAllInbox, assignInboxItem, ignoreInbox, saveInboxSplit } from "@/lib/actions";
 import { aiConfigured } from "@/lib/ai";
 import { loadAll, type AppData } from "@/lib/data";
-import { addDays, formatDate, vehicleName } from "@/lib/domain";
+import { addDays, vehicleName } from "@/lib/domain";
+import { itemsTotal } from "@/lib/inbox";
 import { EXPENSE_CATEGORY } from "@/lib/labels";
 import type { InboxItem, InboxMail } from "@/lib/types";
 
@@ -32,6 +32,103 @@ function Files({ mail }: { mail: InboxMail }) {
           <span key={f.name} className="chip">📎 {f.name}</span>
         ),
       )}
+    </div>
+  );
+}
+
+function VehicleOptions({ d }: { d: AppData }) {
+  return (
+    <>
+      <optgroup label="Фури">
+        {d.vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
+      </optgroup>
+      <optgroup label="Причепи">
+        {d.trailers.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
+      </optgroup>
+    </>
+  );
+}
+
+/** Таблиця розподілу: кожна позиція рахунку — на свою машину. */
+function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
+  const sum = itemsTotal(mail.items);
+  const booked = mail.items.filter((i) => i.expense_id);
+  const bookedSum = itemsTotal(booked);
+  const cur = mail.items[0]?.currency ?? "UAH";
+  const vehiclesUsed = new Set(booked.map((i) => i.vehicle_id));
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-50 px-3 py-2 text-sm">
+        <span>
+          Записано <b>{booked.length}</b> з {mail.items.length} позицій · <b className="tabular-nums">{money(bookedSum, cur)}</b>
+          {" "}з <span className="tabular-nums">{money(mail.total ?? sum, cur)}</span>
+          {vehiclesUsed.size > 1 && <span className="text-zinc-500"> · на {vehiclesUsed.size} машини</span>}
+        </span>
+        {mail.total !== null && Math.abs(mail.total - sum) > 0.01 && (
+          <span className="text-xs text-amber-700">сума позицій {money(sum, cur)} не дорівнює «Разом» у рахунку</span>
+        )}
+      </div>
+
+      <form action={assignAllInbox} className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="id" value={mail.id} />
+        <div className="min-w-[12rem] flex-1">
+          <label className="label">Усе на одну машину</label>
+          <select name="vehicle_id" required defaultValue="" className="field">
+            <option value="">— оберіть машину —</option>
+            <VehicleOptions d={d} />
+          </select>
+        </div>
+        <button className="btn-ghost">Записати все сюди</button>
+      </form>
+
+      <form action={saveInboxSplit} className="space-y-2">
+        <input type="hidden" name="id" value={mail.id} />
+        <input type="hidden" name="count" value={mail.items.length} />
+        <div className="hidden grid-cols-[minmax(0,3fr)_8rem_7rem_minmax(0,2fr)_2.5rem] gap-2 px-3 text-xs text-zinc-500 md:grid">
+          <span>Позиція</span><span>Категорія</span><span>Сума</span><span>Машина</span><span />
+        </div>
+        {mail.items.map((item, i) => {
+          const hint = item.plate && !item.vehicle_id ? `у документі номер ${item.plate}, такої машини немає` : null;
+          return (
+            <div
+              key={i}
+              className={`grid grid-cols-2 gap-2 rounded-2xl border-l-4 bg-white p-3 ring-1 ring-zinc-200 md:grid-cols-[minmax(0,3fr)_8rem_7rem_minmax(0,2fr)_2.5rem] md:items-center ${
+                item.expense_id ? "border-l-emerald-500" : "border-l-amber-400"
+              }`}
+            >
+              <div className="col-span-2 md:col-span-1">
+                <input name={`description_${i}`} defaultValue={item.description} className="field py-1.5 text-sm" aria-label="Позиція" />
+                <div className="mt-0.5 text-[11px] text-zinc-500">
+                  {item.expense_id ? "✓ записано" : "не записано"}
+                  {hint && <span className="text-amber-700"> · {hint}</span>}
+                </div>
+              </div>
+              <select name={`category_${i}`} defaultValue={item.category} className="field py-1.5 text-sm" aria-label="Категорія">
+                {Object.entries(EXPENSE_CATEGORY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+              <input name={`amount_${i}`} defaultValue={item.amount ?? ""} inputMode="decimal" className="field py-1.5 text-right text-sm tabular-nums" aria-label="Сума" placeholder="сума" />
+              <select name={`vehicle_${i}`} defaultValue={item.vehicle_id ?? ""} className="field col-span-2 py-1.5 text-sm md:col-span-1" aria-label="Машина">
+                <option value="">— не записувати —</option>
+                <VehicleOptions d={d} />
+              </select>
+              <button
+                name="split"
+                value={i}
+                title="Поділити позицію на дві (напр. 2 фільтри на одну машину, 2 на іншу)"
+                className="btn-ghost col-span-2 px-0 py-1.5 text-sm md:col-span-1"
+              >
+                <span className="md:hidden">Поділити між машинами </span>÷
+              </button>
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <p className="text-xs text-zinc-500">
+            Оберіть машину для кожної позиції. Записане раніше перенесеться, «— не записувати —» прибере витрату з машини. «÷» ділить позицію на дві частини.
+          </p>
+          <button className="btn">Зберегти розподіл</button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -79,17 +176,17 @@ function ItemForm({ mail, item, index, d }: { mail: InboxMail; item?: InboxItem;
   );
 }
 
-function MailCard({ mail, d }: { mail: InboxMail; d: AppData }) {
+function MailCard({ mail, d, bare = false }: { mail: InboxMail; d: AppData; bare?: boolean }) {
   const kind = KIND[mail.kind];
   return (
-    <article className="tile min-w-0 space-y-3 p-4 sm:p-5">
-      <header className="flex flex-wrap items-start justify-between gap-2">
+    <article id={bare ? undefined : `mail-${mail.id}`} className={bare ? "min-w-0 space-y-3 p-4 sm:p-5" : "tile min-w-0 scroll-mt-24 space-y-3 p-4 sm:p-5"}>
+      {!bare && <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-semibold">{mail.subject || "(без теми)"}</div>
           <div className="truncate text-xs text-zinc-500">{mail.from_addr} · {when(mail.received_at)}</div>
         </div>
         <Badge tone={kind.tone}>{kind.label}</Badge>
-      </header>
+      </header>}
       {mail.summary && <p className="text-sm text-zinc-700">{mail.supplier && <b>{mail.supplier}. </b>}{mail.summary}</p>}
       {mail.note && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">⚠ {mail.note}</p>}
       <Files mail={mail} />
@@ -98,40 +195,7 @@ function MailCard({ mail, d }: { mail: InboxMail; d: AppData }) {
           Акти рознесено по фурах: <Link href="/expenses#acts" className="underline">подивитися в «Гроші»</Link>
         </p>
       )}
-      {mail.items.length > 0 && (
-        <ul className="space-y-3">
-          {mail.items.map((item, i) => {
-            const v = item.vehicle_id ? d.vehicleById.get(item.vehicle_id) : undefined;
-            return (
-              <li key={i} className="rounded-2xl border border-zinc-200 p-3">
-                <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="font-medium">{item.description}</span>
-                  <span className="text-zinc-500">{EXPENSE_CATEGORY[item.category]}</span>
-                  <span className="text-zinc-500">{formatDate(item.spent_on)}</span>
-                  <b className="ml-auto whitespace-nowrap tabular-nums">{money(item.amount, item.currency)}</b>
-                </div>
-                {item.expense_id ? (
-                  <p className="text-sm text-emerald-700">
-                    ✓ Записано до {v ? <Plate vehicle={v} /> : "машини"}
-                    {item.plate && <span className="text-xs text-zinc-500"> · номер у документі: {item.plate}</span>}
-                  </p>
-                ) : (
-                  <>
-                    <p className="mb-2 text-xs text-amber-800">
-                      {item.plate
-                        ? v
-                          ? "Не вистачає суми чи дати — перевірте й запишіть"
-                          : `Номер ${item.plate} не знайдено в автопарку — оберіть машину`
-                        : "Номера машини в документі немає — оберіть машину"}
-                    </p>
-                    <ItemForm mail={mail} item={item} index={i} d={d} />
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {mail.items.length > 0 && <SplitForm mail={mail} d={d} />}
       {mail.status === "review" && (
         <details className="group rounded-2xl border border-dashed border-zinc-300">
           <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-zinc-600">＋ Вписати витрату з цього листа вручну</summary>
@@ -148,7 +212,9 @@ function MailCard({ mail, d }: { mail: InboxMail; d: AppData }) {
   );
 }
 
-export default async function InboxPage() {
+export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
+  const sp = await searchParams;
+  const open = typeof sp.open === "string" ? sp.open : null;
   const d = await loadAll();
   const review = d.inbox.filter((m) => m.status === "review");
   const done = d.inbox.filter((m) => m.status === "done");
@@ -177,37 +243,30 @@ export default async function InboxPage() {
         {review.length === 0 ? <Empty>Усе рознесено 👌</Empty> : review.map((m) => <MailCard key={m.id} mail={m} d={d} />)}
       </div>
 
-      <Card title="Оброблені" className="mt-8">
-        {done.length === 0 ? <Empty>Ще нічого</Empty> : (
-          <ul className="divide-y divide-zinc-100">
-            {done.map((m) => (
-              <li key={m.id} className="py-2.5">
-                <details>
-                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.subject || "(без теми)"}</span>
-                    <span className="text-xs text-zinc-500">{when(m.received_at)}</span>
-                    <Badge tone={KIND[m.kind].tone}>{KIND[m.kind].label}</Badge>
-                  </summary>
-                  <div className="mt-2 space-y-2">
-                    {m.summary && <p className="text-sm text-zinc-600">{m.summary}</p>}
-                    <div className="flex flex-wrap gap-1.5">
-                      {m.items.map((it, i) => {
-                        const v = it.vehicle_id ? d.vehicleById.get(it.vehicle_id) : undefined;
-                        return (
-                          <span key={i} className="chip">
-                            {v ? vehicleName(v) : "?"} · {EXPENSE_CATEGORY[it.category]} · {money(it.amount, it.currency)}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    <Files mail={m} />
-                  </div>
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <h2 className="mt-10 mb-3 text-lg font-semibold">Оброблені</h2>
+      {done.length === 0 ? <Empty>Ще нічого</Empty> : (
+        <div className="space-y-2">
+          {done.map((m) => (
+            <details key={m.id} id={`mail-${m.id}`} open={open === m.id} className="group tile scroll-mt-24 min-w-0">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-4">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.subject || "(без теми)"}</span>
+                <span className="text-xs text-zinc-500">{when(m.received_at)}</span>
+                <span className="flex flex-wrap gap-1">
+                  {[...new Set(m.items.map((it) => it.vehicle_id))].map((vid) => {
+                    const v = vid ? d.vehicleById.get(vid) : undefined;
+                    return v ? <span key={vid} className="chip">{vehicleName(v)}</span> : null;
+                  })}
+                </span>
+                <Badge tone={KIND[m.kind].tone}>{KIND[m.kind].label}</Badge>
+                <span className="text-xs text-zinc-500 underline group-open:hidden">{m.items.length ? "змінити розподіл" : "деталі"}</span>
+              </summary>
+              <div className="border-t border-zinc-100">
+                <MailCard mail={m} d={d} bare />
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
 
       {ignored.length > 0 && (
         <details className="mt-4 text-sm text-zinc-500">

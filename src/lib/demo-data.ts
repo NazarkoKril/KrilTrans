@@ -287,33 +287,52 @@ export function buildDemoData() {
   // Вхідні: листи з пошти, які вже пройшли через ШІ.
   const iso = (days: number, hm: string) => `${addDays(today, days)}T${hm}:00+02:00`;
   const gearbox = expenses.find((e) => e.id === "e0-3");
-  if (gearbox) Object.assign(gearbox, { source: "email", inbox_id: "m1", description: "СТО «Трак-Сервіс Рівне»: Ремонт коробки передач" });
+  if (gearbox) Object.assign(gearbox, { source: "email", inbox_id: "m1" });
   const fuelA = trucks[1];
   const fuelB = trucks[3];
   expenses.push(
     { id: "e-mail-1", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -2), description: "ОККО: Паливна картка, 408 л ДП", deduct_from_driver: false, source: "email", inbox_id: "m3" },
     { id: "e-mail-2", direction_id: fuelB.direction_id, vehicle_id: fuelB.id, driver_id: null, category: "fuel", amount: 18_270, currency: "UAH", spent_on: addDays(today, -2), description: "ОККО: Паливна картка, 348 л ДП", deduct_from_driver: false, source: "email", inbox_id: "m3" },
   );
+  const t0 = trucks[0];
+  const m1Date = gearbox?.spent_on ?? addDays(monthStart, 5);
+  const m1Lines: [string, InboxMail["items"][number]["category"], number, string][] = [
+    ["Ремонт КПП: заміна синхронізаторів (роботи)", "repair", gearbox?.amount ?? 12_000, "e0-3"],
+    ["Синхронізатор 3/4 передачі ZF ×1", "parts", 6_850, "e-m1-2"],
+    ["Фільтр паливний MANN WK 1060/5 ×4", "parts", 2_480, "e-m1-3"],
+    ["Олива трансмісійна 75W-90, 20 л", "parts", 4_120, "e-m1-4"],
+  ];
+  const m1Items = m1Lines.map(([description, category, amount, expense_id]) => ({
+    plate: "ВС3031НІ", vehicle_id: gearbox?.vehicle_id ?? t0.id, description, category, amount, currency: "UAH", spent_on: m1Date, expense_id,
+  }));
+  if (gearbox) gearbox.description = `СТО «Трак-Сервіс Рівне»: ${m1Lines[0][0]}`;
+  for (const [description, category, amount, id] of m1Lines.slice(1)) {
+    expenses.push({ id, direction_id: t0.direction_id, vehicle_id: gearbox?.vehicle_id ?? t0.id, driver_id: null, category, amount, currency: "UAH", spent_on: m1Date, description: `СТО «Трак-Сервіс Рівне»: ${description}`, deduct_from_driver: false, source: "email", inbox_id: "m1" });
+  }
   const inbox: InboxMail[] = [
     {
       id: "m0", source_ref: "demo-m0", from_addr: "buh@neo-trans.example", subject: "Акт BC9731TP 01.12–05.12", received_at: iso(-7, "09:20"),
-      kind: "act", supplier: null, summary: "Акт(и) від замовника: 1", status: "done", items: [], files: [{ name: "Акт_BC9731TP.xlsx", path: null }], act_ids: ["act-sample"], note: null,
+      kind: "act", supplier: null, summary: "Акт(и) від замовника: 1", total: null, status: "done", items: [], files: [{ name: "Акт_BC9731TP.xlsx", path: null }], act_ids: ["act-sample"], note: null,
     },
     {
       id: "m1", source_ref: "demo-m1", from_addr: "office@trak-servis.example", subject: "Рахунок №1287 за ремонт ВС3031НІ", received_at: iso(-8, "16:05"),
-      kind: "receipt", supplier: "СТО «Трак-Сервіс Рівне»", summary: "Рахунок за ремонт коробки передач фури ВС 3031 НІ.", status: "done",
-      items: [{ plate: "ВС3031НІ", vehicle_id: gearbox?.vehicle_id ?? trucks[0].id, description: "Ремонт коробки передач", category: "repair", amount: gearbox?.amount ?? 12_000, currency: "UAH", spent_on: gearbox?.spent_on ?? addDays(monthStart, 5), expense_id: "e0-3" }],
-      files: [{ name: "Рахунок_1287.pdf", path: null }], act_ids: [], note: null,
+      kind: "receipt", supplier: "СТО «Трак-Сервіс Рівне»", summary: "Рахунок за ремонт КПП і запчастини. У шапці — номер ВС 3031 НІ, тож усе записано на неї.", total: m1Items.reduce((s, x) => s + (x.amount ?? 0), 0), status: "done",
+      items: m1Items, files: [{ name: "Рахунок_1287.pdf", path: null }], act_ids: [], note: null,
     },
     {
       id: "m2", source_ref: "demo-m2", from_addr: "rivne@intercars.example", subject: "Видаткова накладна 55120", received_at: iso(-1, "11:42"),
-      kind: "receipt", supplier: "Inter Cars Україна", summary: "Накладна на запчастини: фільтри, колодки. Номера машини в документі немає.", status: "review",
-      items: [{ plate: null, vehicle_id: null, description: "Фільтри паливні й повітряні, колодки гальмівні", category: "parts", amount: 8_640, currency: "UAH", spent_on: addDays(today, -1), expense_id: null }],
+      kind: "receipt", supplier: "Inter Cars Україна", summary: "Накладна на запчастини для кількох машин. Номерів машин у документі немає.", total: 11_550, status: "review",
+      items: [
+        ["Колодки гальмівні Knorr ×2", 5_200],
+        ["Фільтр повітряний MANN C 42 1458 ×2", 3_440],
+        ["Лампа H7 24V ×10", 1_150],
+        ["Щітка склоочисника 650 мм ×4", 1_760],
+      ].map(([d, a]) => ({ plate: null, vehicle_id: null, description: d as string, category: "parts" as const, amount: a as number, currency: "UAH", spent_on: addDays(today, -1), expense_id: null })),
       files: [{ name: "Накладна_55120.pdf", path: null }], act_ids: [], note: null,
     },
     {
       id: "m3", source_ref: "demo-m3", from_addr: "cards@okko.example", subject: "Звіт по паливних картках за тиждень", received_at: iso(-1, "08:10"),
-      kind: "table", supplier: "ОККО", summary: "Тижневий звіт паливних карток: заправки трьох машин.", status: "review",
+      kind: "table", supplier: "ОККО", summary: "Тижневий звіт паливних карток: заправки трьох машин.", total: 46_006.8, status: "review",
       items: [
         { plate: fuelA.plate.replace(/\s/g, ""), vehicle_id: fuelA.id, description: "Паливна картка, 408 л ДП", category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-1" },
         { plate: fuelB.plate.replace(/\s/g, ""), vehicle_id: fuelB.id, description: "Паливна картка, 348 л ДП", category: "fuel", amount: 18_270, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-2" },
@@ -323,7 +342,7 @@ export function buildDemoData() {
     },
     {
       id: "m4", source_ref: "demo-m4", from_addr: "promo@shiny.example", subject: "Знижки на вантажні шини до -20%", received_at: iso(-2, "10:00"),
-      kind: "other", supplier: null, summary: "Рекламна розсилка.", status: "ignored", items: [], files: [], act_ids: [], note: null,
+      kind: "other", supplier: null, summary: "Рекламна розсилка.", total: null, status: "ignored", items: [], files: [], act_ids: [], note: null,
     },
   ];
 

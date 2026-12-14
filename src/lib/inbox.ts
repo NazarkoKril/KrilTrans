@@ -45,3 +45,48 @@ export function inboxStatus(mail: Pick<InboxMail, "kind" | "items" | "act_ids" |
   }
   return mail.items.every((i) => i.expense_id) ? "done" : "review";
 }
+
+/** Що людина вибрала для рядка в таблиці розподілу. */
+export interface SplitRow {
+  vehicle_id: string | null;
+  amount: number | null;
+  category: InboxItem["category"];
+  description: string;
+}
+
+export type SplitStep =
+  | { op: "keep"; index: number }
+  | { op: "create"; index: number }
+  | { op: "update"; index: number; moved: boolean }
+  | { op: "remove"; index: number };
+
+/**
+ * Порівнює рядки листа з тим, що вибрала людина, і каже, що зробити з витратами:
+ * записати нову, оновити (перенести на іншу машину чи змінити суму) або прибрати.
+ */
+export function planSplit(items: InboxItem[], rows: SplitRow[]): SplitStep[] {
+  return items.map((item, index) => {
+    const row = rows[index];
+    if (!row) return { op: "keep", index };
+    const ready = Boolean(row.vehicle_id && row.amount && row.amount > 0);
+    if (!item.expense_id) return ready ? { op: "create", index } : { op: "keep", index };
+    if (!row.vehicle_id) return { op: "remove", index };
+    const changed =
+      row.vehicle_id !== item.vehicle_id || row.amount !== item.amount || row.category !== item.category || row.description !== item.description;
+    return changed && ready ? { op: "update", index, moved: row.vehicle_id !== item.vehicle_id } : { op: "keep", index };
+  });
+}
+
+/** Ділить позицію на дві частини: сума навпіл (копійки — першій), друга частина ще без витрати. */
+export function splitItem(items: InboxItem[], index: number): InboxItem[] {
+  const item = items[index];
+  if (!item) return items;
+  const total = item.amount ?? 0;
+  const second = Math.floor((total / 2) * 100) / 100;
+  const first = Math.round((total - second) * 100) / 100;
+  const a = { ...item, amount: total ? first : null };
+  const b: InboxItem = { ...item, amount: total ? second : null, expense_id: null, description: item.description };
+  return [...items.slice(0, index), a, b, ...items.slice(index + 1)];
+}
+
+export const itemsTotal = (items: InboxItem[]) => Math.round(items.reduce((s, i) => s + (i.amount ?? 0), 0) * 100) / 100;

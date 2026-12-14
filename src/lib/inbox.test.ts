@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoReady, findVehicle, inboxStatus, toInboxItems } from "./inbox";
+import { autoReady, findVehicle, inboxStatus, itemsTotal, planSplit, splitItem, toInboxItems } from "./inbox";
 import type { Vehicle } from "./types";
 
 const v = (id: string, plate: string, kind: Vehicle["kind"] = "truck") => ({ id, plate, kind }) as Vehicle;
@@ -31,5 +31,26 @@ describe("вхідні листи", () => {
     expect(inboxStatus({ kind: "other", items: [], act_ids: [], note: null })).toBe("ignored");
     expect(inboxStatus({ kind: "act", items: [], act_ids: ["a"], note: null })).toBe("done");
     expect(inboxStatus({ kind: "unknown", items: [], act_ids: [], note: "ШІ не налаштовано" })).toBe("review");
+  });
+});
+
+describe("розподіл рахунку по машинах", () => {
+  const base = (over: Partial<import("./types").InboxItem>) => ({
+    plate: null, vehicle_id: "v1", description: "Фільтр", category: "parts" as const, amount: 1000, currency: "UAH", spent_on: "2026-12-10", expense_id: "e1", ...over,
+  });
+  const row = (over: Partial<import("./inbox").SplitRow>) => ({ vehicle_id: "v1", amount: 1000, category: "parts" as const, description: "Фільтр", ...over });
+
+  it("переносить записане на іншу машину, прибирає, записує нове", () => {
+    const items = [base({}), base({ expense_id: "e2" }), base({ expense_id: null, vehicle_id: null }), base({ expense_id: "e4" })];
+    const plan = planSplit(items, [row({ vehicle_id: "v2" }), row({ vehicle_id: null }), row({ vehicle_id: "v3" }), row({})]);
+    expect(plan.map((p) => p.op)).toEqual(["update", "remove", "create", "keep"]);
+    expect(plan[0]).toMatchObject({ moved: true });
+  });
+
+  it("ділить позицію навпіл без втрати копійок", () => {
+    const parts = splitItem([base({ amount: 1000.05 })], 0);
+    expect(parts.map((p) => p.amount)).toEqual([500.03, 500.02]);
+    expect(parts[1].expense_id).toBeNull();
+    expect(itemsTotal(parts)).toBe(1000.05);
   });
 });
