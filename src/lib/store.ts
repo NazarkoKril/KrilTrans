@@ -58,7 +58,20 @@ export const supabaseConfigured = () =>
 // ---------- демо-режим: дані в пам'яті сервера ----------
 
 type DemoDb = { [K in TableName]: Tables[K][] };
-const globalForDemo = globalThis as unknown as { __kriltransDemo?: DemoDb };
+const globalForDemo = globalThis as unknown as {
+  __kriltransDemo?: DemoDb;
+  __kriltransFiles?: Map<string, { type: string; bytes: Uint8Array }>;
+};
+
+/** Демо-режим тримає завантажені файли в пам'яті, щоб фото й чеки було видно до перезапуску. */
+function demoFiles() {
+  globalForDemo.__kriltransFiles ??= new Map();
+  return globalForDemo.__kriltransFiles;
+}
+
+export function demoFile(path: string) {
+  return demoFiles().get(path) ?? null;
+}
 
 function demoDb(): DemoDb {
   globalForDemo.__kriltransDemo ??= buildDemoData() as unknown as DemoDb;
@@ -85,8 +98,10 @@ const demoStore: Store = {
     const i = rows.findIndex((r) => r.id === id);
     if (i >= 0) rows.splice(i, 1);
   },
-  async uploadFile() {
-    return null; // у демо-режимі файли не зберігаються
+  async uploadFile(path, file) {
+    if (file.size > 8 * 1024 * 1024) return null; // великі файли в демо не тримаємо
+    demoFiles().set(path, { type: file.type || "application/octet-stream", bytes: new Uint8Array(await file.arrayBuffer()) });
+    return path;
   },
   async fileUrl() {
     return null;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, Card, Empty, ExpiryBadge } from "@/components/ui";
 import { Plate } from "@/components/vehicle";
+import { buildAlerts, debtsBySupplier, findDuplicates } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
 import { addDays, daysBetween, eventsBetween, formatDate, inDirection, serviceQueue, vehicleName } from "@/lib/domain";
 import { EVENT_KIND, VEHICLE_STATUS } from "@/lib/labels";
@@ -47,8 +48,11 @@ export default async function TodayPage() {
     { n: service.filter((s) => s.left <= 1000).length, label: "фур: ТО менше ніж за 1 000 км", tone: "bg-orange-100 text-orange-900", href: "#to" },
     { n: d.acts.filter((a) => a.status === "review").length, label: "актів треба перевірити", tone: "bg-violet-100 text-violet-900", href: "/expenses#acts" },
     { n: d.inbox.filter((m) => m.status === "review").length, label: "листів з пошти треба рознести", tone: "bg-sky-100 text-sky-900", href: "/inbox" },
+    { n: findDuplicates(d.expenses).length, label: "можливих дублів чеків", tone: "bg-orange-100 text-orange-900", href: "/alerts#dup" },
+    { n: debtsBySupplier(d.expenses).length, label: "неоплачених рахунків СТО", tone: "bg-rose-50 text-rose-900", href: "/expenses#debts" },
     { n: noDriver.length, label: "фур без водія", tone: "bg-amber-100 text-amber-900", href: "/fleet" },
   ].filter((a) => a.n > 0);
+  const total = buildAlerts(d).length;
 
   return (
     <>
@@ -58,7 +62,7 @@ export default async function TodayPage() {
         <div className="relative">
           <p className="text-sm text-[#a1a1aa] first-letter:uppercase">{WEEKDAY.format(new Date(`${d.today}T00:00:00Z`))}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">
-            {alerts.length === 0 ? "Усе під контролем" : `${alerts.reduce((s, a) => s + a.n, 0)} речей потребують уваги`}
+            {total === 0 ? "Усе під контролем" : <Link href="/alerts" className="hover:underline">{`${total} речей потребують уваги`}</Link>}
           </h1>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[

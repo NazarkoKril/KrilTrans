@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
-import { assignAllInbox, assignInboxItem, ignoreInbox, saveInboxSplit } from "@/lib/actions";
+import { assignAllInbox, assignInboxItem, ignoreInbox, saveInboxSplit, uploadToInbox } from "@/lib/actions";
 import { aiConfigured } from "@/lib/ai";
 import { loadAll, type AppData } from "@/lib/data";
 import { addDays, vehicleName } from "@/lib/domain";
@@ -233,6 +233,44 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           ШІ ще не підключено: листи з чеками з&apos;являються тут, але суму й машину треба вписати вручну. Як підключити — у README, розділ «ШІ для листів».
         </p>
       )}
+      <details id="upload" className="tile mb-6 scroll-mt-24 p-4 sm:p-5" open={review.length === 0}>
+        <summary className="cursor-pointer text-base font-semibold">＋ Завантажити рахунок чи чек вручну</summary>
+        <p className="mt-1 mb-3 text-xs text-zinc-500">
+          PDF, фото чи Excel. Якщо підключено ШІ, він сам розбере позиції по машинах. Якщо ні, вкажіть машину й суму, а великий рахунок потім розділіть по позиціях кнопкою ÷.
+        </p>
+        <form action={uploadToInbox} className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="label">Файли</label>
+            <input name="files" type="file" multiple required accept="image/*,application/pdf,.xlsx,.xls" className="field" />
+          </div>
+          <div>
+            <label className="label">Машина (якщо все на одну)</label>
+            <select name="vehicle_id" className="field">
+              <option value="">— розкладу по позиціях —</option>
+              {d.allVehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}{v.kind === "trailer" ? " (причіп)" : ""}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Що це</label>
+            <select name="category" className="field" defaultValue="parts">
+              {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{k === "repair" ? "Сервіс / ремонт" : v}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Сума (якщо ШІ не підключено)</label>
+            <input name="amount" inputMode="decimal" className="field" placeholder="напр. 11 550" />
+          </div>
+          <div>
+            <label className="label">Опис</label>
+            <input name="note" className="field" placeholder="напр. Рахунок Inter Cars №1234" />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="unpaid" className="size-4" /> Ще не оплачено (в борг)
+          </label>
+          <div className="sm:col-span-2"><button className="btn">Завантажити</button></div>
+        </form>
+      </details>
+
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="Треба рознести" value={review.length} />
         <Stat label="Записано з пошти за тиждень" value={autoBooked} hint="витрат" />

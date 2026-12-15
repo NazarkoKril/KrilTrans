@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DocList } from "@/components/doc-list";
 import { DocumentForm } from "@/components/forms";
+import { ExportLinks } from "@/components/print-button";
 import { Card, Disclosure, PageHeader } from "@/components/ui";
 import { loadAll } from "@/lib/data";
 import { expiryState, inDirection, matches, vehicleName } from "@/lib/domain";
@@ -36,7 +37,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
 
   return (
     <>
-      <PageHeader title="Документи" subtitle="Нагадування приходять за 14 і за 7 днів до кінця терміну" />
+      <PageHeader title="Документи" subtitle="Нагадування приходять за 14 і за 7 днів до кінця терміну" action={<ExportLinks report="documents" />} />
       <form className="mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Номер авто (3031), прізвище, тип…" className="field max-w-sm" autoFocus={!q} />
         {attention && <input type="hidden" name="filter" value="attention" />}

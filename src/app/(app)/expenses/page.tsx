@@ -2,11 +2,14 @@ import Link from "next/link";
 import { ActItem, ActUpload } from "@/components/acts";
 import { ExpenseForm, IncomeForm, RateForm } from "@/components/forms";
 import { History } from "@/components/history";
-import { Badge, Card, Disclosure, Empty, PageHeader } from "@/components/ui";
+import { Card, Disclosure, Empty, PageHeader } from "@/components/ui";
+import { ExpenseRow } from "@/components/expenses";
+import { ExportLinks } from "@/components/print-button";
 import { Plate } from "@/components/vehicle";
+import { setExpensePaid } from "@/lib/actions";
+import { debtsBySupplier, findDuplicates, noDocumentSummary } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
 import { expenseTotal, formatDate, formatMoney, inMonth, rateOn, revenueFor, vehicleName } from "@/lib/domain";
-import { EXPENSE_CATEGORY } from "@/lib/labels";
 import type { Expense } from "@/lib/types";
 
 const monthName = (m: string) =>
@@ -32,11 +35,18 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   const review = d.acts.filter((a) => a.status === "review" && visible(a.direction_id));
   const monthActs = d.acts.filter((a) => a.status !== "review" && visible(a.direction_id) && a.period_to && inMonth(a.period_to, month));
   const linesOf = (id: string) => d.actLines.filter((l) => l.act_id === id);
+  const dupIds = new Set(findDuplicates(d.expenses).flat().map((e) => e.id));
+  const scoped = d.expenses.filter((e) => visible(e.direction_id));
+  const debts = debtsBySupplier(scoped);
+  const noDoc = noDocumentSummary(scoped, month);
 
   return (
     <>
       <PageHeader
         title="Гроші"
+        action={
+          <ExportLinks report="money" query={`?month=${month}`} />
+        }
         subtitle={
           <span className="flex items-center gap-3">
             <Link href={`/expenses?month=${shiftMonth(month, -1)}`} className="btn-ghost px-2 py-0.5">←</Link>
@@ -53,6 +63,57 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <Disclosure label="＋ Внести витрату">
           <ExpenseForm vehicles={d.allVehicles} directions={d.directions} back="/expenses" />
         </Disclosure>
+      </div>
+
+      <div className="mb-8 grid gap-4 lg:grid-cols-2">
+        <section id="debts" className="tile min-w-0 scroll-mt-24 p-4 sm:p-5">
+          <h2 className="text-base font-semibold">Борги постачальникам і СТО</h2>
+          <p className="mb-3 text-xs text-zinc-500">Рахунки з позначкою «в борг». Коли оплатили, натисніть «Оплачено».</p>
+          {debts.length === 0 ? <Empty>Неоплачених рахунків немає</Empty> : (
+            <ul className="divide-y divide-zinc-100 text-sm">
+              {debts.map((g) => (
+                <li key={g.supplier + g.currency} className="py-2.5">
+                  <details>
+                    <summary className="flex cursor-pointer items-center justify-between gap-3">
+                      <span className="min-w-0"><b>{g.supplier}</b> <span className="text-xs text-zinc-500">· {g.items.length} рах. · з {formatDate(g.oldest)}</span></span>
+                      <span className="shrink-0 font-semibold tabular-nums text-rose-700">{formatMoney(g.total, g.currency)}</span>
+                    </summary>
+                    <ul className="mt-2 space-y-1 text-xs text-zinc-600">
+                      {g.items.map((e) => (
+                        <li key={e.id} className="flex justify-between gap-2">
+                          <span>{formatDate(e.spent_on)} · {e.vehicle_id ? vehicleName(d.vehicleById.get(e.vehicle_id)) : "загальні"} · {e.description}</span>
+                          <span className="tabular-nums">{formatMoney(Number(e.amount), e.currency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <form action={setExpensePaid} className="mt-2 flex flex-wrap items-center gap-2">
+                      {g.items.map((e) => <input key={e.id} type="hidden" name="id" value={e.id} />)}
+                      <input type="hidden" name="back" value={`${back}#debts`} />
+                      <input name="wallet" list="wallets-paid" placeholder="звідки оплатили" className="field w-48 py-1 text-xs" />
+                      <datalist id="wallets-paid">{["Рахунок фірми", "Готівка батька", "Картка Назара"].map((w) => <option key={w} value={w} />)}</datalist>
+                      <button className="btn py-1 text-xs">Оплачено все</button>
+                    </form>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="tile min-w-0 p-4 sm:p-5">
+          <h2 className="text-base font-semibold">Без документів за {monthName(month)}</h2>
+          <p className="mb-3 text-xs text-zinc-500">Витрати без чека чи рахунку. Тут видно, скільки грошей пішло «поза документами» і з чиїх рук.</p>
+          {noDoc.count === 0 ? <Empty>Усі витрати місяця з документами</Empty> : (
+            <>
+              <div className="text-3xl font-semibold tracking-tight tabular-nums">{formatMoney(noDoc.total, "UAH")}</div>
+              <div className="mb-2 text-xs text-zinc-500">{noDoc.count} записів</div>
+              <ul className="space-y-1 text-sm">
+                {noDoc.byWallet.map(([w, sum]) => (
+                  <li key={w} className="flex justify-between"><span className="text-zinc-600">{w}</span><b className="tabular-nums">{formatMoney(sum, "UAH")}</b></li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       </div>
 
       <section id="acts" className="tile mb-8 min-w-0 scroll-mt-24 p-4 sm:p-5">
@@ -215,17 +276,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
 
                 <Card title="Усі витрати за місяць">
                   {expenses.length === 0 ? <Empty>Витрат за цей місяць немає</Empty> : (
-                    <ul className="max-h-96 divide-y divide-zinc-100 overflow-y-auto text-sm">
+                    <ul className="max-h-[32rem] divide-y divide-zinc-100 overflow-y-auto">
                       {[...expenses].sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1)).map((e) => (
-                        <li key={e.id} className="flex justify-between gap-3 py-2">
-                          <span className="min-w-0">
-                            <span className="text-xs text-zinc-500">{formatDate(e.spent_on)} · </span>
-                            {e.vehicle_id ? vehicleName(d.vehicleById.get(e.vehicle_id)) : "загальні"} · {EXPENSE_CATEGORY[e.category]}
-                            {e.description && <span className="text-zinc-500"> · {e.description}</span>}
-                            {e.deduct_from_driver && <Badge tone="ml-1 bg-amber-100 text-amber-800">з водія</Badge>}
-                          </span>
-                          <span className="shrink-0 tabular-nums">{formatMoney(e.amount, e.currency)}</span>
-                        </li>
+                        <ExpenseRow key={e.id} e={e} vehicle={e.vehicle_id ? d.vehicleById.get(e.vehicle_id) : undefined} showVehicle back={back} duplicate={dupIds.has(e.id)} />
                       ))}
                     </ul>
                   )}

@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DocList } from "@/components/doc-list";
 import { DocumentForm, EventForm, ExpenseForm, HandoverForm, IncomeForm, VehicleDataForm } from "@/components/forms";
+import { ExpenseRow } from "@/components/expenses";
+import { Gallery } from "@/components/gallery";
 import { History } from "@/components/history";
+import { findDuplicates } from "@/lib/alerts";
 import { Badge, Card, DirectionDot, Disclosure, Empty } from "@/components/ui";
 import { Avatar, Crew, Plate, VehiclePhoto } from "@/components/vehicle";
 import { updateCrew } from "@/lib/actions";
@@ -267,6 +270,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
                 </Disclosure>
               </div>
             </Card>
+            <Gallery v={v} back={back} />
             <Card title="Ремонти">
               <p className="mb-3 text-xs text-zinc-500">Після підключення Carbook тут з’являться всі роботи з сервісу по цій машині.</p>
               {(() => {
@@ -400,6 +404,7 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
   const spent = expenseTotal(mExp);
   const km = mIncome.reduce((s, x) => s + x.km, 0);
   const isTruck = v.kind === "truck";
+  const dupIds = new Set(findDuplicates(d.expenses).flat().map((e) => e.id));
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="space-y-4">
@@ -438,21 +443,8 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
         </>)}
         <Card title="Витрати">
           {expenses.length === 0 ? <Empty>Витрат ще немає</Empty> : (
-            <ul className="divide-y divide-zinc-100 text-sm">
-              {expenses.map((e) => (
-                <li key={e.id} className="flex justify-between gap-3 py-2">
-                  <span>
-                    <span className="text-xs text-zinc-500">{formatDate(e.spent_on)} · </span>
-                    {EXPENSE_CATEGORY[e.category]}
-                    {e.description && <span className="text-zinc-500"> · {e.description}</span>}
-                    {e.deduct_from_driver && <Badge tone="ml-1 bg-amber-100 text-amber-800">з водія</Badge>}
-                    {e.inbox_id && (
-                      <a href={`/inbox?open=${e.inbox_id}#mail-${e.inbox_id}`} className="ml-1 text-xs text-sky-700 underline">з пошти · перенести</a>
-                    )}
-                  </span>
-                  <span className="tabular-nums">{formatMoney(e.amount, e.currency)}</span>
-                </li>
-              ))}
+            <ul className="divide-y divide-zinc-100">
+              {expenses.map((e) => <ExpenseRow key={e.id} e={e} back={back} duplicate={dupIds.has(e.id)} />)}
             </ul>
           )}
           <div className="mt-4"><Disclosure label="＋ Додати витрату"><ExpenseForm vehicles={[]} directions={d.directions} vehicleId={v.id} back={back} /></Disclosure></div>

@@ -28,6 +28,8 @@ export interface Vehicle {
   direction_id: DirectionId;
   status: VehicleStatus;
   photo_path: string | null;
+  /** Галерея: усі фото машини; головне — photo_path. */
+  photos?: string[];
   notes: string | null;
   // фура
   power_hp: number | null;
@@ -95,9 +97,21 @@ export interface Expense {
   spent_on: string;
   description: string | null;
   deduct_from_driver: boolean;
-  /** Звідки запис: вручну чи з пошти (ШІ прочитав чек). */
-  source?: "manual" | "email";
+  /** Звідки запис: вручну, з пошти (ШІ прочитав чек) чи завантажений файл. */
+  source?: "manual" | "email" | "upload";
   inbox_id?: string | null;
+  /** Фото чека чи рахунку. */
+  receipt_path?: string | null;
+  /** Свідомо записано без чека чи рахунку. */
+  no_document?: boolean;
+  /** Звідки платили: «Готівка батька», «Картка Назара», «Рахунок ФОП»… */
+  wallet?: string | null;
+  /** Постачальник чи СТО — для боргів. */
+  supplier?: string | null;
+  /** true — рахунок ще не оплачений (в борг). */
+  unpaid?: boolean;
+  /** Перевірено людиною: це не дубль іншого чека. */
+  dup_ok?: boolean;
 }
 
 export interface KmRate {

@@ -47,7 +47,8 @@ create table vehicles (
   color text,
   direction_id text not null references directions(id),
   status vehicle_status not null default 'waiting',
-  photo_path text,
+  photo_path text,                    -- головне фото
+  photos text[] not null default '{}', -- галерея
   notes text,
   -- лише для фур
   power_hp int,                       -- 480, 460, 440 ...
@@ -116,6 +117,11 @@ create table expenses (
   deduct_from_driver boolean not null default false,  -- вирахувати з зарплати водія
   source text not null default 'manual',  -- 'manual' | 'email'
   inbox_id uuid,                          -- лист, з якого ШІ взяв витрату
+  no_document boolean not null default false, -- свідомо без чека
+  wallet text,                            -- звідки платили: «Готівка батька», «Картка Назара»…
+  supplier text,                          -- постачальник чи СТО
+  unpaid boolean not null default false,  -- рахунок ще не оплачений (в борг)
+  dup_ok boolean not null default false,  -- перевірено: це не дубль
   created_at timestamptz not null default now()
 );
 

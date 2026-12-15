@@ -1,0 +1,214 @@
+import { daysBetween, formatDate, formatMoney, inMonth, serviceQueue, vehicleName } from "./domain";
+import type {
+  Act,
+  CalendarEvent,
+  DocumentRecord,
+  Driver,
+  Expense,
+  InboxMail,
+  Vehicle,
+} from "./types";
+
+// ---------- дублі чеків ----------
+
+/** Два записи схожі на один і той самий чек: та сама машина, та сама сума, дати поруч. */
+export function isDuplicatePair(a: Expense, b: Expense, days = 3) {
+  return (
+    a.id !== b.id &&
+    a.vehicle_id === b.vehicle_id &&
+    a.currency === b.currency &&
+    Math.abs(Number(a.amount) - Number(b.amount)) < 0.01 &&
+    Number(a.amount) > 0 &&
+    Math.abs(daysBetween(a.spent_on, b.spent_on)) <= days
+  );
+}
+
+/** Групи можливих дублів. Пари, які людина позначила «не дубль», не показуємо. */
+export function findDuplicates(expenses: Expense[], days = 3): Expense[][] {
+  const sorted = [...expenses].sort((a, b) => a.spent_on.localeCompare(b.spent_on));
+  const seen = new Set<string>();
+  const groups: Expense[][] = [];
+  for (const e of sorted) {
+    if (seen.has(e.id)) continue;
+    const group = [e, ...sorted.filter((o) => !seen.has(o.id) && isDuplicatePair(e, o, days))];
+    if (group.length < 2) continue;
+    // «Не дубль» ставиться на всю групу; нова така сама сума знову підніме питання.
+    if (group.filter((x) => !x.dup_ok).length <= 1) continue;
+    group.forEach((x) => seen.add(x.id));
+    groups.push(group);
+  }
+  return groups;
+}
+
+// ---------- борги постачальникам ----------
+
+export function supplierOf(e: Expense) {
+  return e.supplier?.trim() || e.description?.split(":")[0]?.trim() || "Без постачальника";
+}
+
+/** Неоплачені рахунки, згруповані за постачальником, найбільший борг зверху. */
+export function debtsBySupplier(expenses: Expense[]) {
+  const map = new Map<string, { supplier: string; total: number; currency: string; items: Expense[]; oldest: string }>();
+  for (const e of expenses.filter((x) => x.unpaid)) {
+    const key = `${supplierOf(e)}|${e.currency}`;
+    const g = map.get(key) ?? { supplier: supplierOf(e), total: 0, currency: e.currency, items: [], oldest: e.spent_on };
+    g.total = Math.round((g.total + Number(e.amount)) * 100) / 100;
+    g.items.push(e);
+    if (e.spent_on < g.oldest) g.oldest = e.spent_on;
+    map.set(key, g);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
+}
+
+// ---------- без документа ----------
+
+/** Чи є підтвердження витрати. Позначку «без документа» ставить програма, коли чек не додали. */
+export function hasDocument(e: Expense) {
+  return !e.no_document;
+}
+
+/** Підсумок «без документів» за місяць, по гаманцях. */
+export function noDocumentSummary(expenses: Expense[], month: string) {
+  const list = expenses.filter((e) => inMonth(e.spent_on, month) && !hasDocument(e));
+  const byWallet = new Map<string, number>();
+  for (const e of list) {
+    const w = e.wallet?.trim() || "не вказано";
+    byWallet.set(w, Math.round(((byWallet.get(w) ?? 0) + Number(e.amount)) * 100) / 100);
+  }
+  return {
+    count: list.length,
+    total: Math.round(list.reduce((s, e) => s + Number(e.amount), 0) * 100) / 100,
+    byWallet: [...byWallet.entries()].sort((a, b) => b[1] - a[1]),
+    list,
+  };
+}
+
+// ---------- сповіщення ----------
+
+export type AlertLevel = "danger" | "warn" | "info";
+
+export interface Alert {
+  id: string;
+  level: AlertLevel;
+  group: string;
+  title: string;
+  detail?: string;
+  href: string;
+}
+
+export interface AlertInput {
+  today: string;
+  vehicles: Vehicle[];
+  allVehicles: Vehicle[];
+  drivers: Driver[];
+  documents: DocumentRecord[];
+  expenses: Expense[];
+  acts: Act[];
+  inbox: InboxMail[];
+  events: CalendarEvent[];
+}
+
+const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
+
+/**
+ * Усе, що потребує уваги, одним списком. Рахується щоразу з даних, тому
+ * нагадування в програмі працюють без Telegram і нічого не коштують.
+ */
+export function buildAlerts(d: AlertInput): Alert[] {
+  const out: Alert[] = [];
+  const vById = new Map(d.allVehicles.map((v) => [v.id, v]));
+  const drById = new Map(d.drivers.map((x) => [x.id, x]));
+
+  for (const doc of d.documents) {
+    if (doc.archived_at || !doc.expires_on) continue;
+    const left = daysBetween(d.today, doc.expires_on);
+    if (left > 14) continue;
+    const owner = doc.vehicle_id ? vehicleName(vById.get(doc.vehicle_id)) : drById.get(doc.driver_id!)?.full_name ?? "?";
+    out.push({
+      id: `doc-${doc.id}`,
+      level: left < 0 ? "danger" : left <= 7 ? "warn" : "info",
+      group: "Документи",
+      title: `${owner}: ${doc.doc_type}`,
+      detail: left < 0 ? `прострочено з ${formatDate(doc.expires_on)}` : left === 0 ? "закінчується сьогодні" : `до ${formatDate(doc.expires_on)}, ${left} дн.`,
+      href: doc.vehicle_id ? `/fleet/${doc.vehicle_id}?tab=documents` : `/drivers/${doc.driver_id}`,
+    });
+  }
+
+  for (const { vehicle: v, left } of serviceQueue(d.vehicles)) {
+    if (left > 1000) continue;
+    out.push({
+      id: `to-${v.id}`,
+      level: left <= 0 ? "danger" : "warn",
+      group: "ТО",
+      title: `${vehicleName(v)}: ТО`,
+      detail: left <= 0 ? `прострочено на ${(-left).toLocaleString("uk-UA")} км` : `через ${left.toLocaleString("uk-UA")} км`,
+      href: `/fleet/${v.id}`,
+    });
+  }
+
+  for (const a of d.acts.filter((x) => x.status === "review")) {
+    out.push({
+      id: `act-${a.id}`,
+      level: "warn",
+      group: "Акти",
+      title: `Акт ${a.plate ?? ""} треба перевірити`,
+      detail: a.issues[0],
+      href: `/expenses?act=${a.id}#acts`,
+    });
+  }
+
+  for (const m of d.inbox.filter((x) => x.status === "review")) {
+    out.push({
+      id: `mail-${m.id}`,
+      level: "warn",
+      group: "Вхідні",
+      title: m.supplier ?? m.subject ?? "Лист без теми",
+      detail: "треба рознести по машинах",
+      href: `/inbox?open=${m.id}#mail-${m.id}`,
+    });
+  }
+
+  for (const group of findDuplicates(d.expenses)) {
+    const e = group[0];
+    out.push({
+      id: `dup-${group.map((x) => x.id).join("-")}`,
+      level: "warn",
+      group: "Дублі чеків",
+      title: `${e.vehicle_id ? vehicleName(vById.get(e.vehicle_id)) : "Загальні"}: ${formatMoney(Number(e.amount), e.currency)} × ${group.length}`,
+      detail: group.map((x) => `${formatDate(x.spent_on)} ${x.description ?? ""}`.trim()).join(" · "),
+      href: `/alerts#dup`,
+    });
+  }
+
+  for (const debt of debtsBySupplier(d.expenses)) {
+    const age = daysBetween(debt.oldest, d.today);
+    out.push({
+      id: `debt-${debt.supplier}-${debt.currency}`,
+      level: age > 30 ? "warn" : "info",
+      group: "Борги",
+      title: `${debt.supplier}: ${formatMoney(debt.total, debt.currency)}`,
+      detail: `${debt.items.length} рах., найстаріший від ${formatDate(debt.oldest)}`,
+      href: "/expenses#debts",
+    });
+  }
+
+  for (const e of d.events) {
+    if (e.done) continue;
+    const left = daysBetween(d.today, e.starts_on);
+    if (left < 0 || left > 1) continue;
+    out.push({
+      id: `ev-${e.id}`,
+      level: "info",
+      group: "Календар",
+      title: e.title,
+      detail: `${left === 0 ? "сьогодні" : "завтра"}${e.vehicle_id ? ` · ${vehicleName(vById.get(e.vehicle_id))}` : ""}`,
+      href: "/calendar",
+    });
+  }
+
+  for (const v of d.vehicles.filter((x) => !x.current_driver_id && x.status !== "inactive")) {
+    out.push({ id: `nodrv-${v.id}`, level: "info", group: "Екіпаж", title: `${vehicleName(v)} без водія`, href: `/fleet/${v.id}` });
+  }
+
+  return out.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
+}

@@ -49,6 +49,7 @@ export async function bookItems(store: Store, mail: Pick<InboxMail, "id" | "supp
       deduct_from_driver: false,
       source: "email",
       inbox_id: mail.id,
+      supplier: mail.supplier,
     });
     out[i] = { ...item, expense_id: expense.id };
   }

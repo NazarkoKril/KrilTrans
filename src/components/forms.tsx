@@ -111,6 +111,8 @@ export function ReplaceDocumentForm({ doc, back }: { doc: DocumentRecord; back?:
   );
 }
 
+export const WALLETS = ["Готівка батька", "Готівка Назара", "Картка батька", "Картка Назара", "Рахунок фірми", "Водій заплатив"];
+
 export function ExpenseForm({
   vehicles,
   directions,
@@ -160,9 +162,27 @@ export function ExpenseForm({
       </div>
       <div>
         <label className="label">Опис</label>
-        <input name="description" className="field" placeholder="напр. заправка WOG" />
+        <input name="description" className="field" placeholder="напр. фонарь задній" />
       </div>
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+      <div>
+        <label className="label">Постачальник чи СТО</label>
+        <input name="supplier" className="field" placeholder="напр. СТО Захід" />
+      </div>
+      <div>
+        <label className="label">Звідки платили</label>
+        <input name="wallet" list="wallets" className="field" placeholder="напр. Готівка батька" />
+        <datalist id="wallets">{WALLETS.map((w) => <option key={w} value={w} />)}</datalist>
+      </div>
+      <div className="sm:col-span-2">
+        <label className="label">Фото чека чи рахунку</label>
+        <input name="receipt" type="file" accept="image/*,application/pdf" capture="environment" className="field" />
+        <p className="mt-1 text-xs text-zinc-500">Без файлу витрата запишеться з позначкою «без документа».</p>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="unpaid" className="size-4" />
+        Ще не оплачено (в борг)
+      </label>
+      <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="deduct_from_driver" className="size-4" />
         Вирахувати з зарплати водія
       </label>

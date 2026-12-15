@@ -309,6 +309,17 @@ export function buildDemoData() {
   for (const [description, category, amount, id] of m1Lines.slice(1)) {
     expenses.push({ id, direction_id: t0.direction_id, vehicle_id: gearbox?.vehicle_id ?? t0.id, driver_id: null, category, amount, currency: "UAH", spent_on: m1Date, description: `СТО «Трак-Сервіс Рівне»: ${description}`, deduct_from_driver: false, source: "email", inbox_id: "m1" });
   }
+  // Рахунок СТО ще не оплачений.
+  for (const e of expenses.filter((x) => x.inbox_id === "m1")) Object.assign(e, { unpaid: true, supplier: "СТО «Трак-Сервіс Рівне»" });
+  // Гроші без документів: готівка, мийка, дрібний ремонт.
+  expenses.push(
+    { id: "e-nd-1", direction_id: "np", vehicle_id: trucks[1].id, driver_id: trucks[1].current_driver_id, category: "repair", amount: 4_500, currency: "UAH", spent_on: addDays(today, -4), description: "Автономка: ремонт на виїзді", deduct_from_driver: false, no_document: true, wallet: "Готівка батька" },
+    { id: "e-nd-2", direction_id: "np", vehicle_id: trucks[2].id, driver_id: trucks[2].current_driver_id, category: "other", amount: 600, currency: "UAH", spent_on: addDays(today, -3), description: "Мийка фури", deduct_from_driver: false, no_document: true, wallet: "Водій заплатив" },
+    { id: "e-nd-3", direction_id: "np", vehicle_id: trucks[0].id, driver_id: null, category: "parts", amount: 800, currency: "UAH", spent_on: addDays(today, -1), description: "Фонарь задній", deduct_from_driver: false, no_document: true, wallet: "Готівка Назара" },
+    // Той самий чек ОККО, внесений ще й вручну — програма покаже як можливий дубль.
+    { id: "e-dup", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -1), description: "ОККО заправка (вручну)", deduct_from_driver: false, wallet: "Картка Назара", receipt_path: null },
+  );
+
   const inbox: InboxMail[] = [
     {
       id: "m0", source_ref: "demo-m0", from_addr: "buh@neo-trans.example", subject: "Акт BC9731TP 01.12–05.12", received_at: iso(-7, "09:20"),

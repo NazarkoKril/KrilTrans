@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExportLinks } from "@/components/print-button";
 import { Badge, DirectionDot, Empty, PageHeader } from "@/components/ui";
 import { Crew, Plate, VehiclePhoto } from "@/components/vehicle";
 import { loadAll } from "@/lib/data";
@@ -26,7 +27,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
       <PageHeader
         title="Автопарк"
         subtitle={`${inDirection(d.vehicles, d.direction).length} фур (БДФ) · ${inDirection(d.trailers, d.direction).length} причепів`}
-        action={<Link href={`/fleet/new?kind=${tab === "trucks" ? "truck" : "trailer"}`} className="btn">＋ Додати</Link>}
+        action={<span className="flex flex-wrap gap-2"><ExportLinks report="fleet" /><Link href={`/fleet/new?kind=${tab === "trucks" ? "truck" : "trailer"}`} className="btn">＋ Додати</Link></span>}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

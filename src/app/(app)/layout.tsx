@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { BottomNav, MobileExtraNav, SideNav } from "@/components/nav";
 import { logout, setDirection, setTheme } from "@/lib/actions";
+import { buildAlerts } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,9 @@ function Logo() {
 }
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { direction, directions, mode, user } = await loadAll();
+  const data = await loadAll();
+  const { direction, directions, mode, user } = data;
+  const urgent = buildAlerts(data).length;
   const theme = (await cookies()).get("kt_theme")?.value ?? "system";
   const next = THEMES[(THEMES.findIndex((t) => t.id === theme) + 1) % THEMES.length];
   const current = THEMES.find((t) => t.id === theme) ?? THEMES[2];
@@ -87,12 +90,33 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
                 </button>
               ))}
             </form>
-            {themeButton}
+            <div className="flex items-center gap-1">
+              <form action="/search" className="hidden md:block">
+                <input name="q" placeholder="Пошук: 3031, прізвище…" className="field w-56 py-1.5 text-sm" />
+              </form>
+              <Link href="/search" title="Пошук" className="flex size-9 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 md:hidden">
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
+              </Link>
+              <Link href="/alerts" title="Сповіщення" className="relative flex size-9 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900">
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" /></svg>
+                {urgent > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-4.5 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4.5 font-semibold text-white">{urgent > 99 ? "99+" : urgent}</span>
+                )}
+              </Link>
+              {themeButton}
+            </div>
           </div>
           <MobileExtraNav />
         </header>
         <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:px-8 lg:pb-12">{children}</main>
       </div>
+      <Link
+        href="/quick"
+        title="Швидко внести: витрата, пробіг, фото"
+        className="fixed right-4 bottom-20 z-30 flex size-14 items-center justify-center rounded-full bg-zinc-900 text-3xl leading-none text-white shadow-lg shadow-zinc-900/30 transition active:scale-95 lg:right-8 lg:bottom-8"
+      >
+        ＋
+      </Link>
       <BottomNav />
     </div>
   );
