@@ -1,7 +1,9 @@
 import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
-import { driverOdometer, driverReportPayment, reportTire } from "@/lib/actions";
+import { ProblemForm, ProblemItem } from "@/components/problems";
+import { CheckIn } from "./check-in";
+import { driverAttachReceipt, driverKmReport, driverOdometer, driverReportPayment, reportTire } from "@/lib/actions";
 import { wheelPositions } from "@/lib/tires";
 import { loadAll } from "@/lib/data";
 import { daysBetween, formatDate, vehicleName } from "@/lib/domain";
@@ -16,8 +18,14 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
   const x = d.driverById.get(me.driverId)!;
   const truck = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
   const trailer = truck?.trailer_id ? d.vehicleById.get(truck.trailer_id) : undefined;
+  // Перший вхід (або «прийняти машину»): ПІБ і телефон → машина → огляд → пробіг.
+  const step = typeof sp.step === "string" ? sp.step : !x.checked_in_at ? (x.requested_vehicle_id ? "wait" : "data") : null;
+  if (step) return <CheckIn step={step} driver={x} truck={truck} trailer={trailer} d={d} ok={typeof sp.ok === "string" ? sp.ok : ""} />;
+  const myProblems = d.problems.filter((p) => p.status === "open" && (p.driver_id === x.id || (truck && p.vehicle_id === truck.id)));
+  const waitingReceipt = d.ledger.filter((e) => e.driver_id === x.id && e.no_receipt === "later" && !e.receipt_path && e.status !== "rejected");
+  const myKm = d.kmReports.filter((r) => r.driver_id === x.id).slice(0, 5);
   const month = d.today.slice(0, 7);
-  const p = draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers });
+  const p = draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports });
   const bal = balance(d.ledger, x.id);
   const mine = d.ledger.filter((e) => e.driver_id === x.id).slice(0, 15);
   const docs = d.documents
@@ -25,34 +33,83 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
     .filter((doc) => daysBetween(d.today, doc.expires_on!) <= 30)
     .sort((a, b) => (a.expires_on! < b.expires_on! ? -1 : 1));
   const [tyreVehicle, tyrePos] = typeof sp.tyre === "string" ? sp.tyre.split(":") : [null, null];
-  const units = [truck, trailer, ...d.vehicles.filter((v) => v.id !== truck?.id)].filter((v): v is NonNullable<typeof v> => Boolean(v));
+  const units = [truck, trailer].filter((v): v is NonNullable<typeof v> => Boolean(v));
 
   return (
     <div className="space-y-5">
       <div>
         <p className="text-sm text-zinc-500">Привіт,</p>
         <h1 className="text-2xl font-semibold tracking-tight">{x.full_name}</h1>
-        {truck && <p className="text-sm text-zinc-600">Фура {vehicleName(truck)}{trailer ? ` · причіп ${vehicleName(trailer)}` : ""}</p>}
+        {truck ? <p className="text-sm text-zinc-600">Фура {vehicleName(truck)}{trailer ? ` · причіп ${vehicleName(trailer)}` : ""}</p> : <p className="text-sm text-amber-700">За вами ще не закріплено фуру</p>}
+        <a href="/me?step=truck" className="text-xs text-zinc-500 underline">Прийняти іншу машину</a>
       </div>
 
       {sp.sent && (
         <p className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">
-          {sp.sent === "km" ? "✓ Пробіг збережено." : sp.sent === "tire" ? "✓ Відмітку на колесі надіслано адміну." : "✓ Надіслано. Чекає на затвердження адміна, відповідь побачите тут."}
+          {{
+            km: "✓ Пробіг збережено.",
+            tire: "✓ Відмітку на колесі надіслано адміну.",
+            problem: "✓ Проблему надіслано адмінам. Машина позначена червоним, поки її не вирішать.",
+            receipt: "✓ Чек додано.",
+            kmreport: "✓ Км надіслано. Чекає на затвердження адміна.",
+            checkin: "✓ Машину прийнято. Гарної дороги!",
+          }[String(sp.sent)] ?? "✓ Надіслано. Чекає на затвердження адміна, відповідь побачите тут."}
         </p>
+      )}
+
+      {myProblems.length > 0 && (
+        <section className="space-y-2">
+          {myProblems.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back="/me" />)}
+        </section>
+      )}
+
+      {truck && (
+        <details className="tile p-4" open={sp.problem === "1"}>
+          <summary className="cursor-pointer text-base font-semibold text-rose-700">🔴 Проблема з машиною</summary>
+          <div className="mt-3"><ProblemForm hasTrailer={Boolean(trailer)} back="/me?sent=problem" /></div>
+        </details>
+      )}
+
+      {waitingReceipt.length > 0 && (
+        <section className="tile border-l-4 border-amber-400 p-4">
+          <h2 className="mb-2 text-base font-semibold">🧾 Дошліть чек</h2>
+          <div className="space-y-2">
+            {waitingReceipt.map((e) => (
+              <form key={e.id} action={driverAttachReceipt} className="rounded-2xl bg-zinc-50 p-3 text-sm">
+                <input type="hidden" name="id" value={e.id} />
+                <div className="mb-2">{formatDate(e.on_date)} · {e.description} · <b>{uah(Number(e.amount))}</b></div>
+                <div className="flex gap-2">
+                  <input name="receipt" type="file" accept="image/*,application/pdf" capture="environment" required className="field" />
+                  <button className="btn">Додати</button>
+                </div>
+              </form>
+            ))}
+          </div>
+        </section>
       )}
 
       <section className="tile p-4">
         <h2 className="mb-3 text-base font-semibold">💸 Я заплатив</h2>
         <form action={driverReportPayment} className="space-y-3">
           <input name="amount" inputMode="decimal" required placeholder="Сума, ₴" className="field py-3 text-center text-2xl font-semibold" />
-          <select name="vehicle_id" defaultValue={truck?.id ?? ""} className="field">
-            {units.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}{v.kind === "trailer" ? " (причіп)" : ""}</option>)}
-          </select>
+          {units.length > 1 ? (
+            <select name="vehicle_id" defaultValue={truck?.id ?? ""} className="field">
+              {units.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}{v.kind === "trailer" ? " (причіп)" : ""}</option>)}
+            </select>
+          ) : (
+            <input type="hidden" name="vehicle_id" value={truck?.id ?? ""} />
+          )}
           <input name="description" required placeholder="За що: мийка, лампа, стоянка…" className="field" />
           <div>
-            <label className="label">Фото чека</label>
-            <input name="receipt" type="file" accept="image/*" capture="environment" className="field" />
+            <label className="label">Фото чека (обов&apos;язково)</label>
+            <input name="receipt" type="file" accept="image/*,application/pdf" capture="environment" className="field" />
           </div>
+          <fieldset className="space-y-1.5 rounded-2xl bg-zinc-50 p-3 text-sm">
+            <label className="flex items-center gap-2"><input type="radio" name="receipt_mode" value="receipt" defaultChecked className="size-4" /> Є чек, фото вище</label>
+            <label className="flex items-center gap-2"><input type="radio" name="receipt_mode" value="later" className="size-4" /> Чек є, надішлю пізніше</label>
+            <label className="flex items-center gap-2"><input type="radio" name="receipt_mode" value="not_given" className="size-4" /> Чека не дали: фото покупки чи місця вище</label>
+            <input name="no_receipt_reason" placeholder="Чому без чека: готівка на трасі, СТО без документів…" className="field mt-1 bg-white text-xs" />
+          </fieldset>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="payer" value="driver" className="size-4" /> За мій рахунок (фірма не повертає)</label>
           <button className="btn w-full py-3">Надіслати на затвердження</button>
         </form>
@@ -64,9 +121,30 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
         <div className="mb-3 text-xs text-zinc-500">без нарахування за км цього місяця</div>
         <details>
           <summary className="cursor-pointer text-sm font-medium">Попередній розрахунок за місяць: {uah(p.closing)}</summary>
-          <p className="my-2 text-xs text-zinc-500">{p.km.toLocaleString("uk-UA")} км з актів × {p.km_rate ?? "—"} ₴</p>
+          <p className="my-2 text-xs text-zinc-500">{p.km.toLocaleString("uk-UA")} км {p.km_source === "screens" ? "з ваших скрінів" : "з таблиць НЕО-ТРАНС"} × {p.km_rate ?? "—"} ₴</p>
           <PayslipTable p={p} />
         </details>
+      </section>
+
+      <section className="tile p-4">
+        <h2 className="mb-1 text-base font-semibold">📸 Мої км за місяць</h2>
+        <p className="mb-3 text-xs text-zinc-500">Якщо таблиці від НЕО-ТРАНС немає, надішліть скрін із програми, де видно ваші км. Якщо на фурі двоє, кожен шле свій.</p>
+        <form action={driverKmReport} className="space-y-2">
+          <div className="flex gap-2">
+            <input name="km" inputMode="numeric" required placeholder="км" className="field" />
+            <input name="month" type="month" defaultValue={month} className="field w-40" />
+          </div>
+          <input name="screenshot" type="file" accept="image/*" required className="field" />
+          <input name="note" placeholder="Період, напр. 1–15 грудня" className="field" />
+          <button className="btn w-full">Надіслати км</button>
+        </form>
+        {myKm.length > 0 && (
+          <ul className="mt-3 space-y-1 text-xs text-zinc-600">
+            {myKm.map((r) => (
+              <li key={r.id}>{r.month} · {Number(r.km).toLocaleString("uk-UA")} км · {r.status === "pending" ? "чекає" : r.status === "approved" ? "✓ затверджено" : "відхилено"}</li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {truck && (

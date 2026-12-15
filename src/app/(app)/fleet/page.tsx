@@ -2,7 +2,9 @@ import Link from "next/link";
 import { ExportLinks } from "@/components/print-button";
 import { Badge, DirectionDot, Empty, PageHeader } from "@/components/ui";
 import { Crew, Plate, VehiclePhoto } from "@/components/vehicle";
+import { ProblemItem } from "@/components/problems";
 import { loadAll } from "@/lib/data";
+import { openProblemsByUnit } from "@/lib/problems";
 import { expiryState, inDirection, matches } from "@/lib/domain";
 import { COUPLING, VEHICLE_STATUS } from "@/lib/labels";
 import type { VehicleStatus } from "@/lib/types";
@@ -19,6 +21,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
     .filter((v) => !status || v.status === status)
     .filter((v) => matches([v.plate, v.alias, v.make, v.model, v.vin], q));
 
+  const problems = openProblemsByUnit(d.problems);
   const badDocs = (id: string) =>
     d.documents.filter((doc) => doc.vehicle_id === id && !doc.archived_at && ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today))).length;
 
@@ -62,13 +65,23 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
             const trailer = v.trailer_id ? d.vehicleById.get(v.trailer_id) : null;
             const truck = v.kind === "trailer" ? d.truckByTrailer.get(v.id) : null;
             const left = v.next_service_km != null && v.odometer_km != null ? v.next_service_km - v.odometer_km : null;
+            const probs = problems.get(v.id) ?? [];
+            const trailerProblem = trailer ? (problems.get(trailer.id) ?? []).some((p) => p.scope === "trailer") : false;
             return (
-              <div key={v.id} className="tile group overflow-hidden transition hover:-translate-y-0.5">
+              <div key={v.id} className={`tile group overflow-hidden transition hover:-translate-y-0.5 ${probs.length ? "ring-2 ring-rose-500" : ""}`}>
                 <Link href={`/fleet/${v.id}`} className="relative block">
                   <VehiclePhoto vehicle={v} className="h-36 w-full" />
                   <div className="absolute top-3 left-3"><Badge tone={`${VEHICLE_STATUS[v.status].tone} shadow-sm`}>{VEHICLE_STATUS[v.status].label}</Badge></div>
-                  {bad > 0 && <div className="absolute top-3 right-3"><Badge tone="bg-rose-600 text-white shadow-sm">документи: {bad}</Badge></div>}
+                  <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
+                    {probs.length > 0 && <Badge tone="bg-rose-600 text-white shadow-sm">🔴 проблема{probs.length > 1 ? `: ${probs.length}` : ""}</Badge>}
+                    {bad > 0 && <Badge tone="bg-rose-600 text-white shadow-sm">документи: {bad}</Badge>}
+                  </div>
                 </Link>
+                {probs.length > 0 && (
+                  <div className="space-y-2 px-3 pt-3">
+                    {probs.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back={`/fleet?tab=${tab}`} compact />)}
+                  </div>
+                )}
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -87,7 +100,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
                       <Crew drivers={[v.current_driver_id, v.second_driver_id].map((x) => (x ? d.driverById.get(x) : undefined))} />
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-zinc-500">Причіп</span>
-                        {trailer ? <Plate vehicle={trailer} /> : <span className="text-amber-700">не прикріплено</span>}
+                        {trailer ? <span className={trailerProblem ? "rounded-lg ring-2 ring-rose-500" : ""}><Plate vehicle={trailer} />{trailerProblem && <span className="ml-1 text-xs font-medium text-rose-600">проблема</span>}</span> : <span className="text-amber-700">не прикріплено</span>}
                       </div>
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-zinc-500">До ТО</span>

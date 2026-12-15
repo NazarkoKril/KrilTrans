@@ -1,5 +1,5 @@
 import { inMonth } from "./domain";
-import type { Act, ActLineRow, Driver, Handover, LedgerEntry, LedgerKind, PayslipLine, Vehicle } from "./types";
+import type { Act, ActLineRow, Driver, Handover, KmReport, LedgerEntry, LedgerKind, PayslipLine, Vehicle } from "./types";
 
 export const LEDGER_KIND: Record<LedgerKind, { label: string; sign: 1 | -1 | 0; hint: string }> = {
   km_pay: { label: "За км", sign: 1, hint: "нараховано при закритті місяця" },
@@ -18,9 +18,25 @@ export function signedAmount(kind: LedgerKind, amount: number) {
   return s === 0 ? amount : s * a;
 }
 
-/** Чи впливає запис на рахунок: лише затверджені, а «заплатив за свій рахунок» — ні. */
+/**
+ * Чи впливає запис на рахунок: лише затверджені. «Заплатив за свій рахунок»
+ * і вже компенсовані на місці — ні, бо фірма водію нічого не винна.
+ */
 export function counts(e: LedgerEntry) {
-  return e.status === "approved" && !(e.kind === "reimburse" && e.payer === "driver");
+  return e.status === "approved" && !(e.kind === "reimburse" && (e.payer === "driver" || e.compensated_at));
+}
+
+/** Водій заплатив за фірму, а гроші йому ще не віддали. */
+export const awaitingCompensation = (e: LedgerEntry) =>
+  e.kind === "reimburse" && e.status === "approved" && e.payer === "company" && !e.compensated_at;
+
+/**
+ * Км водія зі скрінів програми: затверджені звіти за місяць. Якщо вони є,
+ * розрахунок іде по них, а не по актах (кожен водій шле свій скрін).
+ */
+export function screenKm(reports: KmReport[], driverId: string, month: string) {
+  const mine = reports.filter((r) => r.driver_id === driverId && r.month === month && r.status === "approved");
+  return mine.length ? r2(mine.reduce((s, r) => s + Number(r.km), 0)) : null;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -85,6 +101,8 @@ export interface PayslipDraft {
   closing: number;
   lines: PayslipLine[];
   pending: number;
+  /** Звідки км: таблиці замовника (акти) чи скріни водія. */
+  km_source: "acts" | "screens";
 }
 
 /**
@@ -94,18 +112,18 @@ export interface PayslipDraft {
 export function draftPayslip(
   driver: Driver,
   month: string,
-  data: { ledger: LedgerEntry[]; acts: Act[]; actLines: ActLineRow[]; allVehicles: Vehicle[]; handovers: Handover[] },
-  /** km_pay уже записано (місяць закрито) — не рахувати вдруге. */
+  data: { ledger: LedgerEntry[]; acts: Act[]; actLines: ActLineRow[]; allVehicles: Vehicle[]; handovers: Handover[]; kmReports?: KmReport[] },
 ): PayslipDraft {
   const start = `${month}-01`;
   const opening = balance(data.ledger, driver.id, start);
   const mine = data.ledger.filter((e) => e.driver_id === driver.id && inMonth(e.on_date, month));
   const alreadyKm = mine.some((e) => e.kind === "km_pay" && counts(e));
-  const { km } = driverKm(driver.id, month, data);
+  const fromScreens = screenKm(data.kmReports ?? [], driver.id, month);
+  const km = fromScreens ?? driverKm(driver.id, month, data).km;
   const rate = driver.km_rate ?? null;
   const kmPay = alreadyKm ? r2(mine.filter((e) => e.kind === "km_pay" && counts(e)).reduce((s, e) => s + e.amount, 0)) : r2(km * (rate ?? 0));
   const lines: PayslipLine[] = [
-    ...(alreadyKm ? [] : kmPay ? [{ date: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10), kind: "km_pay" as const, description: `${km.toLocaleString("uk-UA")} км × ${rate} ₴`, amount: kmPay }] : []),
+    ...(alreadyKm ? [] : kmPay ? [{ date: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10), kind: "km_pay" as const, description: `${km.toLocaleString("uk-UA")} км${fromScreens != null ? " (скріни)" : ""} × ${rate} ₴`, amount: kmPay }] : []),
     ...mine.filter(counts).map((e) => ({ date: e.on_date, kind: e.kind, description: e.description ?? LEDGER_KIND[e.kind].label, amount: Number(e.amount) })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const plus = r2(lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0));
@@ -121,7 +139,8 @@ export function draftPayslip(
     minus,
     closing: r2(opening + plus + minus),
     lines,
-    pending: mine.filter((e) => e.status === "pending").length,
+    pending: mine.filter((e) => e.status === "pending").length + (data.kmReports ?? []).filter((r) => r.driver_id === driver.id && r.month === month && r.status === "pending").length,
+    km_source: fromScreens != null ? "screens" : "acts",
   };
 }
 

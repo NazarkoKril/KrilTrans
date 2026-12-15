@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AddLedgerForm, DecideCard, LedgerList, PayslipTable, uah } from "@/components/ledger";
+import { AddLedgerForm, DecideCard, KmReportCard, LedgerList, PayslipTable, uah } from "@/components/ledger";
 import { History } from "@/components/history";
 import { Card } from "@/components/ui";
 import { addLedgerEntry, previewAsDriver, updateDriverPay } from "@/lib/actions";
@@ -12,12 +12,13 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
   const d = await loadAll();
   const x = d.driverById.get(driverId)!;
   const back = `/drivers/${x.id}?tab=pay&month=${month}`;
-  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers };
+  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports };
   const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);
   const p = slip ?? draftPayslip(x, month, data);
   const bal = balance(d.ledger, x.id);
   const mine = d.ledger.filter((e) => e.driver_id === x.id);
   const pending = mine.filter((e) => e.status === "pending");
+  const kmPending = d.kmReports.filter((r) => r.driver_id === x.id && r.status === "pending");
   const slips = d.payslips.filter((s) => s.driver_id === x.id).sort((a, b) => (a.month < b.month ? 1 : -1));
   const { trips } = driverKm(x.id, month, data);
   const monthLabel = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("uk-UA", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -37,7 +38,7 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
         >
           {!slip && <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Попередній розрахунок: місяць ще не закрито, км можуть додатися з нових актів.</p>}
           <div className="mb-3 grid grid-cols-3 gap-2 text-center text-sm">
-            <div className="rounded-xl bg-zinc-50 p-2"><div className="font-semibold tabular-nums">{p.km.toLocaleString("uk-UA")}</div><div className="text-xs text-zinc-500">км з актів</div></div>
+            <div className="rounded-xl bg-zinc-50 p-2"><div className="font-semibold tabular-nums">{p.km.toLocaleString("uk-UA")}</div><div className="text-xs text-zinc-500">{"km_source" in p && p.km_source === "screens" ? "км зі скрінів" : "км з таблиць НЕО-ТРАНС"}</div></div>
             <div className="rounded-xl bg-zinc-50 p-2"><div className="font-semibold tabular-nums">{p.km_rate ?? "—"}</div><div className="text-xs text-zinc-500">₴ за км</div></div>
             <div className="rounded-xl bg-zinc-50 p-2"><div className="font-semibold tabular-nums">{uah(p.km_pay)}</div><div className="text-xs text-zinc-500">за км</div></div>
           </div>
@@ -51,14 +52,17 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
         </Card>
 
         <Card title={`Усі записи: ${mine.length}`}>
-          <LedgerList entries={mine} vehicles={d.vehicleById} />
+          <LedgerList entries={mine} vehicles={d.vehicleById} adminBack={back} />
         </Card>
       </div>
 
       <div className="space-y-4">
-        {pending.length > 0 && (
-          <Card title={`Чекають рішення: ${pending.length}`}>
-            <div className="space-y-2">{pending.map((e) => <DecideCard key={e.id} e={e} driver={x} vehicles={d.allVehicles} back={back} />)}</div>
+        {pending.length + kmPending.length > 0 && (
+          <Card title={`Чекають рішення: ${pending.length + kmPending.length}`}>
+            <div className="space-y-2">
+              {pending.map((e) => <DecideCard key={e.id} e={e} driver={x} vehicles={d.allVehicles} back={back} />)}
+              {kmPending.map((r) => <KmReportCard key={r.id} r={r} driver={x} back={back} />)}
+            </div>
           </Card>
         )}
         <Card title="Внести в рахунок">

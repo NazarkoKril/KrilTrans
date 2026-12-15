@@ -19,7 +19,7 @@ export default async function PayslipPrint({ params, searchParams }: PageProps<"
   if (!x) notFound();
   const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : d.today.slice(0, 7);
   const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);
-  const p = slip ?? draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers });
+  const p = slip ?? draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports });
   const truck = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
   const label = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("uk-UA", { month: "long", year: "numeric", timeZone: "UTC" });
   return (

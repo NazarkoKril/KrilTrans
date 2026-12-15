@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { balance, crewOnDate, draftPayslip, driverKm, signedAmount } from "./payroll";
-import type { Act, ActLineRow, Driver, Handover, LedgerEntry, Vehicle } from "./types";
+import { balance, crewOnDate, draftPayslip, driverKm, screenKm, signedAmount } from "./payroll";
+import type { Act, ActLineRow, Driver, Handover, KmReport, LedgerEntry, Vehicle } from "./types";
 
 const v = { id: "v1", current_driver_id: "d2", second_driver_id: null } as Vehicle;
 const act = { id: "a1", vehicle_id: "v1", status: "confirmed", period_from: "2026-12-01", period_to: "2026-12-05" } as Act;
@@ -52,5 +52,20 @@ describe("рахунок водія", () => {
     ];
     const p = draftPayslip(driver, "2026-12", data(l));
     expect(p).toMatchObject({ opening: -1700, km: 400, km_pay: 1000, plus: 1600, minus: -500, closing: -600, pending: 1 });
+  });
+});
+
+describe("компенсація і км зі скрінів", () => {
+  it("компенсоване одразу не додається до виплати", () => {
+    const l = [entry({ kind: "reimburse", amount: 600, payer: "company", compensated_at: "2026-12-10T10:00:00Z" }), entry({ kind: "reimburse", amount: 400, payer: "company" })];
+    expect(balance(l, "d1")).toBe(400);
+  });
+  it("затверджений скрін замінює км з актів, кожен водій — свій", () => {
+    const driver = { id: "d2", km_rate: 2 } as Driver;
+    const report = (p: Partial<KmReport>): KmReport => ({ id: "k", driver_id: "d2", vehicle_id: "v1", month: "2026-12", km: 1000, screenshot_path: null, note: null, status: "approved", created_at: "", decided_by: null, decided_at: null, ...p });
+    expect(screenKm([report({}), report({ id: "k2", km: 500 }), report({ id: "k3", status: "pending" })], "d2", "2026-12")).toBe(1500);
+    const withScreens = draftPayslip(driver, "2026-12", { ...data([]), kmReports: [report({})] });
+    expect(withScreens).toMatchObject({ km: 1000, km_pay: 2000, km_source: "screens" });
+    expect(draftPayslip(driver, "2026-12", { ...data([]), kmReports: [report({ status: "pending" })] })).toMatchObject({ km: 250, km_source: "acts", pending: 1 });
   });
 });

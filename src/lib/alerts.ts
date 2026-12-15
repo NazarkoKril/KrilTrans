@@ -6,11 +6,14 @@ import type {
   Driver,
   Expense,
   InboxMail,
+  KmReport,
   LedgerEntry,
   Tire,
   TireEvent,
   Vehicle,
+  VehicleProblem,
 } from "./types";
+import { PROBLEM_SCOPE, problemUnits } from "./problems";
 import { MIN_TREAD_MM, openProblem, TIRE_EVENT, wheelPositions } from "./tires";
 
 // ---------- дублі чеків ----------
@@ -113,6 +116,8 @@ export interface AlertInput {
   ledger?: LedgerEntry[];
   tires?: Tire[];
   tireEvents?: TireEvent[];
+  problems?: VehicleProblem[];
+  kmReports?: KmReport[];
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
@@ -125,6 +130,18 @@ export function buildAlerts(d: AlertInput): Alert[] {
   const out: Alert[] = [];
   const vById = new Map(d.allVehicles.map((v) => [v.id, v]));
   const drById = new Map(d.drivers.map((x) => [x.id, x]));
+
+  for (const p of (d.problems ?? []).filter((x) => x.status === "open")) {
+    const units = problemUnits(p);
+    out.push({
+      id: `prob-${p.id}`,
+      level: "danger",
+      group: "Проблеми",
+      title: `${units.map((id) => vehicleName(vById.get(id))).join(" + ") || "Машина"}: ${p.text}`,
+      detail: [PROBLEM_SCOPE[p.scope], p.driver_id ? drById.get(p.driver_id)?.full_name : null, p.can_drive === false ? "стоїть" : p.can_drive ? "їде далі" : null].filter(Boolean).join(" · "),
+      href: `/fleet/${units[0] ?? ""}#problems`,
+    });
+  }
 
   for (const doc of d.documents) {
     if (doc.archived_at || !doc.expires_on) continue;
@@ -150,6 +167,40 @@ export function buildAlerts(d: AlertInput): Alert[] {
       title: `${vehicleName(v)}: ТО`,
       detail: left <= 0 ? `прострочено на ${(-left).toLocaleString("uk-UA")} км` : `через ${left.toLocaleString("uk-UA")} км`,
       href: `/fleet/${v.id}`,
+    });
+  }
+
+  for (const r of (d.kmReports ?? []).filter((x) => x.status === "pending")) {
+    out.push({
+      id: `km-${r.id}`,
+      level: "warn",
+      group: "Погодження",
+      title: `${drById.get(r.driver_id)?.full_name ?? "Водій"}: ${Number(r.km).toLocaleString("uk-UA")} км зі скріну`,
+      detail: `за ${r.month}${r.note ? ` · ${r.note}` : ""}`,
+      href: "/payroll#approvals",
+    });
+  }
+
+  for (const e of (d.ledger ?? []).filter((x) => x.no_receipt === "later" && x.status !== "rejected" && !x.receipt_path)) {
+    if (daysBetween(e.on_date, d.today) < 1) continue;
+    out.push({
+      id: `rcpt-${e.id}`,
+      level: "warn",
+      group: "Чеки",
+      title: `${drById.get(e.driver_id)?.full_name ?? "Водій"} обіцяв дослати чек`,
+      detail: `${e.description ?? ""} · ${formatMoney(Number(e.amount), e.currency)} · з ${formatDate(e.on_date)}`,
+      href: `/drivers/${e.driver_id}?tab=pay`,
+    });
+  }
+
+  for (const x of d.drivers.filter((x) => x.requested_vehicle_id)) {
+    out.push({
+      id: `req-${x.id}`,
+      level: "warn",
+      group: "Екіпаж",
+      title: `${x.full_name} каже, що він на ${vehicleName(vById.get(x.requested_vehicle_id!))}`,
+      detail: "Підтвердіть, змінивши екіпаж фури",
+      href: `/fleet/${x.requested_vehicle_id}`,
     });
   }
 

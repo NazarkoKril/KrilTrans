@@ -15,6 +15,7 @@ import type {
   Handover,
   Income,
   KmRate,
+  KmReport,
   LedgerEntry,
   MonthClose,
   Payslip,
@@ -23,6 +24,7 @@ import type {
   Trip,
   Vehicle,
   VehicleStatus,
+  VehicleProblem,
 } from "./types";
 
 /**
@@ -402,12 +404,27 @@ export function buildDemoData() {
       L({ id: "lg-b1", driver_id: t0d.current_driver_id, vehicle_id: t0d.id, on_date: addDays(monthStart, 7), kind: "bonus", amount: 600, description: "Мийка фури за рахунок фірми" }),
     ] : []),
     ...(t1.current_driver_id ? [
-      L({ id: "lg-p1", driver_id: t1.current_driver_id, vehicle_id: t1.id, on_date: addDays(today, -1), kind: "reimburse", amount: 600, description: "Мийка", status: "pending", source: "driver", decided_at: null }),
+      L({ id: "lg-p1", driver_id: t1.current_driver_id, vehicle_id: t1.id, on_date: addDays(today, -1), kind: "reimburse", amount: 600, description: "Мийка", status: "pending", source: "driver", decided_at: null, no_receipt: "later" }),
+      L({ id: "lg-c1", driver_id: t1.current_driver_id, vehicle_id: t1.id, on_date: addDays(today, -4), kind: "reimburse", amount: 1_150, description: "Хомути і патрубок", payer: "company", source: "driver", compensated_at: now }),
     ] : []),
     ...(t2.current_driver_id ? [
       L({ id: "lg-p2", driver_id: t2.current_driver_id, vehicle_id: t2.id, on_date: today, kind: "reimburse", amount: 450, description: "Лампа фари H7", status: "pending", source: "telegram", decided_at: null }),
     ] : []),
   ];
+
+  // Проблеми: причіп з поломкою, зчепка «не знаю, що це» і одна вже вирішена.
+  const t3 = trucks[3];
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const problems: VehicleProblem[] = [
+    { id: "pr-1", scope: "trailer", vehicle_id: t1.id, trailer_id: t1.trailer_id, driver_id: t1.current_driver_id, text: "Не горить лівий габарит і стоп на причепі", photos: [], can_drive: true, status: "open", source: "telegram", created_by: null, created_at: ago(5), resolved_by: null, resolved_at: null, resolution: null },
+    { id: "pr-2", scope: "set", vehicle_id: t3.id, trailer_id: t3.trailer_id, driver_id: t3.current_driver_id, text: "Стук ззаду при гальмуванні, не розумію звідки", photos: [], can_drive: false, status: "open", source: "driver", created_by: null, created_at: ago(1), resolved_by: null, resolved_at: null, resolution: null },
+    { id: "pr-3", scope: "truck", vehicle_id: t0d.id, trailer_id: t0d.trailer_id, driver_id: t0d.current_driver_id, text: "Горить чек AdBlue", photos: [], can_drive: true, status: "resolved", source: "driver", created_by: null, created_at: at(-5), resolved_by: "nazar@kriltrans.ua", resolved_at: at(-4), resolution: "Замінили датчик рівня AdBlue" },
+  ];
+  const kmReports: KmReport[] = t2.current_driver_id ? [
+    { id: "km-1", driver_id: t2.current_driver_id, vehicle_id: t2.id, month: today.slice(0, 7), km: 7_840, screenshot_path: null, note: "Скрін з програми НП за 1–15 число", status: "pending", created_at: now, decided_by: null, decided_at: null },
+  ] : [];
+  // Один водій ще не проходив перший вхід — видно, як працює «перевірте машину».
+  for (const x of drivers) x.checked_in_at = x.id === t1.current_driver_id ? null : at(-30);
 
   // Шини: на кожній машині повний комплект, кілька зношених, одна пробита, кілька на складі.
   const tires: Tire[] = [];
@@ -468,5 +485,7 @@ export function buildDemoData() {
     tires,
     tire_events: tireEvents,
     trips: euTrips,
+    problems,
+    km_reports: kmReports,
   };
 }

@@ -8,7 +8,9 @@ import { inboxStatus, splitItem, type SplitRow } from "./inbox";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { draftPayslip, isClosed, LEDGER_KIND, monthOf, signedAmount } from "./payroll";
-import { requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
+import { applyNote, parseUploadNote, PROBLEM_SCOPE, unitsOfDriver } from "./problems";
+import { notifyAdmins, sendTelegram, tgEscape } from "./telegram";
+import { getRole, requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
 import { createSupabaseServerClient, getStore, supabaseConfigured } from "./store";
 import type {
   ChangeLog,
@@ -219,6 +221,12 @@ export async function updateCrew(form: FormData) {
   const status = (str(form, "status") ?? v.status) as VehicleStatus;
   const odometer = num(form, "odometer_km") ?? v.odometer_km;
   const nextService = num(form, "next_service_km") ?? v.next_service_km;
+
+  // Адмін підтвердив фуру, яку назвав водій при першому вході.
+  for (const dId of [d1, d2]) {
+    const x = dId ? drivers.find((y) => y.id === dId) : undefined;
+    if (x?.requested_vehicle_id) await store.update("drivers", x.id, { requested_vehicle_id: null });
+  }
 
   // Водій може бути лише на одній фурі: знімаємо його з інших.
   for (const other of all.filter((x) => x.kind === "truck" && x.id !== id)) {
@@ -579,7 +587,27 @@ export async function uploadToInbox(form: FormData) {
   const amount = num(form, "amount");
   const category = (str(form, "category") ?? "parts") as ExpenseCategory;
   let items = mail.items;
-  if (items.length === 0 && (vehicleId || amount)) {
+  // Примітка «що куди»: «автономка болти - фура 3031, гайки форсунки 9091».
+  const note = str(form, "split_note");
+  const segments = note ? parseUploadNote(note, await store.all("vehicles")) : [];
+  if (segments.length && items.length) {
+    items = await bookItems(store, mail, applyNote(items, segments));
+  } else if (segments.length && segments.every((sg) => sg.amount != null)) {
+    // ШІ не підключено, але в примітці є суми — рядок на кожну машину.
+    items = await bookItems(store, mail, segments.map((sg) => ({
+      plate: sg.plate,
+      vehicle_id: sg.vehicle_id,
+      description: sg.text || files[0].name,
+      category,
+      amount: sg.amount,
+      currency: "UAH",
+      spent_on: str(form, "spent_on") ?? todayKyiv(),
+      expense_id: null,
+    })));
+  } else if (segments.length) {
+    // Сум немає і ШІ не прочитав рядки: рядок без суми на кожну машину, суму вписати у «Вхідних».
+    items = segments.map((sg) => ({ plate: sg.plate, vehicle_id: sg.vehicle_id, description: sg.text || files[0].name, category, amount: null, currency: "UAH", spent_on: str(form, "spent_on") ?? todayKyiv(), expense_id: null }));
+  } else if (items.length === 0 && (vehicleId || amount)) {
     const v = vehicleId ? (await store.all("vehicles")).find((x) => x.id === vehicleId) : null;
     items = [{
       plate: v?.plate ?? null,
@@ -926,28 +954,71 @@ export async function addLedgerEntry(form: FormData) {
   done(str(form, "back") ?? `/drivers/${driverId}?tab=pay`);
 }
 
-/** Водій із кабінету: «Я заплатив». Чекає на затвердження адміна. */
+/**
+ * Водій із кабінету: «Я заплатив». Лише по своїй фурі чи причепу, і з фото чека.
+ * Без чека — «надішлю пізніше» або «чека не дали» (тоді фото покупки і причина).
+ * Чекає на затвердження адміна.
+ */
 export async function driverReportPayment(form: FormData) {
   const me = await requireDriver();
   const store = await getStore();
   const amount = Math.abs(num(form, "amount") ?? 0);
   if (!amount) fail("Вкажіть суму");
-  const receipt = await saveReceipt(form);
+  const mine = unitsOfDriver(await store.all("vehicles"), me.driverId);
+  const vehicleId = str(form, "vehicle_id") ?? mine.truck?.id ?? null;
+  if (!vehicleId || !mine.ids.includes(vehicleId)) fail("Витрату можна внести лише на свою фуру чи причіп");
+  const mode = str(form, "receipt_mode") ?? "receipt";
+  const receipt = mode === "later" ? null : await saveReceipt(form);
+  if (mode === "receipt" && !receipt) fail("Додайте фото чека. Якщо чека немає, виберіть «Надішлю пізніше» або «Чека не дали».");
+  if (mode === "not_given" && !receipt) fail("Чека не дали — сфотографуйте покупку, роботу чи місце");
+  const reason = mode === "not_given" ? str(form, "no_receipt_reason") ?? "чека не дали" : null;
+  const description = [str(form, "description"), reason ? `без чека: ${reason}` : null].filter(Boolean).join(" · ");
   await store.insert("driver_ledger", ledgerRow({
     driver_id: me.driverId,
-    vehicle_id: str(form, "vehicle_id"),
+    vehicle_id: vehicleId,
     on_date: todayKyiv(),
     kind: "reimburse",
     amount,
-    description: str(form, "description"),
+    description,
     receipt_path: receipt,
+    no_receipt: mode === "later" ? "later" : mode === "not_given" ? "not_given" : null,
     status: "pending",
     payer: str(form, "payer") === "driver" ? "driver" : null,
     source: "driver",
     decided_by: null,
     decided_at: null,
   }, me.email));
+  const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
+  await notifyAdmins(`💸 <b>${tgEscape(driver?.full_name ?? "Водій")}</b> заплатив ${amount} ₴: ${tgEscape(description)}${mode === "later" ? "\nЧек дошле пізніше" : mode === "not_given" ? "\nЧека не дали, є фото" : ""}\nЧекає на затвердження.`);
   done("/me?sent=1");
+}
+
+/** Водій досилає чек до свого запису, де обіцяв «надішлю пізніше». */
+export async function driverAttachReceipt(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const id = req(form, "id");
+  const entry = (await store.all("driver_ledger")).find((e) => e.id === id && e.driver_id === me.driverId);
+  if (!entry) fail("Запис не знайдено");
+  const receipt = await saveReceipt(form);
+  if (!receipt) fail("Додайте фото чека");
+  await store.update("driver_ledger", id, { receipt_path: receipt, no_receipt: null });
+  if (entry.expense_id) await store.update("expenses", entry.expense_id, { receipt_path: receipt, no_document: false });
+  done("/me?sent=receipt");
+}
+
+/** Позначка «компенсовано»: фірма віддала водію гроші одразу, до зарплати не додається. */
+export async function setCompensated(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const entry = (await store.all("driver_ledger")).find((e) => e.id === id);
+  if (!entry || entry.kind !== "reimburse" || entry.payer !== "company") fail("Компенсувати можна лише витрату водія за рахунок фірми");
+  await assertOpen(entry.on_date);
+  const on = form.get("value") !== "off";
+  await store.update("driver_ledger", id, { compensated_at: on ? new Date().toISOString() : null });
+  await log("ledger", entry.driver_id, "compensated", on ? "до зарплати" : "компенсовано", on ? `компенсовано ${entry.amount} ₴ (${admin.email ?? "адмін"})` : "до зарплати");
+  done(str(form, "back") ?? `/drivers/${entry.driver_id}?tab=pay`);
 }
 
 /** Адмін вирішує: за рахунок фірми, за рахунок водія, або відхилити. */
@@ -966,6 +1037,8 @@ export async function decideLedger(form: FormData) {
     await store.update("driver_ledger", id, { status: "rejected", reject_reason: str(form, "reason"), ...stamp });
   } else {
     const payer = decision === "driver" ? "driver" : "company";
+    // «За рахунок фірми · компенсовано зараз»: гроші віддали на місці, до зарплати не йде.
+    const compensated = decision === "company_paid" ? new Date().toISOString() : null;
     // Якщо місяць запису вже закрито — проводимо сьогоднішньою датою.
     const date = isClosed(await closedMonths(), entry.on_date) ? todayKyiv() : entry.on_date;
     let expenseId: string | null = null;
@@ -973,9 +1046,9 @@ export async function decideLedger(form: FormData) {
       const e = await truckExpense({ vehicle_id: vehicleId, driver_id: entry.driver_id, amount, date, description: entry.description, category: (str(form, "category") ?? "other") as ExpenseCategory, receipt: entry.receipt_path, wallet: "Водій заплатив" });
       expenseId = e.id;
     }
-    await store.update("driver_ledger", id, { status: "approved", payer, amount, vehicle_id: vehicleId, on_date: date, expense_id: expenseId, ...stamp });
+    await store.update("driver_ledger", id, { status: "approved", payer, amount, vehicle_id: vehicleId, on_date: date, expense_id: expenseId, compensated_at: compensated, ...stamp });
   }
-  await log("ledger", entry.driver_id, "decision", `${entry.amount} ₴ ${entry.description ?? ""}`.trim(), decision === "reject" ? "відхилено" : decision === "driver" ? "за рахунок водія" : `за рахунок фірми, ${amount} ₴`);
+  await log("ledger", entry.driver_id, "decision", `${entry.amount} ₴ ${entry.description ?? ""}`.trim(), decision === "reject" ? "відхилено" : decision === "driver" ? "за рахунок водія" : `за рахунок фірми, ${amount} ₴${decision === "company_paid" ? ", компенсовано одразу" : ""}`);
   done(str(form, "back") ?? "/approvals");
 }
 
@@ -1000,18 +1073,18 @@ export async function closeMonth(form: FormData) {
   const month = req(form, "month");
   if (!/^\d{4}-\d{2}$/.test(month)) fail("Невірний місяць");
   if ((await closedMonths()).includes(month)) return done(`/payroll?month=${month}#close`);
-  const [drivers, ledger, acts, actLines, allVehicles, handovers, expenses, income, kmRates] = await Promise.all([
+  const [drivers, ledger, acts, actLines, allVehicles, handovers, expenses, income, kmRates, kmReports] = await Promise.all([
     store.all("drivers"), store.all("driver_ledger"), store.all("acts"), store.all("act_lines"), store.all("vehicles"),
-    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"),
+    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"), store.all("km_reports"),
   ]);
-  const pending = ledger.filter((e) => e.status === "pending" && monthOf(e.on_date) <= month);
+  const pending = [...ledger.filter((e) => e.status === "pending" && monthOf(e.on_date) <= month), ...kmReports.filter((r) => r.status === "pending" && r.month <= month)];
   if (pending.length && form.get("force") !== "yes")
     fail(`Спершу вирішіть ${pending.length} записів водіїв, що чекають на погодження`);
   const lastDay = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
   const now = new Date().toISOString();
   let payroll = 0;
   for (const driver of drivers) {
-    const p = draftPayslip(driver, month, { ledger, acts, actLines, allVehicles, handovers });
+    const p = draftPayslip(driver, month, { ledger, acts, actLines, allVehicles, handovers, kmReports });
     if (!p.lines.length && !p.opening) continue;
     const alreadyKm = ledger.some((e) => e.driver_id === driver.id && e.kind === "km_pay" && monthOf(e.on_date) === month);
     if (p.km_pay && !alreadyKm)
@@ -1223,4 +1296,214 @@ export async function setTripStatus(form: FormData) {
   const status = req(form, "status") as import("./types").TripStatus;
   await (await getStore()).update("trips", id, { status, ...(str(form, "invoice_number") ? { invoice_number: str(form, "invoice_number") } : {}) });
   done("/trips");
+}
+
+// ---------- проблеми з машинами ----------
+
+/**
+ * Поломка чи інша проблема. Водій — лише по своїй зчепці: фура, причіп або
+ * «не знаю». Адмін — на будь-якій машині. Машина стає червоною, адмінам летить сповіщення.
+ */
+export async function reportProblem(form: FormData) {
+  const role = await getRole();
+  const store = await getStore();
+  const vehicles = await store.all("vehicles");
+  const text = req(form, "text");
+  let scope = (str(form, "scope") ?? "truck") as "truck" | "trailer" | "set";
+  if (!(scope in PROBLEM_SCOPE)) scope = "set";
+  let truckId: string | null;
+  let trailerId: string | null;
+  if (role.role === "driver") {
+    const mine = unitsOfDriver(vehicles, role.driverId);
+    if (!mine.truck) fail("За вами не закріплено фуру. Зверніться до адміна.");
+    truckId = mine.truck.id;
+    trailerId = mine.trailer?.id ?? null;
+    if (scope === "trailer" && !trailerId) scope = "truck";
+  } else {
+    const unit = vehicles.find((v) => v.id === req(form, "vehicle_id"));
+    if (!unit) fail("Машину не знайдено");
+    if (unit.kind === "trailer") {
+      truckId = vehicles.find((v) => v.trailer_id === unit.id)?.id ?? null;
+      trailerId = unit.id;
+      if (scope === "truck") scope = "trailer";
+    } else {
+      truckId = unit.id;
+      trailerId = unit.trailer_id;
+      if (scope === "trailer" && !trailerId) scope = "truck";
+    }
+  }
+  const photos: string[] = [];
+  for (const f of form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0)) {
+    const path = await store.uploadFile(`problems/${crypto.randomUUID()}-${f.name.replace(/[^\w.\-]+/g, "_")}`, f);
+    if (path) photos.push(path);
+  }
+  const drive = str(form, "can_drive");
+  const truck = vehicles.find((v) => v.id === truckId);
+  const driverId = role.role === "driver" ? role.driverId : truck?.current_driver_id ?? null;
+  const p = await store.insert("problems", {
+    scope,
+    vehicle_id: truckId,
+    trailer_id: trailerId,
+    driver_id: driverId,
+    text,
+    photos,
+    can_drive: drive === "yes" ? true : drive === "no" ? false : null,
+    status: "open",
+    source: str(form, "source") === "check" ? "check" : role.role === "driver" ? "driver" : "admin",
+    created_by: role.email,
+    created_at: new Date().toISOString(),
+    resolved_by: null,
+    resolved_at: null,
+    resolution: null,
+  });
+  const drivers = await store.all("drivers");
+  const driver = drivers.find((x) => x.id === driverId);
+  const trailer = vehicles.find((v) => v.id === trailerId);
+  await notifyAdmins(
+    [
+      `🔴 <b>Проблема: ${PROBLEM_SCOPE[scope]}</b>`,
+      `Фура: ${tgEscape(vehicleName(truck))}${trailer ? ` · причіп ${tgEscape(vehicleName(trailer))}` : ""}`,
+      driver ? `Водій: ${tgEscape(driver.full_name)}${driver.phone ? `, ${tgEscape(driver.phone)}` : ""}` : null,
+      tgEscape(text),
+      p.can_drive === false ? "Стоїть" : p.can_drive ? "Їде далі" : null,
+    ].filter(Boolean).join("\n"),
+  );
+  await log("vehicle", truckId ?? trailerId ?? "", "problem", null, `${PROBLEM_SCOPE[scope]}: ${text}`);
+  done(str(form, "back") ?? (role.role === "driver" ? "/me?sent=problem" : `/fleet/${truckId ?? trailerId}#problems`));
+}
+
+/** «Проблема вирішена»: машина знову звичайна, водій отримує повідомлення. */
+export async function resolveProblem(form: FormData) {
+  const role = await getRole();
+  const store = await getStore();
+  const id = req(form, "id");
+  const p = (await store.all("problems")).find((x) => x.id === id);
+  if (!p) fail("Проблему не знайдено");
+  if (role.role === "driver" && p.driver_id !== role.driverId) fail("Це не ваша проблема");
+  if (p.status === "resolved") return done(str(form, "back") ?? "/");
+  const resolution = str(form, "resolution");
+  await store.update("problems", id, { status: "resolved", resolved_at: new Date().toISOString(), resolved_by: role.email ?? (role.role === "driver" ? "водій" : "адмін"), resolution });
+  const vehicles = await store.all("vehicles");
+  const name = vehicleName(vehicles.find((v) => v.id === (p.scope === "trailer" ? p.trailer_id : p.vehicle_id)));
+  const msg = `✅ Проблема вирішена: ${tgEscape(name)} — ${tgEscape(p.text)}${resolution ? `\n${tgEscape(resolution)}` : ""}`;
+  const driver = (await store.all("drivers")).find((x) => x.id === p.driver_id);
+  if (driver?.telegram_chat_id) await sendTelegram(driver.telegram_chat_id, msg).catch(() => false);
+  await notifyAdmins(msg);
+  await log("vehicle", p.vehicle_id ?? p.trailer_id ?? "", "problem", p.text, `вирішено${resolution ? `: ${resolution}` : ""}`);
+  done(str(form, "back") ?? (role.role === "driver" ? "/me" : `/fleet/${p.vehicle_id ?? p.trailer_id}#problems`));
+}
+
+// ---------- км водія зі скріну ----------
+
+/** Водій надсилає свої км за місяць зі скріном програми. Кожен водій — свій скрін. */
+export async function driverKmReport(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const km = num(form, "km");
+  if (!km || km <= 0) fail("Вкажіть кілометри");
+  const shot = await saveReceipt(form, "screenshot");
+  if (!shot) fail("Додайте скрін з програми, де видно ваші км");
+  const month = str(form, "month") ?? todayKyiv().slice(0, 7);
+  await assertOpen(`${month}-01`);
+  const mine = unitsOfDriver(await store.all("vehicles"), me.driverId);
+  await store.insert("km_reports", {
+    driver_id: me.driverId,
+    vehicle_id: mine.truck?.id ?? null,
+    month,
+    km: Math.round(km),
+    screenshot_path: shot,
+    note: str(form, "note"),
+    status: "pending",
+    created_at: new Date().toISOString(),
+    decided_by: null,
+    decided_at: null,
+  });
+  const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
+  await notifyAdmins(`📸 ${tgEscape(driver?.full_name ?? "Водій")} надіслав км за ${month}: ${Math.round(km)} км. Чекає на затвердження.`);
+  done("/me?sent=kmreport");
+}
+
+/** Адмін затверджує чи відхиляє км зі скріну. Можна виправити число. */
+export async function decideKmReport(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const r = (await store.all("km_reports")).find((x) => x.id === id);
+  if (!r) fail("Звіт не знайдено");
+  await assertOpen(`${r.month}-01`);
+  const ok = str(form, "decision") !== "reject";
+  const km = num(form, "km") ?? r.km;
+  await store.update("km_reports", id, { status: ok ? "approved" : "rejected", km, decided_by: admin.email, decided_at: new Date().toISOString() });
+  await log("ledger", r.driver_id, "km_report", `${r.km} км`, ok ? `затверджено ${km} км за ${r.month}` : "відхилено");
+  done(str(form, "back") ?? "/payroll#approvals");
+}
+
+// ---------- перший вхід водія: «перевірте машину» ----------
+
+/** Крок 1: водій підтверджує ПІБ і телефон (телефон можна виправити). */
+export async function checkInData(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const x = (await store.all("drivers")).find((d) => d.id === me.driverId);
+  if (!x) fail("Водія не знайдено");
+  const phone = str(form, "phone");
+  if (!phone || phone.replace(/\D/g, "").length < 9) fail("Вкажіть телефон повністю");
+  if (phone !== x.phone) {
+    await store.update("drivers", x.id, { phone });
+    await log("driver", x.id, "phone", x.phone, phone);
+  }
+  done("/me?step=truck");
+}
+
+/** Крок 2: «Ваша машина BC 3031 + причіп?» Так — далі. Інша — адмін підтверджує. */
+export async function checkInTruck(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  if (str(form, "answer") === "yes") {
+    await store.update("drivers", me.driverId, { requested_vehicle_id: null });
+    return done("/me?step=check");
+  }
+  const digits = (str(form, "plate") ?? "").replace(/\D/g, "");
+  if (digits.length !== 4) fail("Напишіть 4 цифри номера фури");
+  const trucks = (await store.all("vehicles")).filter((v) => v.kind === "truck" && v.plate.replace(/\D/g, "").includes(digits));
+  if (trucks.length !== 1) fail(trucks.length ? "Таких фур кілька, зверніться до адміна" : `Фуру з номером ${digits} не знайдено`);
+  const x = (await store.all("drivers")).find((d) => d.id === me.driverId);
+  await store.update("drivers", me.driverId, { requested_vehicle_id: trucks[0].id });
+  await notifyAdmins(`🚚 ${tgEscape(x?.full_name ?? "Водій")} каже, що він на фурі ${tgEscape(vehicleName(trucks[0]))}. Підтвердіть зміною екіпажу в програмі.`);
+  done("/me?step=wait");
+}
+
+/** Крок 3: огляд машини. «Все ок» — далі, «Є проблема» — відкривається проблема. */
+export async function checkInCheck(form: FormData) {
+  await requireDriver();
+  if (str(form, "answer") === "problem") return reportProblem(form);
+  const checks = Object.keys(HANDOVER_CHECKS).filter((k) => form.get(`c_${k}`) === "on");
+  done(`/me?step=km&ok=${checks.join(",")}`);
+}
+
+/** Крок 4: пробіг з фото. Записується прийом машини, водій бачить свою картку. */
+export async function checkInFinish(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const { truck } = unitsOfDriver(await store.all("vehicles"), me.driverId);
+  if (!truck) fail("За вами не закріплено фуру");
+  const km = num(form, "odometer_km");
+  if (km === null || (truck.odometer_km && km < truck.odometer_km - 50)) fail("Перевірте пробіг: він менший за попередній");
+  const photo = await saveReceipt(form, "photo");
+  const ok = new Set((str(form, "ok") ?? "").split(",").filter(Boolean));
+  await store.update("vehicles", truck.id, { odometer_km: Math.round(km) });
+  await log("vehicle", truck.id, "odometer_km", truck.odometer_km?.toString() ?? null, Math.round(km).toString());
+  await store.insert("handovers", {
+    vehicle_id: truck.id,
+    trailer_id: truck.trailer_id,
+    handed_on: todayKyiv(),
+    from_driver_ids: [],
+    to_driver_ids: [truck.current_driver_id, truck.second_driver_id].filter((x): x is string => Boolean(x)),
+    odometer_km: Math.round(km),
+    checklist: Object.fromEntries(Object.keys(HANDOVER_CHECKS).map((k) => [k, ok.has(k)])),
+    notes: "Водій прийняв машину в кабінеті",
+    media: photo ? [{ path: photo, kind: "photo" }] : [],
+  });
+  await store.update("drivers", me.driverId, { checked_in_at: new Date().toISOString(), requested_vehicle_id: null });
+  done("/me?sent=checkin");
 }

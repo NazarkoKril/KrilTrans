@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DecideCard, uah } from "@/components/ledger";
+import { DecideCard, KmReportCard, uah } from "@/components/ledger";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { closeMonth, reopenMonth } from "@/lib/actions";
 import { debtsBySupplier, findDuplicates, noDocumentSummary } from "@/lib/alerts";
@@ -22,8 +22,9 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : d.today.slice(0, 7);
   const closed = d.monthCloses.find((m) => m.month === month);
   const pending = d.ledger.filter((e) => e.status === "pending");
+  const pendingKm = d.kmReports.filter((r) => r.status === "pending");
   const back = `/payroll?month=${month}`;
-  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers };
+  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports };
 
   const rows = d.drivers
     .filter((x) => x.status !== "inactive" || d.ledger.some((e) => e.driver_id === x.id))
@@ -37,7 +38,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
 
   // Перевірки перед закриттям місяця.
   const checks = [
-    { ok: pending.length === 0, text: `Погодження водіїв: ${pending.length ? `${pending.length} чекають` : "усе вирішено"}`, href: "#approvals" },
+    { ok: pending.length + pendingKm.length === 0, text: `Погодження водіїв: ${pending.length + pendingKm.length ? `${pending.length + pendingKm.length} чекають` : "усе вирішено"}`, href: "#approvals" },
     { ok: !d.acts.some((a) => a.status === "review"), text: `Акти замовника: ${d.acts.filter((a) => a.status === "review").length || "усі"} ${d.acts.some((a) => a.status === "review") ? "треба перевірити" : "перевірені"}`, href: "/expenses#acts" },
     { ok: !d.inbox.some((m) => m.status === "review"), text: `Вхідні: ${d.inbox.filter((m) => m.status === "review").length || "усі"} ${d.inbox.some((m) => m.status === "review") ? "листів не рознесено" : "рознесені"}`, href: "/inbox" },
     { ok: findDuplicates(d.expenses.filter((e) => inMonth(e.spent_on, month))).length === 0, text: "Дублі чеків перевірені", href: "/alerts#dup" },
@@ -60,10 +61,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       />
 
       <section id="approvals" className="mb-6 scroll-mt-24">
-        <h2 className="mb-2 text-base font-semibold">Чекають на погодження: {pending.length}</h2>
-        {pending.length === 0 ? <Empty>Усе вирішено</Empty> : (
+        <h2 className="mb-2 text-base font-semibold">Чекають на погодження: {pending.length + pendingKm.length}</h2>
+        {pending.length + pendingKm.length === 0 ? <Empty>Усе вирішено</Empty> : (
           <div className="grid gap-3 lg:grid-cols-2">
             {pending.map((e) => <DecideCard key={e.id} e={e} driver={d.driverById.get(e.driver_id)} vehicles={d.allVehicles} back={`${back}#approvals`} />)}
+            {pendingKm.map((r) => <KmReportCard key={r.id} r={r} driver={d.driverById.get(r.driver_id)} back={`${back}#approvals`} />)}
           </div>
         )}
       </section>
@@ -87,7 +89,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
               <tr key={x.id} className="hover:bg-zinc-50">
                 <td className="py-2"><Link href={`/drivers/${x.id}?tab=pay&month=${month}`} className="font-medium hover:underline">{x.full_name}</Link>{pendingN > 0 && <span className="ml-1 text-xs text-amber-700">· {pendingN} чекає</span>}</td>
                 <td className="py-2 text-zinc-600">{truck ? vehicleName(truck) : "—"}</td>
-                <td className="py-2 text-right tabular-nums">{p.km.toLocaleString("uk-UA")}</td>
+                <td className="py-2 text-right tabular-nums">{p.km.toLocaleString("uk-UA")}{"km_source" in p && p.km_source === "screens" && <span className="ml-1 text-[10px] text-sky-700">скрін</span>}</td>
                 <td className="py-2 text-right tabular-nums">{p.km_rate ?? <span className="text-amber-700">не задано</span>}</td>
                 <td className={`py-2 text-right tabular-nums ${p.opening < 0 ? "text-rose-700" : ""}`}>{uah(p.opening)}</td>
                 <td className="py-2 text-right tabular-nums text-emerald-700">+{uah(p.plus)}</td>

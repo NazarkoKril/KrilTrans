@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { addLedgerEntry, decideLedger } from "@/lib/actions";
+import { addLedgerEntry, decideKmReport, decideLedger, setCompensated } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
 import { EXPENSE_CATEGORY } from "@/lib/labels";
-import { counts, LEDGER_KIND, type PayslipDraft } from "@/lib/payroll";
-import type { Driver, LedgerEntry, LedgerKind, Vehicle } from "@/lib/types";
+import { awaitingCompensation, counts, LEDGER_KIND, type PayslipDraft } from "@/lib/payroll";
+import type { Driver, KmReport, LedgerEntry, LedgerKind, Vehicle } from "@/lib/types";
 import { Badge } from "./ui";
 
 export const uah = (n: number) =>
@@ -31,8 +31,9 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
         {e.receipt_path ? (
           <a href={`/files/${e.receipt_path}`} target="_blank" className="chip">📎 чек</a>
         ) : (
-          <Badge tone="bg-zinc-200 text-zinc-700">без чека</Badge>
+          <Badge tone="bg-zinc-200 text-zinc-700">{e.no_receipt === "later" ? "чек дошле пізніше" : "без чека"}</Badge>
         )}
+        {e.no_receipt === "not_given" && <Badge tone="bg-amber-100 text-amber-800">чека не дали, фото покупки</Badge>}
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         <input name="amount" defaultValue={e.amount} inputMode="decimal" className="field py-1.5" aria-label="Сума" />
@@ -45,18 +46,19 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
         </select>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button name="decision" value="company" className="btn py-1.5 text-xs">✅ За рахунок фірми</button>
+        <button name="decision" value="company_paid" className="btn py-1.5 text-xs">✅ Фірма · компенсовано зараз</button>
+        <button name="decision" value="company" className="btn py-1.5 text-xs">✅ Фірма · до зарплати</button>
         <button name="decision" value="driver" className="btn-ghost py-1.5 text-xs">👤 За рахунок водія</button>
         <input name="reason" placeholder="причина, якщо відхилити" className="field w-44 py-1.5 text-xs" />
         <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">✕ Відхилити</button>
       </div>
-      <p className="mt-1.5 text-[11px] text-zinc-500">«За рахунок фірми» = витрата на фуру і + водію до виплати. «За рахунок водія» = лишається в історії, грошей не рухає.</p>
+      <p className="mt-1.5 text-[11px] text-zinc-500">Обидві кнопки «Фірма» записують витрату на фуру. «Компенсовано зараз» = гроші водію вже віддали, до виплати не додається. «До зарплати» = + водію до виплати. «За рахунок водія» = лишається в історії, грошей не рухає.</p>
     </form>
   );
 }
 
 /** Історія рахунку водія: кожен запис, хто вніс, хто затвердив. */
-export function LedgerList({ entries, vehicles }: { entries: LedgerEntry[]; vehicles: Map<string, Vehicle> }) {
+export function LedgerList({ entries, vehicles, adminBack }: { entries: LedgerEntry[]; vehicles: Map<string, Vehicle>; /** Адмін бачить кнопку «Компенсовано». */ adminBack?: string }) {
   if (!entries.length) return <p className="py-6 text-center text-sm text-zinc-400">Записів ще немає</p>;
   return (
     <ul className="divide-y divide-zinc-100 text-sm">
@@ -71,8 +73,23 @@ export function LedgerList({ entries, vehicles }: { entries: LedgerEntry[]; vehi
               {e.status === "pending" && <Badge tone="bg-amber-100 text-amber-800">чекає</Badge>}
               {e.status === "rejected" && <Badge tone="bg-zinc-200 text-zinc-600">відхилено{e.reject_reason ? `: ${e.reject_reason}` : ""}</Badge>}
               {e.kind === "reimburse" && e.payer === "driver" && e.status === "approved" && <Badge tone="bg-zinc-200 text-zinc-600">за рахунок водія</Badge>}
-              {e.receipt_path && <a href={`/files/${e.receipt_path}`} target="_blank" className="text-xs text-sky-700 underline">чек</a>}
+              {e.compensated_at && <Badge tone="bg-emerald-100 text-emerald-800">компенсовано {formatDate(e.compensated_at.slice(0, 10))}</Badge>}
+              {awaitingCompensation(e) && <Badge tone="bg-sky-100 text-sky-800">до зарплати</Badge>}
+              {e.no_receipt === "later" && !e.receipt_path && <Badge tone="bg-amber-100 text-amber-800">чек пізніше</Badge>}
+              {e.no_receipt === "not_given" && <Badge tone="bg-zinc-200 text-zinc-600">чека не дали</Badge>}
+              {e.receipt_path && <a href={`/files/${e.receipt_path}`} target="_blank" className="text-xs text-sky-700 underline">{e.no_receipt === "not_given" ? "фото" : "чек"}</a>}
             </span>
+            {adminBack && e.kind === "reimburse" && e.status === "approved" && e.payer === "company" && (
+              <form action={setCompensated} className="mt-1">
+                <input type="hidden" name="id" value={e.id} />
+                <input type="hidden" name="back" value={adminBack} />
+                {e.compensated_at ? (
+                  <button name="value" value="off" className="text-[11px] text-zinc-500 underline">↺ ні, не компенсовано (додати до зарплати)</button>
+                ) : (
+                  <button name="value" value="on" className="chip px-2 py-0.5 text-[11px]">💵 Позначити: компенсовано</button>
+                )}
+              </form>
+            )}
             <span className="block text-[11px] text-zinc-400">
               вніс: {SOURCE[e.source]}{e.created_by ? ` (${e.created_by})` : ""}
               {e.decided_by && e.source !== "admin" ? ` · вирішив ${e.decided_by}` : ""}
@@ -154,5 +171,31 @@ export function PayslipTable({ p }: { p: Pick<PayslipDraft, "opening" | "lines" 
         <tr className="text-base font-semibold"><td colSpan={2} className="py-1">{p.closing >= 0 ? "До виплати водію" : "Водій винен фірмі"}</td><td className="py-1 text-right tabular-nums">{uah(Math.abs(p.closing))}</td></tr>
       </tfoot>
     </table>
+  );
+}
+
+/** Км водія зі скріну: затвердити (можна виправити число) або відхилити. */
+export function KmReportCard({ r, driver, back }: { r: KmReport; driver?: Driver; back: string }) {
+  return (
+    <form action={decideKmReport} className="rounded-2xl border border-sky-200 bg-sky-50/50 p-3 text-sm">
+      <input type="hidden" name="id" value={r.id} />
+      <input type="hidden" name="back" value={back} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="font-semibold">
+            {driver ? <Link href={`/drivers/${driver.id}?tab=pay`} className="hover:underline">{driver.full_name}</Link> : "Водій"}: км за {r.month} зі скріну
+          </div>
+          {r.note && <div className="text-xs text-zinc-600">{r.note}</div>}
+        </div>
+        {r.screenshot_path ? <a href={`/files/${r.screenshot_path}`} target="_blank" className="chip">📸 скрін</a> : <Badge tone="bg-zinc-200 text-zinc-700">без скріну</Badge>}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input name="km" defaultValue={r.km} inputMode="numeric" className="field w-32 py-1.5" aria-label="Км" />
+        <span className="text-xs text-zinc-500">км</span>
+        <button name="decision" value="approve" className="btn py-1.5 text-xs">✅ Затвердити</button>
+        <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">✕ Відхилити</button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-zinc-500">Затверджені км зі скріну замінюють км з таблиць НЕО-ТРАНС у розрахунку цього водія за місяць.</p>
+    </form>
   );
 }

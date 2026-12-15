@@ -62,6 +62,10 @@ export interface Driver {
   km_rate?: number | null;
   /** Пошта для входу в кабінет водія. */
   email?: string | null;
+  /** Коли водій пройшов перший вхід і прийняв машину («перевірте машину»). */
+  checked_in_at?: string | null;
+  /** Водій каже, що він на іншій фурі, ніж у програмі; чекає, поки адмін підтвердить. */
+  requested_vehicle_id?: string | null;
 }
 
 export type DocumentOwner = "vehicle" | "driver";
@@ -300,6 +304,13 @@ export interface LedgerEntry {
   decided_by: string | null;
   decided_at: string | null;
   reject_reason: string | null;
+  /**
+   * Фірма вже віддала водію гроші на місці (компенсовано одразу).
+   * Такий запис більше не додається до виплати.
+   */
+  compensated_at?: string | null;
+  /** Чека немає: «later» — водій дошле пізніше, «not_given» — чека не дали (є фото покупки). */
+  no_receipt?: "later" | "not_given" | null;
 }
 
 export interface PayslipLine {
@@ -403,4 +414,45 @@ export interface Trip {
   invoice_number: string | null;
   status: TripStatus;
   notes: string | null;
+}
+
+// ---------- проблеми з машинами ----------
+
+/** Де проблема: фура, причіп або «не знаю» — тоді вся зчепка. */
+export type ProblemScope = "truck" | "trailer" | "set";
+
+/** Поломка чи інша проблема. Поки вона відкрита, машина в списку червона. */
+export interface VehicleProblem {
+  id: string;
+  scope: ProblemScope;
+  /** Фура (для «trailer» — фура, на якій був причіп, якщо відома). */
+  vehicle_id: string | null;
+  trailer_id: string | null;
+  driver_id: string | null;
+  text: string;
+  photos: string[];
+  /** true — водій може їхати далі, false — стоїть. */
+  can_drive: boolean | null;
+  status: "open" | "resolved";
+  source: "driver" | "admin" | "telegram" | "check";
+  created_by: string | null;
+  created_at: string;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  resolution: string | null;
+}
+
+/** Км водія за період зі скріну програми. Затверджене замінює км з актів у розрахунку. */
+export interface KmReport {
+  id: string;
+  driver_id: string;
+  vehicle_id: string | null;
+  month: string;
+  km: number;
+  screenshot_path: string | null;
+  note: string | null;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
 }

@@ -243,6 +243,11 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
             <label className="label">Файли</label>
             <input name="files" type="file" multiple required accept="image/*,application/pdf,.xlsx,.xls" className="field" />
           </div>
+          <div className="sm:col-span-2">
+            <label className="label">Що куди (якщо на кілька машин)</label>
+            <textarea name="split_note" rows={2} className="field" placeholder="автономка ад блю коробка болти - фура 3031, гайки форсунки 9091" />
+            <p className="mt-1 text-[11px] text-zinc-500">Пишіть, що з рахунку на яку машину: слова, потім 4 цифри номера. Можна з сумою: «автономка 4500 3031, гайки 800 9091».</p>
+          </div>
           <div>
             <label className="label">Машина (якщо все на одну)</label>
             <select name="vehicle_id" className="field">

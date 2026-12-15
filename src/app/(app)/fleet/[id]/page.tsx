@@ -5,6 +5,8 @@ import { DocList } from "@/components/doc-list";
 import { DocumentForm, EventForm, ExpenseForm, HandoverForm, IncomeForm, VehicleDataForm } from "@/components/forms";
 import { ExpenseRow } from "@/components/expenses";
 import { Gallery } from "@/components/gallery";
+import { ProblemForm, ProblemHistory, ProblemItem } from "@/components/problems";
+import { problemUnits } from "@/lib/problems";
 import { TiresTab } from "@/components/tires-tab";
 import { History } from "@/components/history";
 import { findDuplicates } from "@/lib/alerts";
@@ -103,6 +105,8 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
   const crew = [v.current_driver_id, v.second_driver_id].map((x) => (x ? d.driverById.get(x) : undefined));
   const log = d.changeLog.filter((e) => e.entity === "vehicle" && e.entity_id === v.id);
   const lastHandover = d.handovers.find((h) => h.vehicle_id === v.id);
+  const problems = d.problems.filter((p) => problemUnits(p).includes(v.id));
+  const openProblems = problems.filter((p) => p.status === "open");
 
   const freeTrailers = d.trailers.filter((t) => !d.truckByTrailer.has(t.id) || t.id === v.trailer_id);
   const busyTrailers = d.trailers.filter((t) => d.truckByTrailer.has(t.id) && t.id !== v.trailer_id);
@@ -177,6 +181,24 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
             </Link>
           ))}
         </nav>
+      </section>
+
+      <section id="problems" className={`mb-5 scroll-mt-24 ${openProblems.length ? "tile border-l-4 border-rose-500 p-4" : ""}`}>
+        {openProblems.length > 0 && (
+          <>
+            <h2 className="mb-2 text-base font-semibold text-rose-700">Відкриті проблеми: {openProblems.length}</h2>
+            <div className="grid gap-2 lg:grid-cols-2">
+              {openProblems.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back={`${back}#problems`} />)}
+            </div>
+          </>
+        )}
+        <details className={openProblems.length ? "mt-3" : "tile p-4"}>
+          <summary className="cursor-pointer text-sm font-medium">🔴 Повідомити про проблему{problems.length > openProblems.length ? ` · історія: ${problems.length - openProblems.length}` : ""}</summary>
+          <div className="mt-3 max-w-xl">
+            <ProblemForm vehicleId={v.id} hasTrailer={isTruck ? Boolean(v.trailer_id) : true} back={`${back}#problems`} />
+            <ProblemHistory problems={problems} />
+          </div>
+        </details>
       </section>
 
       {tab === "overview" && (

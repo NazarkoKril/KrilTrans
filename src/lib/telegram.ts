@@ -19,3 +19,14 @@ export function ownerChatIds(): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+
+/**
+ * Сповістити обох адмінів. Якщо бот ще не налаштований — тихо нічого не робить:
+ * у програмі те саме видно в дзвіночку.
+ */
+export async function notifyAdmins(text: string) {
+  await Promise.all(ownerChatIds().map((id) => sendTelegram(id, text).catch(() => false)));
+}
+
+/** Екранування для HTML-повідомлень Telegram. */
+export const tgEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -16,6 +16,7 @@ import type {
   Income,
   InboxMail,
   KmRate,
+  KmReport,
   LedgerEntry,
   MonthClose,
   Payslip,
@@ -23,6 +24,7 @@ import type {
   TireEvent,
   Trip,
   Vehicle,
+  VehicleProblem,
 } from "./types";
 
 export interface Tables {
@@ -47,6 +49,8 @@ export interface Tables {
   tires: Tire;
   tire_events: TireEvent;
   trips: Trip;
+  problems: VehicleProblem;
+  km_reports: KmReport;
 }
 export type TableName = keyof Tables;
 
