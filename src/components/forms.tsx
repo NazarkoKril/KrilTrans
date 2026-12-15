@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import {
   createDocument,
   createEvent,
@@ -76,7 +77,7 @@ export function DocumentForm({
       </div>
       <div className="sm:col-span-2">
         <label className="label">Файл (фото або PDF)</label>
-        <input name="file" type="file" accept="image/*,application/pdf" capture="environment" className="field" />
+        <FileInput name="file" accept="image/*,application/pdf" capture="environment" className="" />
       </div>
       <div className="sm:col-span-2">
         <button className="btn">Зберегти документ</button>
@@ -104,7 +105,7 @@ export function ReplaceDocumentForm({ doc, back }: { doc: DocumentRecord; back?:
       </div>
       <div>
         <label className="label">Новий файл</label>
-        <input name="file" type="file" accept="image/*,application/pdf" className="field" />
+        <FileInput name="file" accept="image/*,application/pdf" className="" />
       </div>
       <button className="btn">Замінити</button>
     </form>
@@ -175,7 +176,7 @@ export function ExpenseForm({
       </div>
       <div className="sm:col-span-2">
         <label className="label">Фото чека чи рахунку</label>
-        <input name="receipt" type="file" accept="image/*,application/pdf" capture="environment" className="field" />
+        <FileInput name="receipt" accept="image/*,application/pdf" capture="environment" className="" />
         <p className="mt-1 text-xs text-zinc-500">Без файлу витрата запишеться з позначкою «без документа».</p>
       </div>
       <label className="flex items-center gap-2 text-sm">
@@ -363,7 +364,7 @@ export function VehicleFields({ vehicle: v, truck }: { vehicle?: Vehicle; truck:
       )}
       <div className="sm:col-span-2">
         <label className="label">Фото</label>
-        <input name="photo" type="file" accept="image/*" className="field" />
+        <FileInput name="photo" accept="image/*" className="" />
       </div>
     </>
   );
@@ -413,7 +414,7 @@ export function HandoverForm({ vehicle, drivers }: { vehicle: Vehicle; drivers: 
       </div>
       <div className="sm:col-span-2">
         <label className="label">Фото і відео пошкоджень</label>
-        <input name="media" type="file" accept="image/*,video/*" multiple className="field" />
+        <FileInput name="media" accept="image/*,video/*" multiple className="" />
       </div>
       <div className="sm:col-span-2"><button className="btn">Зберегти передачу</button></div>
     </form>

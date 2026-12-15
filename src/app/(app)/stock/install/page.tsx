@@ -102,7 +102,7 @@ export default async function StockInstallPage({ searchParams }: PageProps<"/sto
   const tire = typeof sp.id === "string" ? d.tires.find((t) => t.id === sp.id) : undefined;
   const part: Part | undefined = typeof sp.part === "string" ? d.parts.find((p) => p.id === sp.part) : undefined;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const back = part ? "/stock?kind=part" : `/stock?kind=${tire?.kind === "rim" ? "rim" : "tire"}`;
+  const back = `/stock?group=${encodeURIComponent(part ? part.category ?? "Інше" : tire?.kind === "rim" ? "Диски" : "Шини")}`;
 
   if ((!tire || (tire.status !== "stock" && tire.status !== "repair")) && !part)
     return (

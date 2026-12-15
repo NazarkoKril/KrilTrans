@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { creditAct, importAct } from "./act-import";
 import { applySplit, bookItems, processMail } from "./mail-import";
+import { guessGroup } from "./parts";
 import { inboxStatus, itemDone, splitItem, stockQty, type SplitRow } from "./inbox";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
@@ -887,9 +888,10 @@ async function inboxItemToStock(form: FormData) {
   const date = item.spent_on ?? todayKyiv();
   if (item.expense_id) await store.remove("expenses", item.expense_id);
   const ids: string[] = [];
-  if (category === "tires") {
+  const g = guessGroup(description);
+  if (g === "Шини" || g === "Диски" || (category === "tires" && g === "Інше")) {
     const n = Math.min(20, Math.round(qty));
-    const rim = /диск/i.test(description);
+    const rim = g === "Диски";
     for (let i = 0; i < n; i++) {
       const t = await store.insert("tires", {
         kind: rim ? "rim" : "tire", brand: description, size: null, serial: null, year: null, tread_mm: null, km_before: 0, notes: null,
@@ -900,7 +902,7 @@ async function inboxItemToStock(form: FormData) {
     }
   } else {
     const p = await store.insert("parts", {
-      name: description, category: null, qty, unit: "шт", price: amount ? Math.round((amount / qty) * 100) / 100 : null,
+      name: description, category: guessGroup(description), qty, unit: "шт", price: amount ? Math.round((amount / qty) * 100) / 100 : null,
       supplier: mail.supplier, notes: mail.subject, added_on: date, inbox_id: mail.id,
     });
     ids.push(p.id);
@@ -1324,22 +1326,24 @@ export async function addStockItem(form: FormData) {
   await requireAdmin();
   const store = await getStore();
   const date = str(form, "date") ?? todayKyiv();
-  if (str(form, "kind") === "part") {
-    const name = str(form, "name") ?? str(form, "brand");
-    if (!name) fail("Вкажіть, що це за запчастина");
-    const qty = Math.max(0, num(form, "qty") ?? 1);
-    const category = str(form, "category");
-    await store.insert("parts", {
-      name, category, qty, unit: str(form, "unit") ?? "шт", price: num(form, "price"), supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
-    });
-    done(`/stock?kind=part&added=${qty}`);
+  const name = str(form, "name") ?? str(form, "brand");
+  if (!name && !str(form, "size")) fail("Напишіть, що це");
+  const chosen = str(form, "group");
+  const group = chosen && chosen !== "auto" ? chosen : str(form, "kind") === "rim" ? "Диски" : str(form, "kind") === "tire" ? "Шини" : guessGroup(name);
+  const back = str(form, "back") ?? "/stock";
+  const sep = back.includes("?") ? "&" : "?";
+  if (group === "Шини" || group === "Диски") {
+    const f = stockFields(form);
+    const qty = Math.min(20, Math.max(1, Math.round(num(form, "qty") ?? 1)));
+    for (let i = 0; i < qty; i++)
+      await store.insert("tires", { ...f, kind: group === "Диски" ? "rim" : f.kind === "wheel" ? "wheel" : "tire", brand: name ?? f.brand, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
+    done(`${back}${sep}added=${encodeURIComponent(`${name ?? ""} · ${qty} шт → ${group}`)}`);
   }
-  const f = stockFields(form);
-  if (!f.brand && !f.size) fail("Вкажіть марку або розмір");
-  const qty = Math.min(20, Math.max(1, Math.round(num(form, "qty") ?? 1)));
-  for (let i = 0; i < qty; i++)
-    await store.insert("tires", { ...f, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
-  done(`/stock?kind=${f.kind === "rim" ? "rim" : "tire"}&added=${qty}`);
+  const qty = Math.max(0, num(form, "qty") ?? 1);
+  await store.insert("parts", {
+    name: name!, category: group, qty, unit: str(form, "unit") ?? "шт", price: num(form, "price"), supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
+  });
+  done(`${back}${sep}added=${encodeURIComponent(`${name} · ${qty} ${str(form, "unit") ?? "шт"} → ${group}`)}`);
 }
 
 /** Видати запчастину на фуру чи причіп: кількість на складі меншає, на машині з'являється витрата. */
@@ -1363,7 +1367,7 @@ export async function issuePart(form: FormData) {
     });
   }
   await log("vehicle", v.id, "expense", null, `зі складу: ${label}`);
-  done(str(form, "back") ?? `/stock?kind=part&issued=${encodeURIComponent(vehicleName(v))}`);
+  done(str(form, "back") ?? `/stock?issued=${encodeURIComponent(vehicleName(v))}`);
 }
 
 /** Запчастина: змінити кількість (докупили, перерахували) або прибрати запис. */
@@ -1377,7 +1381,7 @@ export async function updatePart(form: FormData) {
     if (qty == null || qty < 0) fail("Вкажіть кількість");
     await store.update("parts", id, { qty });
   }
-  done(str(form, "back") ?? "/stock?kind=part");
+  done(str(form, "back") ?? "/stock");
 }
 
 /** Поставити зі складу на машину: одразу записується на колесо, старе знімається. */
@@ -1394,16 +1398,18 @@ export async function installFromStock(form: FormData) {
   done(str(form, "back") ?? `/fleet/${vehicleId}?tab=tires&pos=${position}`);
 }
 
-/** Прибрати зі складу: «списати» лишає історію, «видалити» — запис зникає зовсім. */
+/** «Викинули»: шина чи диск зникає зі складу (історія коліс лишається), запчастина — зовсім. */
 export async function removeStockItem(form: FormData) {
   await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const t = (await store.all("tires")).find((x) => x.id === id);
-  if (!t) fail("Не знайдено");
-  if (t.status === "on") fail("Спершу зніміть з машини");
-  if (str(form, "mode") === "scrap") await store.update("tires", id, { status: "scrapped" });
-  else await store.remove("tires", id);
+  if (t) {
+    if (t.status === "on") fail("Спершу зніміть з машини");
+    const used = (await store.all("tire_events")).some((e) => e.tire_id === id);
+    if (used) await store.update("tires", id, { status: "scrapped" });
+    else await store.remove("tires", id);
+  } else await store.remove("parts", id);
   done(str(form, "back") ?? "/stock");
 }
 

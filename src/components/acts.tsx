@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import { confirmAct, rejectAct, uploadAct } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
 import type { Act, ActLineRow, Vehicle } from "@/lib/types";
@@ -18,7 +19,7 @@ export function ActUpload({ back }: { back: string }) {
   return (
     <form action={uploadAct} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="back" value={back} />
-      <input name="file" type="file" accept=".xlsx,.xls,.pdf" required className="field max-w-xs flex-1 py-1.5 text-sm" />
+      <FileInput name="file" accept=".xlsx,.xls,.pdf" required className="max-w-xs flex-1 py-1.5 text-sm" />
       <button className="btn">Завантажити акт</button>
     </form>
   );

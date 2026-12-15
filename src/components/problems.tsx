@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import { reportProblem, resolveProblem } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
 import { PROBLEM_SCOPE } from "@/lib/problems";
@@ -71,7 +72,7 @@ export function ProblemForm({ vehicleId, hasTrailer, back, source }: { vehicleId
           ))}
       </div>
       <textarea name="text" required rows={2} placeholder="Що сталося: не горить габарит, стук ззаду, тече…" className="field" />
-      <input name="photos" type="file" accept="image/*,video/*" multiple capture="environment" className="field" />
+      <FileInput name="photos" accept="image/*,video/*" multiple capture="environment" className="" />
       <div className="flex flex-wrap gap-2">
         {([["yes", "Їду далі"], ["no", "Стою"]] as const).map(([k, label]) => (
           <label key={k} className="cursor-pointer">

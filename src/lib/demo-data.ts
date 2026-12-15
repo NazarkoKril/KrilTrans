@@ -473,10 +473,10 @@ export function buildDemoData() {
   const parts: Part[] = [
     part({ id: "p-1", name: "Фара ліва DAF XF 106 (LED)", category: "Світло", qty: 1, price: 9_400, supplier: "Авто-Захід" }),
     part({ id: "p-2", name: "Ліхтар задній причепа Aspöck", category: "Світло", qty: 3, price: 1_250, supplier: "Профі Трак" }),
-    part({ id: "p-3", name: "Патрубок інтеркулера", category: "Патрубки", qty: 2, price: 2_100, supplier: "Авто-Захід" }),
+    part({ id: "p-3", name: "Патрубок інтеркулера", category: "Патрубки й шланги", qty: 2, price: 2_100, supplier: "Авто-Захід" }),
     part({ id: "p-4", name: "Фільтр паливний MANN", category: "Фільтри", qty: 6, price: 780, supplier: "Профі Трак", added_on: addDays(today, -3) }),
     part({ id: "p-5", name: "Фільтр повітряний MANN C 25 860", category: "Фільтри", qty: 2, price: 2_350 }),
-    part({ id: "p-6", name: "Масло моторне Shell Rimula 10W-40", category: "Рідини", qty: 40, unit: "л", price: 190 }),
+    part({ id: "p-6", name: "Масло моторне Shell Rimula 10W-40", category: "Масла й рідини", qty: 40, unit: "л", price: 190 }),
     part({ id: "p-7", name: "Болти колісні M22", category: "Кріплення", qty: 0, unit: "шт", price: 95, notes: "Закінчились — дозамовити" }),
   ];
 

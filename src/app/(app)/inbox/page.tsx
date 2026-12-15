@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
 import { assignAllInbox, assignInboxItem, ignoreInbox, saveInboxSplit, uploadToInbox } from "@/lib/actions";
@@ -97,7 +98,7 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
                 <input type="hidden" name={`category_${i}`} value={item.category} />
                 <input type="hidden" name={`amount_${i}`} value={item.amount ?? ""} />
                 <span className="min-w-0 text-sm">{item.description} · <b className="tabular-nums">{money(item.amount ?? 0, item.currency)}</b></span>
-                <Link href={`/stock?kind=${item.category === "tires" ? "tire" : "part"}`} className="text-sm text-emerald-700 hover:underline">📦 на складі →</Link>
+                <Link href="/stock" className="text-sm text-emerald-700 hover:underline">📦 на складі →</Link>
               </div>
             );
           const hint = item.plate && !item.vehicle_id ? `у документі номер ${item.plate}, такої машини немає` : null;
@@ -261,7 +262,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
         <form action={uploadToInbox} className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="label">Файли</label>
-            <input name="files" type="file" multiple required accept="image/*,application/pdf,.xlsx,.xls" className="field" />
+            <FileInput name="files" multiple required accept="image/*,application/pdf,.xlsx,.xls" className="" />
           </div>
           <div className="sm:col-span-2">
             <label className="label">Що куди (якщо на кілька машин)</label>

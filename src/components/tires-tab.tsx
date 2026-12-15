@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { Badge, Card, Disclosure, Empty } from "@/components/ui";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
@@ -75,7 +76,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 <input name="note" placeholder="Що сталося" className="field sm:col-span-2" />
                 <input name="tread_mm" inputMode="decimal" placeholder="протектор, мм" className="field" />
               </div>
-              <input name="photo" type="file" accept="image/*" capture="environment" className="field" />
+              <FileInput name="photo" accept="image/*" capture="environment" className="" />
               <button className="btn">Відмітити</button>
             </form>
 

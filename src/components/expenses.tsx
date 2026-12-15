@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import { attachReceipt, setExpensePaid } from "@/lib/actions";
 import { hasDocument } from "@/lib/alerts";
 import { formatDate, formatMoney, vehicleName } from "@/lib/domain";
@@ -50,7 +51,7 @@ export function ExpenseRow({
               <form action={attachReceipt} className="mt-1 flex gap-2">
                 <input type="hidden" name="id" value={e.id} />
                 <input type="hidden" name="back" value={back} />
-                <input name="receipt" type="file" accept="image/*,application/pdf" className="field py-1 text-xs" required />
+                <FileInput name="receipt" accept="image/*,application/pdf" className="py-1 text-xs" required />
                 <button className="btn py-1 text-xs">OK</button>
               </form>
             </details>

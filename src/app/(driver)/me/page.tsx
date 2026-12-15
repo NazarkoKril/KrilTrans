@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
@@ -80,7 +81,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
                 <input type="hidden" name="id" value={e.id} />
                 <div className="mb-2">{formatDate(e.on_date)} · {e.description} · <b>{uah(Number(e.amount))}</b></div>
                 <div className="flex gap-2">
-                  <input name="receipt" type="file" accept="image/*,application/pdf" capture="environment" required className="field" />
+                  <FileInput name="receipt" accept="image/*,application/pdf" capture="environment" required className="" />
                   <button className="btn">Додати</button>
                 </div>
               </form>
@@ -103,7 +104,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
           <input name="description" required placeholder="За що: мийка, лампа, стоянка…" className="field" />
           <div>
             <label className="label">Фото чека (обов&apos;язково)</label>
-            <input name="receipt" type="file" accept="image/*,application/pdf" capture="environment" className="field" />
+            <FileInput name="receipt" accept="image/*,application/pdf" capture="environment" className="" />
           </div>
           <fieldset className="space-y-1.5 rounded-2xl bg-zinc-50 p-3 text-sm">
             <label className="flex items-center gap-2"><input type="radio" name="receipt_mode" value="receipt" defaultChecked className="size-4" /> Є чек, фото вище</label>
@@ -135,7 +136,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
             <input name="km" inputMode="numeric" required placeholder="км" className="field" />
             <input name="month" type="month" defaultValue={month} className="field w-40" />
           </div>
-          <input name="screenshot" type="file" accept="image/*" required className="field" />
+          <FileInput name="screenshot" accept="image/*" required className="" />
           <input name="note" placeholder="Період, напр. 1–15 грудня" className="field" />
           <button className="btn w-full">Надіслати км</button>
         </form>
@@ -190,7 +191,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
               ))}
             </div>
             <input name="note" placeholder="Коротко: цвях, порізи, тримає тиск…" className="field" />
-            <input name="photo" type="file" accept="image/*" capture="environment" className="field" />
+            <FileInput name="photo" accept="image/*" capture="environment" className="" />
             <button className="btn w-full">Надіслати</button>
           </form>
         )}

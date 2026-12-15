@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { addLedgerEntry, decideKmReport, decideLedger, setCompensated } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
@@ -138,7 +139,7 @@ export function AddLedgerForm({ driver, vehicles, back }: { driver: Driver; vehi
       </div>
       <div>
         <label className="label">Чек (необов&apos;язково)</label>
-        <input name="receipt" type="file" accept="image/*,application/pdf" className="field" />
+        <FileInput name="receipt" accept="image/*,application/pdf" className="" />
       </div>
       <div>
         <label className="label">Категорія витрати фури</label>

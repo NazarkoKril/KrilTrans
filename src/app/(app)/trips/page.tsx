@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import { Badge, Card, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { createTrip, setTripStatus } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
@@ -56,7 +57,7 @@ export default async function TripsPage() {
             <div><label className="label">Дозвіл</label><input name="permit" className="field" placeholder="CEMT №…" /></div>
             <div><label className="label">Статус</label><select name="status" className="field">{Object.entries(STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></div>
             <div><label className="label">Рахунок №</label><input name="invoice_number" className="field" /></div>
-            <div><label className="label">Фото CMR</label><input name="cmr" type="file" accept="image/*,application/pdf" className="field" /></div>
+            <div><label className="label">Фото CMR</label><FileInput name="cmr" accept="image/*,application/pdf" className="" /></div>
             <div className="sm:col-span-3"><button className="btn">Додати рейс</button></div>
           </form>
         </Disclosure>

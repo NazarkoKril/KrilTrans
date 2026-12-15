@@ -293,7 +293,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
 
                 <Card title="Усі витрати за місяць">
                   {expenses.length === 0 ? <Empty>Витрат за цей місяць немає</Empty> : (
-                    <ul className="max-h-[32rem] divide-y divide-zinc-100 overflow-y-auto">
+                    <ul className="scroll-list max-h-[32rem] divide-y divide-zinc-100 overflow-y-auto">
                       {[...expenses].sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1)).map((e) => (
                         <ExpenseRow key={e.id} e={e} vehicle={e.vehicle_id ? d.vehicleById.get(e.vehicle_id) : undefined} showVehicle back={back} duplicate={dupIds.has(e.id)} />
                       ))}

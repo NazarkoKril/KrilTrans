@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -90,7 +91,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
           <MobileExtraNav />
         </header>
-        <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:px-8 lg:pb-12">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:px-8 lg:pb-12"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap">{children}</ViewTransition></main>
       </div>
       <Link
         href="/quick"

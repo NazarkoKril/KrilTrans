@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import { previewAsDriver, logout } from "@/lib/actions";
 import { supabaseConfigured } from "@/lib/store";
 import { cookies } from "next/headers";
@@ -29,7 +30,7 @@ export default async function DriverLayout({ children }: { children: React.React
           )}
         </span>
       </header>
-      <main className="mx-auto max-w-xl px-4 pt-5 pb-16">{children}</main>
+      <main className="mx-auto max-w-xl px-4 pt-5 pb-16"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap">{children}</ViewTransition></main>
     </div>
   );
 }

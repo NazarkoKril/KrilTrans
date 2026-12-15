@@ -1,6 +1,7 @@
+import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { WALLETS } from "@/components/forms";
-import { addVehiclePhotos, createExpense, setOdometer } from "@/lib/actions";
+import { createExpense, setOdometer } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { vehicleName } from "@/lib/domain";
 import { EXPENSE_CATEGORY } from "@/lib/labels";
@@ -9,7 +10,6 @@ import type { ExpenseCategory } from "@/lib/types";
 const MODES = [
   { id: "expense", label: "Витрата", icon: "₴", hint: "сума, фура, чек" },
   { id: "km", label: "Пробіг", icon: "⏱", hint: "цифра з одометра" },
-  { id: "photo", label: "Фото машини", icon: "📷", hint: "подряпина, вм'ятина, стан — у галерею машини" },
   { id: "file", label: "Рахунок", icon: "📄", hint: "PDF чи фото рахунку" },
 ] as const;
 
@@ -40,12 +40,12 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
         {mode && <Link href="/quick" className="text-sm text-zinc-500 underline">інше</Link>}
       </div>
 
-      <div className={`mb-5 grid gap-2 ${mode ? "grid-cols-4" : "grid-cols-2 gap-3"}`}>
+      <div className={`mb-5 grid gap-2 ${mode ? "grid-cols-3" : "grid-cols-3 gap-3"}`}>
         {MODES.map((m) => (
           <Link
             key={m.id}
             href={m.id === "file" ? "/inbox#upload" : `/quick?m=${m.id}${preset ? `&v=${preset}` : ""}`}
-            className={`flex flex-col items-center text-center transition ${mode ? "gap-1 rounded-2xl p-3" : "gap-2 rounded-3xl p-6"} ${mode === m.id ? "bg-zinc-900 text-white" : "tile hover:bg-zinc-50"}`}
+            className={`flex flex-col items-center text-center transition ${mode ? "gap-1 rounded-2xl p-3" : "gap-2 rounded-3xl px-2 py-6"} ${mode === m.id ? "bg-zinc-900 text-white" : "tile hover:bg-zinc-50"}`}
           >
             <span className={`leading-none ${mode ? "text-2xl" : "text-4xl"}`}>{m.icon}</span>
             <span className={mode ? "text-xs font-semibold" : "text-sm font-semibold"}>{m.label}</span>
@@ -78,7 +78,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           <input name="description" placeholder="Опис: фонарь, мийка, автономка…" className="field py-3" />
           <div>
             <label className="label">Фото чека</label>
-            <input name="receipt" type="file" accept="image/*" capture="environment" className="field" />
+            <FileInput name="receipt" accept="image/*" capture="environment" className="" />
           </div>
           <input name="wallet" list="wallets-q" placeholder="Звідки платили (необов'язково)" className="field" />
           <datalist id="wallets-q">{WALLETS.map((w) => <option key={w} value={w} />)}</datalist>
@@ -97,25 +97,12 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           </div>
           <div>
             <label className="label">Фото одометра (необов&apos;язково)</label>
-            <input name="photo" type="file" accept="image/*" capture="environment" className="field" />
+            <FileInput name="photo" accept="image/*" capture="environment" className="" />
           </div>
           <button className="btn w-full py-3 text-base">Зберегти пробіг</button>
         </form>
       )}
 
-      {mode === "photo" && (
-        <form action={addVehiclePhotos} className="tile space-y-4 p-4">
-          {vehiclePicker()}
-          <input type="hidden" name="back" value={preset ? `/fleet/${preset}#gallery` : "/quick?m=photo&ok=1"} />
-          {sp.ok && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">✓ Фото додано в галерею машини.</p>}
-          <p className="text-xs text-zinc-500">Фото стану машини: подряпина, вм&apos;ятина, як виглядає після ремонту. Воно ляже в галерею фури чи причепа. Фото чека сюди не треба — чек додається у «Витрата» чи «Рахунок».</p>
-          <div>
-            <label className="label">Фото</label>
-            <input name="photos" type="file" accept="image/*" multiple capture="environment" required className="field" />
-          </div>
-          <button className="btn w-full py-3 text-base">Додати в галерею</button>
-        </form>
-      )}
     </div>
   );
 }

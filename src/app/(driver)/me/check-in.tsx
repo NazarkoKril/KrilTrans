@@ -1,3 +1,4 @@
+import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { ProblemForm } from "@/components/problems";
 import { ExpiryBadge } from "@/components/ui";
@@ -120,7 +121,7 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
             <input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km ? `було ${truck.odometer_km.toLocaleString("uk-UA")}` : "км з одометра"} className="field py-3 text-center text-2xl font-semibold" />
             <div>
               <label className="label">Фото одометра</label>
-              <input name="photo" type="file" accept="image/*" capture="environment" className="field" />
+              <FileInput name="photo" accept="image/*" capture="environment" className="" />
             </div>
             <button className="btn w-full py-3">Прийняти машину</button>
           </form>
