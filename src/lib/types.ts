@@ -369,6 +369,14 @@ export interface Tire {
   km_before: number | null;
   tread_mm: number | null;
   notes: string | null;
+  /** Що це: шина, диск чи шина на диску. Без значення — шина. */
+  kind?: "tire" | "rim" | "wheel" | null;
+  /** Рік виробництва. */
+  year?: number | null;
+  price?: number | null;
+  supplier?: string | null;
+  /** Коли потрапила на склад. */
+  added_on?: string | null;
 }
 
 export interface TireEvent {

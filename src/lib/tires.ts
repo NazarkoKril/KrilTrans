@@ -3,11 +3,11 @@ import type { Tire, TireEvent, Vehicle } from "./types";
 /**
  * Схема осей: скільки коліс з кожного боку на кожній осі (1 — одинарні, 2 — спарені).
  * БДФ 6×2: передня вісь одинарна, ведуча спарена, задня підйомна одинарна.
- * Причіп БДФ на 2 осі: спарені колеса на обох осях. Обидві схеми можна змінити в картці.
+ * Причіп БДФ на 2 осі: по одному колесу з кожного боку. Обидві схеми можна змінити в картці.
  */
 export const DEFAULT_AXLES: Record<Vehicle["kind"], number[]> = {
   truck: [1, 2, 1],
-  trailer: [2, 2],
+  trailer: [1, 1],
 };
 
 export const AXLE_NAMES: Record<Vehicle["kind"], string[]> = {
@@ -27,7 +27,7 @@ export interface WheelPos {
 
 export function axlesOf(v: Pick<Vehicle, "kind" | "axles"> & { tire_layout?: number[] | null }): number[] {
   if (v.tire_layout?.length) return v.tire_layout;
-  if (v.kind === "trailer" && v.axles && v.axles !== 2) return Array.from({ length: v.axles }, () => 2);
+  if (v.kind === "trailer" && v.axles && v.axles !== 2) return Array.from({ length: v.axles }, () => 1);
   return DEFAULT_AXLES[v.kind];
 }
 
@@ -76,6 +76,27 @@ export function wheelState(tire: Tire | undefined, problem: TireEvent | null): W
   if (problem) return "problem";
   if (tire.tread_mm != null && tire.tread_mm < MIN_TREAD_MM) return "worn";
   return "ok";
+}
+
+export const TIRE_KIND: Record<NonNullable<Tire["kind"]>, string> = {
+  tire: "Шина",
+  rim: "Диск",
+  wheel: "Колесо (шина на диску)",
+};
+
+export const TIRE_STATUS: Record<Tire["status"], string> = {
+  stock: "На складі",
+  on: "На машині",
+  repair: "У ремонті",
+  scrapped: "Списано",
+};
+
+/** Шина (чи колесо) на позиції — те, що малюється на схемі. Диск окремо. */
+export const isRim = (t: Pick<Tire, "kind">) => t.kind === "rim";
+
+/** Коротка назва для списків: «Michelin X MultiWay 315/70 R22.5 · 2023». */
+export function tireTitle(t: Tire) {
+  return [t.brand ?? (t.kind ? TIRE_KIND[t.kind] : "Шина"), t.size, t.year ? `${t.year} р.` : null].filter(Boolean).join(" · ");
 }
 
 export const TIRE_EVENT: Record<TireEvent["kind"], string> = {

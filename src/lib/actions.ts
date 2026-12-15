@@ -1189,6 +1189,48 @@ export async function reportTire(form: FormData) {
   done(str(form, "back") ?? (role.role === "driver" ? "/me?sent=tire" : `/fleet/${vehicleId}?tab=tires&pos=${position}`));
 }
 
+type Store = Awaited<ReturnType<typeof getStore>>;
+
+/**
+ * Поставити шину (чи диск) зі складу на позицію машини. Те, що там стояло того ж
+ * виду, знімається: на склад, у ремонт чи списується. Усе пишеться в історію колеса.
+ */
+async function mountTire(store: Store, p: { vehicleId: string; position: string; tireId: string; date: string; odo: number | null; oldTo: "stock" | "repair" | "scrapped"; by: string | null }) {
+  const tires = await store.all("tires");
+  const fresh = tires.find((t) => t.id === p.tireId);
+  if (!fresh) fail("Шину не знайдено");
+  if (fresh.status === "on") fail("Ця шина вже стоїть на машині");
+  const rim = fresh.kind === "rim";
+  const now = new Date().toISOString();
+  const ev = (tire_id: string | null, kind: import("./types").TireEvent["kind"], note: string | null) =>
+    store.insert("tire_events", { tire_id, vehicle_id: p.vehicleId, position: p.position, date: p.date, kind, odometer_km: p.odo, note, photo_path: null, by: p.by, source: "admin", created_at: now });
+  const old = tires.find((t) => t.vehicle_id === p.vehicleId && t.position === p.position && t.status === "on" && (t.kind === "rim") === rim);
+  if (old) {
+    const run = (old.km_before ?? 0) + (p.odo != null && old.installed_km != null ? Math.max(0, p.odo - old.installed_km) : 0);
+    await store.update("tires", old.id, { vehicle_id: null, position: null, status: p.oldTo, km_before: run, installed_km: null });
+    await ev(old.id, p.oldTo === "scrapped" ? "scrap" : "remove", `${rim ? "диск " : ""}${p.oldTo === "stock" ? "на склад" : p.oldTo === "repair" ? "в ремонт" : "списано"}, пройшла ${run.toLocaleString("uk-UA")} км`);
+  }
+  await store.update("tires", fresh.id, { vehicle_id: p.vehicleId, position: p.position, status: "on", installed_on: p.date, installed_km: p.odo });
+  await ev(fresh.id, "install", [rim ? "диск" : null, fresh.brand, fresh.size, fresh.year ? `${fresh.year} р.` : null].filter(Boolean).join(" ") || null);
+  await log("vehicle", p.vehicleId, "tire", old ? `${p.position}: ${old.brand ?? "шина"}` : null, `${p.position}: ${fresh.brand ?? "шина"} зі складу`);
+}
+
+function stockFields(form: FormData) {
+  const kind = str(form, "kind");
+  return {
+    kind: (kind === "rim" || kind === "wheel" ? kind : "tire") as "tire" | "rim" | "wheel",
+    brand: str(form, "brand"),
+    size: str(form, "size"),
+    serial: str(form, "serial"),
+    year: num(form, "year"),
+    tread_mm: num(form, "tread_mm"),
+    km_before: num(form, "km_before") ?? 0,
+    price: num(form, "price"),
+    supplier: str(form, "supplier"),
+    notes: str(form, "notes"),
+  };
+}
+
 /** Заміна шини: стара йде на склад, у ремонт чи списується; нова — зі складу або нова покупка. */
 export async function replaceTire(form: FormData) {
   const admin = await requireAdmin();
@@ -1199,43 +1241,81 @@ export async function replaceTire(form: FormData) {
   if (!v) fail("Машину не знайдено");
   const odo = num(form, "odometer_km") ?? v.odometer_km;
   const date = str(form, "date") ?? todayKyiv();
-  const tires = await store.all("tires");
-  const old = tires.find((t) => t.vehicle_id === vehicleId && t.position === position && t.status === "on");
-  const now = new Date().toISOString();
-  const ev = (tire_id: string | null, kind: import("./types").TireEvent["kind"], note: string | null) =>
-    store.insert("tire_events", { tire_id, vehicle_id: vehicleId, position, date, kind, odometer_km: odo, note, photo_path: null, by: admin.email, source: "admin", created_at: now });
-
-  if (old) {
-    const run = (old.km_before ?? 0) + (odo != null && old.installed_km != null ? Math.max(0, odo - old.installed_km) : 0);
-    const to = (str(form, "old_to") ?? "stock") as "stock" | "repair" | "scrapped";
-    await store.update("tires", old.id, { vehicle_id: null, position: null, status: to, km_before: run, installed_km: null });
-    await ev(old.id, to === "scrapped" ? "scrap" : "remove", `${to === "stock" ? "на склад" : to === "repair" ? "в ремонт" : "списано"}, пройшла ${run.toLocaleString("uk-UA")} км`);
-  }
-  const stockId = str(form, "stock_id");
-  let newId: string;
-  if (stockId) {
-    const t = tires.find((x) => x.id === stockId && x.status === "stock");
-    if (!t) fail("Шини немає на складі");
-    newId = t.id;
-  } else {
-    const t = await store.insert("tires", {
-      vehicle_id: null, position: null, status: "stock", brand: str(form, "brand"), size: str(form, "size"), serial: str(form, "serial"),
-      installed_on: null, installed_km: null, km_before: num(form, "km_before") ?? 0, tread_mm: num(form, "tread_mm"), notes: null,
-    });
-    newId = t.id;
-    const price = num(form, "price");
-    if (price) {
+  let tireId = str(form, "stock_id");
+  if (!tireId) {
+    const f = stockFields(form);
+    const t = await store.insert("tires", { ...f, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
+    tireId = t.id;
+    if (f.price) {
       await store.insert("expenses", {
-        direction_id: v.direction_id, vehicle_id: vehicleId, driver_id: null, category: "tires", amount: price, currency: "UAH", spent_on: date,
-        description: `Шина ${[str(form, "brand"), str(form, "size")].filter(Boolean).join(" ")} на ${position}`, deduct_from_driver: false, source: "manual",
-        no_document: true, supplier: str(form, "supplier"),
+        direction_id: v.direction_id, vehicle_id: vehicleId, driver_id: null, category: "tires", amount: f.price, currency: "UAH", spent_on: date,
+        description: `Шина ${[f.brand, f.size].filter(Boolean).join(" ")} на ${position}`, deduct_from_driver: false, source: "manual",
+        no_document: true, supplier: f.supplier,
       });
     }
   }
-  await store.update("tires", newId, { vehicle_id: vehicleId, position, status: "on", installed_on: date, installed_km: odo });
-  await ev(newId, "install", null);
-  await log("vehicle", vehicleId, "tire", old ? `${position}: ${old.brand ?? "шина"}` : null, `${position}: нова шина`);
+  await mountTire(store, { vehicleId, position, tireId, date, odo, oldTo: (str(form, "old_to") ?? "stock") as "stock" | "repair" | "scrapped", by: admin.email });
   done(`/fleet/${vehicleId}?tab=tires&pos=${position}`);
+}
+
+// ---------- склад шин і дисків ----------
+
+/** Додати на склад: шини, диски чи колеса. Можна кілька однакових одразу. */
+export async function addStockItem(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const f = stockFields(form);
+  if (!f.brand && !f.size) fail("Вкажіть марку або розмір");
+  const qty = Math.min(20, Math.max(1, Math.round(num(form, "qty") ?? 1)));
+  const date = str(form, "date") ?? todayKyiv();
+  for (let i = 0; i < qty; i++)
+    await store.insert("tires", { ...f, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
+  if (f.price && form.get("as_expense") === "on") {
+    await store.insert("expenses", {
+      direction_id: "np", vehicle_id: null, driver_id: null, category: "tires", amount: f.price * qty, currency: "UAH", spent_on: date,
+      description: `Склад: ${qty} × ${[f.kind === "rim" ? "диск" : "шина", f.brand, f.size].filter(Boolean).join(" ")}`, deduct_from_driver: false, source: "manual",
+      no_document: true, supplier: f.supplier,
+    });
+  }
+  done(`/stock?added=${qty}`);
+}
+
+/** Поставити зі складу на машину: одразу записується на колесо, старе знімається. */
+export async function installFromStock(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const [vehicleId, position] = req(form, "target").split(":");
+  const v = (await store.all("vehicles")).find((x) => x.id === vehicleId);
+  if (!v || !position) fail("Виберіть машину і колесо");
+  await mountTire(store, {
+    vehicleId, position, tireId: req(form, "id"), date: str(form, "date") ?? todayKyiv(), odo: num(form, "odometer_km") ?? v.odometer_km,
+    oldTo: (str(form, "old_to") ?? "stock") as "stock" | "repair" | "scrapped", by: admin.email,
+  });
+  done(str(form, "back") ?? `/fleet/${vehicleId}?tab=tires&pos=${position}`);
+}
+
+/** Прибрати зі складу: «списати» лишає історію, «видалити» — запис зникає зовсім. */
+export async function removeStockItem(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const t = (await store.all("tires")).find((x) => x.id === id);
+  if (!t) fail("Не знайдено");
+  if (t.status === "on") fail("Спершу зніміть з машини");
+  if (str(form, "mode") === "scrap") await store.update("tires", id, { status: "scrapped" });
+  else await store.remove("tires", id);
+  done(str(form, "back") ?? "/stock");
+}
+
+/** Змінити дані шини чи диска на складі. */
+export async function updateStockItem(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const f = stockFields(form);
+  const status = str(form, "status");
+  await store.update("tires", id, { ...f, ...(status === "stock" || status === "repair" ? { status } : {}) });
+  done(str(form, "back") ?? "/stock");
 }
 
 /** Схема осей машини, напр. «1,2,1». */

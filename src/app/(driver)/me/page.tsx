@@ -2,6 +2,7 @@ import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
 import { ProblemForm, ProblemItem } from "@/components/problems";
+import { WheelInfo } from "@/components/wheel-info";
 import { CheckIn } from "./check-in";
 import { driverAttachReceipt, driverKmReport, driverOdometer, driverReportPayment, reportTire } from "@/lib/actions";
 import { wheelPositions } from "@/lib/tires";
@@ -174,6 +175,12 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
             <input type="hidden" name="vehicle_id" value={tyreVehicle} />
             <input type="hidden" name="position" value={tyrePos} />
             <div className="text-sm font-medium">{wheelPositions(d.vehicleById.get(tyreVehicle)!).find((p) => p.code === tyrePos)?.label}</div>
+            <WheelInfo
+              tire={d.tires.find((t) => t.vehicle_id === tyreVehicle && t.position === tyrePos && t.status === "on" && t.kind !== "rim")}
+              rim={d.tires.find((t) => t.vehicle_id === tyreVehicle && t.position === tyrePos && t.status === "on" && t.kind === "rim")}
+              vehicle={d.vehicleById.get(tyreVehicle)!}
+              compact
+            />
             <div className="flex flex-wrap gap-2">
               {([["puncture", "Пробито"], ["damage", "Пошкоджено"], ["tread", "Протектор"]] as const).map(([k, label], i) => (
                 <label key={k} className="cursor-pointer">

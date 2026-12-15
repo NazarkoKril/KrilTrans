@@ -222,7 +222,7 @@ export function buildAlerts(d: AlertInput): Alert[] {
       out.push({ id: `tire-${v.id}-${p.code}`, level: "warn", group: "Шини", title: `${vehicleName(v)}: ${TIRE_EVENT[e.kind].toLowerCase()}`, detail: `${p.label}${e.by ? ` · ${e.by}` : ""}${e.note ? ` · ${e.note}` : ""}`, href: `/fleet/${v.id}?tab=tires&pos=${p.code}` });
     }
   }
-  const worn = (d.tires ?? []).filter((t) => t.status === "on" && t.tread_mm != null && t.tread_mm < MIN_TREAD_MM);
+  const worn = (d.tires ?? []).filter((t) => t.status === "on" && t.kind !== "rim" && t.tread_mm != null && t.tread_mm < MIN_TREAD_MM);
   for (const t of worn) {
     const v = vById.get(t.vehicle_id!);
     if (!v) continue;

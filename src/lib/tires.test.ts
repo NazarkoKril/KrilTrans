@@ -5,7 +5,8 @@ import type { Tire, TireEvent, Vehicle } from "./types";
 describe("шини", () => {
   it("БДФ 6×2 має 8 коліс, причіп на 2 осі зі спареними — 8", () => {
     expect(wheelPositions({ kind: "truck", axles: null } as Vehicle).map((p) => p.code)).toEqual(["1L", "1R", "2LO", "2LI", "2RO", "2RI", "3L", "3R"]);
-    expect(wheelPositions({ kind: "trailer", axles: 2 } as Vehicle)).toHaveLength(8);
+    expect(wheelPositions({ kind: "trailer", axles: 2 } as Vehicle)).toHaveLength(4);
+    expect(wheelPositions({ kind: "trailer", axles: 2, tire_layout: [2, 2] } as Vehicle)).toHaveLength(8);
     expect(wheelPositions({ kind: "trailer", axles: 2, tire_layout: [1, 1] } as Vehicle)).toHaveLength(4);
   });
   it("рахує пробіг шини за одометром", () => {

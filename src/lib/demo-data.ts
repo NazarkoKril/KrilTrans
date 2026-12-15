@@ -127,7 +127,7 @@ export function buildDemoData() {
       odometer_km: null,
       next_service_km: null,
       gps_source: null,
-      axles: i % 4 === 0 ? 3 : 2,
+      axles: 2,
       coupling: i % 3 === 1 ? "turntable" : "drawbar",
     };
   });
@@ -443,16 +443,28 @@ export function buildDemoData() {
         serial: `DOT ${String(10 + ((vi + pi) % 40)).padStart(2, "0")}2${3 + (pi % 3)}`,
         installed_on: addDays(today, -120 - ((vi * 11 + pi * 5) % 200)), installed_km: installedKm, km_before: (pi % 3) * 15_000,
         tread_mm: vi === 2 && pi === 0 ? 4.2 : Math.round((6 + ((vi * 3 + pi * 7) % 100) / 10) * 10) / 10, notes: null,
+        kind: "tire", year: 2021 + ((vi + pi) % 4), supplier: ["Інтер Шина", "Шинний центр Рівне", "Profi Tyres"][(vi + pi) % 3],
       });
     }
   }
   const punctured = tires.find((t) => t.vehicle_id === trucks[0].id && t.position === "2RO");
   if (punctured)
     tireEvents.push({ id: "te1", tire_id: punctured.id, vehicle_id: trucks[0].id, position: "2RO", date: addDays(today, -1), kind: "puncture", odometer_km: trucks[0].odometer_km, note: "Цвях, тримає тиск погано", photo_path: null, by: trucks[0].current_driver_id ? drivers.find((x) => x.id === trucks[0].current_driver_id)?.full_name ?? null : null, source: "driver", created_at: now });
+  const stockItem = (p: Partial<Tire> & Pick<Tire, "id">): Tire => ({
+    vehicle_id: null, position: null, status: "stock", brand: null, size: null, serial: null, installed_on: null, installed_km: null,
+    km_before: 0, tread_mm: null, notes: null, kind: "tire", year: null, price: null, supplier: null, added_on: addDays(today, -20), ...p,
+  });
   tires.push(
-    { id: "t-stock-1", vehicle_id: null, position: null, status: "stock", brand: "Michelin X MultiWay", size: "315/70 R22.5", serial: "DOT 4825", installed_on: null, installed_km: null, km_before: 0, tread_mm: 16, notes: "Нова" },
-    { id: "t-stock-2", vehicle_id: null, position: null, status: "stock", brand: "Continental HSR2", size: "385/55 R22.5", serial: "DOT 3124", installed_on: null, installed_km: null, km_before: 42_000, tread_mm: 9.5, notes: "Знята з BC 4417, ціла" },
+    stockItem({ id: "t-stock-1", brand: "Michelin X MultiWay", size: "315/70 R22.5", serial: "DOT 4825", year: 2025, tread_mm: 16, notes: "Нова", price: 14_800, supplier: "Інтер Шина", added_on: addDays(today, -6) }),
+    stockItem({ id: "t-stock-2", brand: "Continental HSR2", size: "385/55 R22.5", serial: "DOT 3124", year: 2024, tread_mm: 9.5, km_before: 42_000, notes: "Знята з BC 4417, ціла" }),
+    stockItem({ id: "t-stock-3", brand: "Hankook TL10+", size: "215/75 R17.5", year: 2025, tread_mm: 12, price: 6_900, supplier: "Profi Tyres", notes: "Для причепа" }),
+    stockItem({ id: "t-stock-4", brand: "Hankook TL10+", size: "215/75 R17.5", year: 2025, tread_mm: 12, price: 6_900, supplier: "Profi Tyres", notes: "Для причепа" }),
+    stockItem({ id: "t-rim-1", kind: "rim", brand: "Alcoa Dura-Bright", size: "22.5×9.00", year: 2023, price: 11_500, supplier: "Інтер Шина" }),
+    stockItem({ id: "t-rim-2", kind: "rim", brand: "Сталевий диск", size: "17.5×6.00", year: 2022, notes: "Знятий з причепа П-04" }),
+    stockItem({ id: "t-wheel-1", kind: "wheel", brand: "Bridgestone R-Steer", size: "385/65 R22.5", year: 2023, tread_mm: 8, km_before: 61_000, notes: "Запаска в зборі" }),
+    stockItem({ id: "t-repair-1", status: "repair", brand: "Goodyear KMAX", size: "315/70 R22.5", year: 2022, tread_mm: 7, km_before: 88_000, notes: "Порізи на боковині, у вулканізації" }),
   );
+
 
   // Європа на паузі: один приклад рейсу, щоб було видно, як це працюватиме.
   const eu = vehicles.find((v) => v.kind === "truck" && v.direction_id === "eu");

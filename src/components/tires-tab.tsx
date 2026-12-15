@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Badge, Card, Disclosure, Empty } from "@/components/ui";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
-import { replaceTire, reportTire, setTireLayout } from "@/lib/actions";
+import { installFromStock, replaceTire, reportTire, setTireLayout } from "@/lib/actions";
 import type { AppData } from "@/lib/data";
 import { formatDate, vehicleName } from "@/lib/domain";
-import { axlesOf, MIN_TREAD_MM, openProblem, TIRE_EVENT, tireKm, wheelPositions } from "@/lib/tires";
+import { axlesOf, MIN_TREAD_MM, openProblem, TIRE_EVENT, TIRE_KIND, tireTitle, wheelPositions } from "@/lib/tires";
+import { WheelInfo } from "@/components/wheel-info";
 import type { Vehicle } from "@/lib/types";
 
 /** Вкладка «Шини»: схема коліс, що де стоїть, скільки пройшло, історія кожного колеса. */
@@ -12,13 +13,15 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
   const base = `/fleet/${v.id}?tab=tires`;
   const positions = wheelPositions(v);
   const sel = positions.find((p) => p.code === pos) ?? null;
-  const onVehicle = d.tires.filter((t) => t.vehicle_id === v.id && t.status === "on");
+  const onVehicle = d.tires.filter((t) => t.vehicle_id === v.id && t.status === "on" && t.kind !== "rim");
   const tire = sel ? onVehicle.find((t) => t.position === sel.code) : undefined;
+  const rim = sel ? d.tires.find((t) => t.vehicle_id === v.id && t.status === "on" && t.kind === "rim" && t.position === sel.code) : undefined;
   const problems = positions
     .map((p) => ({ p, e: openProblem(d.tireEvents, v.id, p.code) }))
     .filter((x) => x.e);
   const worn = onVehicle.filter((t) => t.tread_mm != null && t.tread_mm < MIN_TREAD_MM);
-  const stock = d.tires.filter((t) => t.status === "stock");
+  const stock = d.tires.filter((t) => t.status === "stock" && t.kind !== "rim");
+  const rims = d.tires.filter((t) => t.status === "stock" && t.kind === "rim");
   const history = sel ? d.tireEvents.filter((e) => e.vehicle_id === v.id && e.position === sel.code) : d.tireEvents.filter((e) => e.vehicle_id === v.id).slice(0, 12);
   const trailer = v.kind === "truck" && v.trailer_id ? d.vehicleById.get(v.trailer_id) : undefined;
   const back = sel ? `${base}&pos=${sel.code}` : base;
@@ -45,23 +48,14 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
             </div>
             <button className="btn">Зберегти</button>
           </form>
-          <p className="mt-2 text-xs text-zinc-500">1 — одинарні колеса, 2 — спарені. БДФ 6×2: «1,2,1». Причіп на 2 осі зі спареними: «2,2».</p>
+          <p className="mt-2 text-xs text-zinc-500">1 — одинарні колеса, 2 — спарені. БДФ 6×2: «1,2,1». Причіп на 2 осі по одному колесу: «1,1».</p>
         </Disclosure>
       </div>
 
       <div className="space-y-4">
         {sel ? (
           <Card title={sel.label} action={<Link href={base} className="text-xs text-zinc-500 underline">усі колеса</Link>}>
-            {tire ? (
-              <dl className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Шина</dt><dd className="font-medium">{tire.brand ?? "—"}</dd></div>
-                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Розмір</dt><dd className="font-medium">{tire.size ?? "—"}</dd></div>
-                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Пройшла</dt><dd className="font-medium tabular-nums">{tireKm(tire, v).toLocaleString("uk-UA")} км</dd></div>
-                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Протектор</dt><dd className={`font-medium ${tire.tread_mm != null && tire.tread_mm < MIN_TREAD_MM ? "text-amber-700" : ""}`}>{tire.tread_mm != null ? `${tire.tread_mm} мм` : "—"}</dd></div>
-                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Стоїть з</dt><dd className="font-medium">{formatDate(tire.installed_on)}</dd></div>
-                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">DOT / номер</dt><dd className="font-medium">{tire.serial ?? "—"}</dd></div>
-              </dl>
-            ) : <Empty>На цій позиції шини немає</Empty>}
+            <WheelInfo tire={tire} rim={rim} vehicle={v} />
 
             <form action={reportTire} className="mb-3 space-y-2 rounded-2xl bg-zinc-50 p-3">
               <input type="hidden" name="vehicle_id" value={v.id} />
@@ -101,9 +95,10 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                   <label className="label">Нова шина зі складу</label>
                   <select name="stock_id" className="field">
                     <option value="">— нова покупка (заповнити нижче) —</option>
-                    {stock.map((t) => <option key={t.id} value={t.id}>{t.brand} {t.size} · {t.tread_mm ?? "?"} мм · пройшла {(t.km_before ?? 0).toLocaleString("uk-UA")} км</option>)}
+                    {stock.map((t) => <option key={t.id} value={t.id}>{tireTitle(t)} · {t.tread_mm ?? "?"} мм · пройшла {(t.km_before ?? 0).toLocaleString("uk-UA")} км</option>)}
                   </select>
                 </div>
+                <input name="year" inputMode="numeric" placeholder="Рік виробництва" className="field" />
                 <input name="brand" placeholder="Марка, модель" className="field" />
                 <input name="size" placeholder="Розмір, напр. 315/70 R22.5" className="field" />
                 <input name="serial" placeholder="DOT" className="field" />
@@ -115,6 +110,17 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 <div className="sm:col-span-2"><button className="btn">Замінити</button></div>
               </form>
             </Disclosure>
+            {rims.length > 0 && (
+              <Disclosure label="◎ Поставити диск зі складу">
+                <form action={installFromStock} className="grid gap-2 sm:grid-cols-2">
+                  <input type="hidden" name="target" value={`${v.id}:${sel.code}`} />
+                  <select name="id" className="field sm:col-span-2">
+                    {rims.map((t) => <option key={t.id} value={t.id}>{tireTitle(t)}</option>)}
+                  </select>
+                  <div className="sm:col-span-2"><button className="btn">Поставити диск</button></div>
+                </form>
+              </Disclosure>
+            )}
           </Card>
         ) : (
           <Card title="Що потребує уваги">
@@ -160,16 +166,19 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
           )}
         </Card>
 
-        {stock.length > 0 && !sel && (
-          <Card title={`На складі: ${stock.length}`}>
-            <ul className="divide-y divide-zinc-100 text-sm">
-              {stock.map((t) => (
-                <li key={t.id} className="flex justify-between gap-2 py-2">
-                  <span>{t.brand} <span className="text-zinc-500">· {t.size}</span>{t.notes && <span className="block text-xs text-zinc-500">{t.notes}</span>}</span>
-                  <span className="text-xs text-zinc-500 tabular-nums">{t.tread_mm ?? "?"} мм · {(t.km_before ?? 0).toLocaleString("uk-UA")} км</span>
-                </li>
-              ))}
-            </ul>
+        {!sel && (
+          <Card title={`На складі: ${stock.length} шин, ${rims.length} дисків`} action={<Link href="/stock" className="text-xs text-zinc-500 underline">склад</Link>}>
+            {stock.length === 0 ? <Empty>Склад порожній</Empty> : (
+              <ul className="divide-y divide-zinc-100 text-sm">
+                {stock.slice(0, 6).map((t) => (
+                  <li key={t.id} className="flex justify-between gap-2 py-2">
+                    <span>{tireTitle(t)}{t.kind === "wheel" && <span className="text-xs text-zinc-500"> · {TIRE_KIND.wheel}</span>}</span>
+                    <span className="text-xs text-zinc-500 tabular-nums">{t.tread_mm ?? "?"} мм · {(t.km_before ?? 0).toLocaleString("uk-UA")} км</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-2 text-xs text-zinc-500">Щоб поставити шину зі складу, натисніть на колесо на схемі.</p>
           </Card>
         )}
       </div>

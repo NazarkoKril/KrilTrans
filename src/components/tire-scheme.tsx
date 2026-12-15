@@ -37,7 +37,7 @@ export function TireScheme({
   const H = top + gap * (axles.length - 1) + 70;
   const bodyX = 62;
   const bodyW = W - bodyX * 2;
-  const byPos = new Map(tires.filter((t) => t.vehicle_id === vehicle.id && t.status === "on").map((t) => [t.position, t]));
+  const byPos = new Map(tires.filter((t) => t.vehicle_id === vehicle.id && t.status === "on" && t.kind !== "rim").map((t) => [t.position, t]));
   const positions = wheelPositions(vehicle);
 
   const xOf = (side: "L" | "R", slot: "O" | "I" | "") => {
