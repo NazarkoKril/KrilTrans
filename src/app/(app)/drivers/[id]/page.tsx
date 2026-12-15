@@ -3,14 +3,16 @@ import { notFound } from "next/navigation";
 import { DocList } from "@/components/doc-list";
 import { DocumentForm, EventForm } from "@/components/forms";
 import { Badge, Card, DirectionDot, Disclosure, Empty, PageHeader } from "@/components/ui";
+import { PayTab } from "@/components/pay-tab";
 import { updateDriverStatus } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { History } from "@/components/history";
-import { expenseTotal, formatDate, formatMoney, inMonth, vehicleName } from "@/lib/domain";
-import { DRIVER_STATUS, EVENT_KIND, EXPENSE_CATEGORY } from "@/lib/labels";
+import { formatDate, vehicleName } from "@/lib/domain";
+import { DRIVER_STATUS, EVENT_KIND } from "@/lib/labels";
 
-export default async function DriverPage({ params }: PageProps<"/drivers/[id]">) {
+export default async function DriverPage({ params, searchParams }: PageProps<"/drivers/[id]">) {
   const { id } = await params;
+  const sp = await searchParams;
   const d = await loadAll();
   const x = d.driverById.get(id);
   if (!x) notFound();
@@ -20,9 +22,9 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
   const vehicle = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
   const partnerId = vehicle ? [vehicle.current_driver_id, vehicle.second_driver_id].find((p) => p && p !== x.id) : null;
   const docs = d.documents.filter((doc) => doc.driver_id === x.id);
-  const deductions = d.expenses.filter((e) => e.driver_id === x.id && e.deduct_from_driver && inMonth(e.spent_on, month));
   const events = d.events.filter((e) => e.driver_id === x.id).sort((a, b) => (a.starts_on < b.starts_on ? 1 : -1));
-  const currency = x.direction_id ? d.directionById.get(x.direction_id)?.currency ?? "UAH" : "UAH";
+  const tab = sp.tab === "pay" ? "pay" : "overview";
+  const payMonth = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : month;
 
   return (
     <>
@@ -38,7 +40,17 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
         action={<Badge tone={DRIVER_STATUS[x.status].tone}>{DRIVER_STATUS[x.status].label}</Badge>}
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <nav className="mb-5 flex gap-1 overflow-x-auto">
+        {[["overview", "Огляд"], ["pay", "Рахунок і зарплата"]].map(([t, label]) => (
+          <Link key={t} href={t === "overview" ? back : `${back}?tab=pay`} className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-sm font-medium ${tab === t ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "pay" && <PayTab driverId={x.id} month={payMonth} />}
+
+      {tab === "overview" && <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card title="Документи">
             <DocList docs={docs} today={d.today} back={back} />
@@ -94,22 +106,8 @@ export default async function DriverPage({ params }: PageProps<"/drivers/[id]">)
               )}
             </p>
           </Card>
-
-          <Card title="Цей місяць">
-            <dl className="space-y-1.5 text-sm">
-              <div className="flex justify-between"><dt className="text-zinc-500">Зарплата</dt><dd>{x.pay_note ?? "—"}</dd></div>
-              <div className="flex justify-between font-medium"><dt>Вирахувати</dt><dd className="tabular-nums">{formatMoney(expenseTotal(deductions), currency)}</dd></div>
-            </dl>
-            {deductions.length > 0 && (
-              <ul className="mt-2 space-y-1 text-xs text-zinc-500">
-                {deductions.map((e) => (
-                  <li key={e.id}>{EXPENSE_CATEGORY[e.category]}{e.description && `: ${e.description}`} — {formatMoney(e.amount, e.currency)}</li>
-                ))}
-              </ul>
-            )}
-          </Card>
         </div>
-      </div>
+      </div>}
     </>
   );
 }

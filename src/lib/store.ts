@@ -16,6 +16,9 @@ import type {
   Income,
   InboxMail,
   KmRate,
+  LedgerEntry,
+  MonthClose,
+  Payslip,
   Vehicle,
 } from "./types";
 
@@ -35,6 +38,9 @@ export interface Tables {
   calendar_events: CalendarEvent;
   reminder_log: { document_id: string; stage: number };
   vehicle_direction_history: Record<string, unknown>;
+  driver_ledger: LedgerEntry;
+  payslips: Payslip;
+  month_closes: MonthClose;
 }
 export type TableName = keyof Tables;
 

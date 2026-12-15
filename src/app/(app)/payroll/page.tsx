@@ -1,0 +1,152 @@
+import Link from "next/link";
+import { DecideCard, uah } from "@/components/ledger";
+import { Card, Empty, PageHeader } from "@/components/ui";
+import { closeMonth, reopenMonth } from "@/lib/actions";
+import { debtsBySupplier, findDuplicates, noDocumentSummary } from "@/lib/alerts";
+import { loadAll } from "@/lib/data";
+import { formatDate, inMonth, vehicleName } from "@/lib/domain";
+import { draftPayslip } from "@/lib/payroll";
+
+const monthName = (m: string) =>
+  new Date(`${m}-01T00:00:00Z`).toLocaleDateString("uk-UA", { month: "long", year: "numeric", timeZone: "UTC" });
+function shiftMonth(m: string, delta: number) {
+  const d = new Date(`${m}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + delta);
+  return d.toISOString().slice(0, 7);
+}
+
+/** Зарплата водіїв: погодження, розрахунок по кожному і закриття місяця. */
+export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
+  const sp = await searchParams;
+  const d = await loadAll();
+  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : d.today.slice(0, 7);
+  const closed = d.monthCloses.find((m) => m.month === month);
+  const pending = d.ledger.filter((e) => e.status === "pending");
+  const back = `/payroll?month=${month}`;
+  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers };
+
+  const rows = d.drivers
+    .filter((x) => x.status !== "inactive" || d.ledger.some((e) => e.driver_id === x.id))
+    .map((x) => {
+      const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);
+      const draft = draftPayslip(x, month, data);
+      const truck = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
+      return { x, truck, p: slip ?? draft, pendingN: draft.pending, final: Boolean(slip) };
+    });
+  const total = rows.reduce((s, r) => s + Math.max(0, r.p.closing), 0);
+
+  // Перевірки перед закриттям місяця.
+  const checks = [
+    { ok: pending.length === 0, text: `Погодження водіїв: ${pending.length ? `${pending.length} чекають` : "усе вирішено"}`, href: "#approvals" },
+    { ok: !d.acts.some((a) => a.status === "review"), text: `Акти замовника: ${d.acts.filter((a) => a.status === "review").length || "усі"} ${d.acts.some((a) => a.status === "review") ? "треба перевірити" : "перевірені"}`, href: "/expenses#acts" },
+    { ok: !d.inbox.some((m) => m.status === "review"), text: `Вхідні: ${d.inbox.filter((m) => m.status === "review").length || "усі"} ${d.inbox.some((m) => m.status === "review") ? "листів не рознесено" : "рознесені"}`, href: "/inbox" },
+    { ok: findDuplicates(d.expenses.filter((e) => inMonth(e.spent_on, month))).length === 0, text: "Дублі чеків перевірені", href: "/alerts#dup" },
+    { ok: true, info: true, text: `Без документів за місяць: ${uah(noDocumentSummary(d.expenses, month).total)}`, href: `/expenses?month=${month}` },
+    { ok: true, info: true, text: `Борги постачальникам: ${uah(debtsBySupplier(d.expenses).reduce((s, g) => s + (g.currency === "UAH" ? g.total : 0), 0))}`, href: "/expenses#debts" },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title="Зарплата водіїв"
+        subtitle={
+          <span className="flex items-center gap-3">
+            <Link href={`/payroll?month=${shiftMonth(month, -1)}`} className="btn-ghost px-2 py-0.5">←</Link>
+            <span className="font-medium capitalize text-zinc-800">{monthName(month)}</span>
+            <Link href={`/payroll?month=${shiftMonth(month, 1)}`} className="btn-ghost px-2 py-0.5">→</Link>
+            {closed && <span className="chip bg-emerald-100 text-emerald-800">закрито {formatDate(closed.closed_at.slice(0, 10))}</span>}
+          </span>
+        }
+      />
+
+      <section id="approvals" className="mb-6 scroll-mt-24">
+        <h2 className="mb-2 text-base font-semibold">Чекають на погодження: {pending.length}</h2>
+        {pending.length === 0 ? <Empty>Усе вирішено</Empty> : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {pending.map((e) => <DecideCard key={e.id} e={e} driver={d.driverById.get(e.driver_id)} vehicles={d.allVehicles} back={`${back}#approvals`} />)}
+          </div>
+        )}
+      </section>
+
+      <Card title={`Розрахунок за ${monthName(month)}`} className="mb-6 overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="text-left text-xs text-zinc-500">
+            <tr className="border-b border-zinc-100">
+              <th className="py-2 font-medium">Водій</th>
+              <th className="py-2 font-medium">Фура</th>
+              <th className="py-2 text-right font-medium">Км з актів</th>
+              <th className="py-2 text-right font-medium">Ставка</th>
+              <th className="py-2 text-right font-medium">Залишок</th>
+              <th className="py-2 text-right font-medium">Плюси</th>
+              <th className="py-2 text-right font-medium">Мінуси</th>
+              <th className="py-2 text-right font-medium">До виплати</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100">
+            {rows.map(({ x, truck, p, pendingN, final }) => (
+              <tr key={x.id} className="hover:bg-zinc-50">
+                <td className="py-2"><Link href={`/drivers/${x.id}?tab=pay&month=${month}`} className="font-medium hover:underline">{x.full_name}</Link>{pendingN > 0 && <span className="ml-1 text-xs text-amber-700">· {pendingN} чекає</span>}</td>
+                <td className="py-2 text-zinc-600">{truck ? vehicleName(truck) : "—"}</td>
+                <td className="py-2 text-right tabular-nums">{p.km.toLocaleString("uk-UA")}</td>
+                <td className="py-2 text-right tabular-nums">{p.km_rate ?? <span className="text-amber-700">не задано</span>}</td>
+                <td className={`py-2 text-right tabular-nums ${p.opening < 0 ? "text-rose-700" : ""}`}>{uah(p.opening)}</td>
+                <td className="py-2 text-right tabular-nums text-emerald-700">+{uah(p.plus)}</td>
+                <td className="py-2 text-right tabular-nums text-rose-700">{uah(p.minus)}</td>
+                <td className={`py-2 text-right font-semibold tabular-nums ${p.closing < 0 ? "text-rose-700" : ""}`}>{uah(p.closing)}{!final && <span className="block text-[10px] font-normal text-zinc-400">попередньо</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-zinc-200 font-semibold">
+              <td className="py-2" colSpan={7}>Разом до виплати</td>
+              <td className="py-2 text-right tabular-nums">{uah(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+        <p className="mt-3 text-xs text-zinc-500">
+          Км беруться з актів НЕО-ТРАНС: кожен рейс іде водію, який був на фурі в цей день (за передачами фури). Якщо екіпаж з двох, км діляться навпіл.
+          Поки місяць відкритий, цифри попередні.
+        </p>
+      </Card>
+
+      <section id="close" className="tile scroll-mt-24 p-4 sm:p-5">
+        <h2 className="text-base font-semibold">Закриття місяця</h2>
+        <p className="mb-3 text-xs text-zinc-500">
+          Після закриття цифри місяця і розрахункові листи фіксуються. Нові витрати з датою цього місяця не приймаються, виправлення йдуть записом у наступному.
+          Так не буде суперечок, «скільки було».
+        </p>
+        <ul className="mb-4 space-y-1.5 text-sm">
+          {checks.map((c) => (
+            <li key={c.text}>
+              <Link href={c.href} className="flex items-center gap-2 hover:underline">
+                <span className={c.info ? "text-zinc-400" : c.ok ? "text-emerald-600" : "text-amber-600"}>{c.info ? "•" : c.ok ? "✓" : "!"}</span>
+                {c.text}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {closed ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-sm">
+              Закрито {formatDate(closed.closed_at.slice(0, 10))}{closed.closed_by ? `, ${closed.closed_by}` : ""}. Дохід {uah(closed.summary.revenue)}, витрати {uah(closed.summary.expenses)}, з них без документів {uah(closed.summary.no_document)}, нараховано водіям за км {uah(closed.summary.payroll)}.
+            </div>
+            <form action={reopenMonth}>
+              <input type="hidden" name="month" value={month} />
+              <button className="btn-ghost text-xs">Відкрити знову</button>
+            </form>
+          </div>
+        ) : (
+          <form action={closeMonth} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="month" value={month} />
+            {pending.length > 0 && (
+              <label className="flex items-center gap-2 text-sm text-amber-800">
+                <input type="checkbox" name="force" value="yes" className="size-4" /> Закрити, хоч {pending.length} записів ще чекають
+              </label>
+            )}
+            <button className="btn">Закрити {monthName(month)}</button>
+          </form>
+        )}
+      </section>
+    </>
+  );
+}

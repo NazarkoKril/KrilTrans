@@ -6,6 +6,7 @@ import type {
   Driver,
   Expense,
   InboxMail,
+  LedgerEntry,
   Vehicle,
 } from "./types";
 
@@ -106,6 +107,7 @@ export interface AlertInput {
   acts: Act[];
   inbox: InboxMail[];
   events: CalendarEvent[];
+  ledger?: LedgerEntry[];
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
@@ -143,6 +145,17 @@ export function buildAlerts(d: AlertInput): Alert[] {
       title: `${vehicleName(v)}: ТО`,
       detail: left <= 0 ? `прострочено на ${(-left).toLocaleString("uk-UA")} км` : `через ${left.toLocaleString("uk-UA")} км`,
       href: `/fleet/${v.id}`,
+    });
+  }
+
+  for (const e of (d.ledger ?? []).filter((x) => x.status === "pending")) {
+    out.push({
+      id: `led-${e.id}`,
+      level: "warn",
+      group: "Погодження",
+      title: `${drById.get(e.driver_id)?.full_name ?? "Водій"}: ${formatMoney(Number(e.amount), e.currency)}`,
+      detail: `${e.description ?? "витрата"}${e.vehicle_id ? ` · ${vehicleName(vById.get(e.vehicle_id))}` : ""}`,
+      href: "/payroll#approvals",
     });
   }
 

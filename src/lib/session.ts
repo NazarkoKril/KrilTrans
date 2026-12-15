@@ -30,3 +30,45 @@ export async function requireUser(): Promise<{ email: string | null }> {
   if (!data.user) redirect("/login");
   return { email: data.user.email ?? null };
 }
+
+export type Role = { role: "admin"; email: string | null } | { role: "driver"; email: string | null; driverId: string };
+
+const AS_DRIVER_COOKIE = "kt_as_driver";
+
+/**
+ * Хто увійшов. Водій — той, чия пошта вписана в картці водія; усі інші
+ * облікові записи (їх створюєте ви з батьком) — адміни.
+ * У демо можна подивитися програму очима водія (перемикач у кабінеті).
+ */
+export async function getRole(): Promise<Role> {
+  const user = await requireUser();
+  const { getStore } = await import("./store");
+  const drivers = await (await getStore()).all("drivers");
+  if (!supabaseConfigured()) {
+    const as = (await cookies()).get(AS_DRIVER_COOKIE)?.value;
+    const d = as ? drivers.find((x) => x.id === as) : undefined;
+    return d ? { role: "driver", email: null, driverId: d.id } : { role: "admin", email: null };
+  }
+  const email = user.email?.toLowerCase();
+  const d = email ? drivers.find((x) => x.email?.toLowerCase() === email) : undefined;
+  return d ? { role: "driver", email: user.email, driverId: d.id } : { role: "admin", email: user.email };
+}
+
+/** Дії й сторінки адміна. Водія відправляє в його кабінет. */
+export async function requireAdmin() {
+  const r = await getRole();
+  if (r.role !== "admin") redirect("/me");
+  return r;
+}
+
+export async function requireDriver() {
+  const r = await getRole();
+  if (r.role !== "driver") redirect("/");
+  return r;
+}
+
+export async function setPreviewDriver(id: string | null) {
+  const c = await cookies();
+  if (id) c.set(AS_DRIVER_COOKIE, id, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 });
+  else c.delete(AS_DRIVER_COOKIE);
+}

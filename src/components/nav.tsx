@@ -8,6 +8,7 @@ export const NAV = [
   { href: "/routes", label: "Напрямки", icon: "M4 17h16M4 7h16M8 3v18M16 3v18" },
   { href: "/fleet", label: "Автопарк", icon: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z" },
   { href: "/drivers", label: "Водії", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" },
+  { href: "/payroll", label: "Зарплата", icon: "M4 6h16v12H4zM12 15a3 3 0 100-6 3 3 0 000 6zM7 9v.01M17 15v.01" },
   { href: "/documents", label: "Документи", icon: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" },
   { href: "/expenses", label: "Гроші", icon: "M3 7h18v12H3zM3 11h18M7 15h3" },
   { href: "/inbox", label: "Вхідні", icon: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z" },

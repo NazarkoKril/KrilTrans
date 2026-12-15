@@ -52,7 +52,7 @@ export default async function TodayPage() {
     { n: debtsBySupplier(d.expenses).length, label: "неоплачених рахунків СТО", tone: "bg-rose-50 text-rose-900", href: "/expenses#debts" },
     { n: noDriver.length, label: "фур без водія", tone: "bg-amber-100 text-amber-900", href: "/fleet" },
   ].filter((a) => a.n > 0);
-  const total = buildAlerts(d).length;
+  const total = buildAlerts(d).filter((a) => a.level !== "info").length;
 
   return (
     <>

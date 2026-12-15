@@ -6,8 +6,9 @@ import { creditAct, importAct } from "./act-import";
 import { applySplit, bookItems, processMail } from "./mail-import";
 import { inboxStatus, splitItem, type SplitRow } from "./inbox";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
-import { DRIVER_STATUS, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
-import { requireUser, saveDirection } from "./session";
+import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
+import { draftPayslip, isClosed, LEDGER_KIND, monthOf, signedAmount } from "./payroll";
+import { requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
 import { createSupabaseServerClient, getStore, supabaseConfigured } from "./store";
 import type {
   ChangeLog,
@@ -19,6 +20,8 @@ import type {
   ExpenseCategory,
   InboxItem,
   InboxMail,
+  LedgerEntry,
+  LedgerKind,
   MediaItem,
   Vehicle,
   VehicleKind,
@@ -37,9 +40,14 @@ const num = (f: FormData, k: string) => {
 };
 const req = (f: FormData, k: string) => {
   const v = str(f, k);
-  if (v === null) throw new Error(`Поле «${k}» обов'язкове`);
+  if (v === null) fail(`Поле «${k}» обов'язкове`);
   return v;
 };
+
+/** Зрозуміле повідомлення про помилку замість «щось пішло не так». */
+function fail(message: string): never {
+  redirect(`/oops?m=${encodeURIComponent(message)}`);
+}
 
 function done(path?: string) {
   revalidatePath("/", "layout");
@@ -148,7 +156,7 @@ async function savePhoto(form: FormData, vehicleId: string) {
 }
 
 export async function createVehicle(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const fields = vehicleFields(form);
   const v = await store.insert("vehicles", {
@@ -169,11 +177,11 @@ export async function createVehicle(form: FormData) {
 
 /** Редагування даних (марка, потужність, баки, осі...) і фото. */
 export async function updateVehicleData(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const current = (await store.all("vehicles")).find((v) => v.id === id);
-  if (!current) throw new Error("Не знайдено");
+  if (!current) fail("Не знайдено");
   const fields = vehicleFields(form);
   delete fields.kind;
   const changed = Object.entries(fields)
@@ -192,13 +200,13 @@ export async function updateVehicleData(form: FormData) {
  * він переставляється сюди (а з тієї фури знімається).
  */
 export async function updateCrew(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const all = await store.all("vehicles");
   const drivers = await store.all("drivers");
   const v = all.find((x) => x.id === id);
-  if (!v) throw new Error("Машину не знайдено");
+  if (!v) fail("Машину не знайдено");
   const byId = new Map(all.map((x) => [x.id, x]));
   const driverName = (d: string | null) => (d ? drivers.find((x) => x.id === d)?.full_name ?? d : null);
   const vName = (x: string | null) => (x ? vehicleName(byId.get(x)) : null);
@@ -266,11 +274,11 @@ export async function updateCrew(form: FormData) {
 
 /** Передача машини: новий екіпаж, пробіг, чек-лист, фото й відео пошкоджень. */
 export async function createHandover(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "vehicle_id");
   const v = (await store.all("vehicles")).find((x) => x.id === id);
-  if (!v) throw new Error("Машину не знайдено");
+  if (!v) fail("Машину не знайдено");
   const to = [str(form, "to_driver_1"), str(form, "to_driver_2")].filter((x): x is string => Boolean(x));
 
   const media: MediaItem[] = [];
@@ -310,7 +318,7 @@ export async function createHandover(form: FormData) {
 // ---------- водії ----------
 
 export async function createDriver(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const d = await store.insert("drivers", {
     full_name: req(form, "full_name"),
@@ -325,7 +333,7 @@ export async function createDriver(form: FormData) {
 }
 
 export async function updateDriverStatus(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const status = req(form, "status") as DriverStatus;
@@ -346,7 +354,7 @@ async function saveFile(form: FormData, prefix: string) {
 }
 
 export async function createDocument(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const owner = req(form, "owner") as string; // "vehicle:<id>" або "driver:<id>"
   const [ownerType, ownerId] = owner.split(":");
@@ -368,11 +376,11 @@ export async function createDocument(form: FormData) {
 
 /** Заміна документа: старий іде в архів, новий стає актуальним. */
 export async function replaceDocument(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const [old] = (await store.all("documents")).filter((d) => d.id === id);
-  if (!old) throw new Error("Документ не знайдено");
+  if (!old) fail("Документ не знайдено");
   const prefix = old.vehicle_id ? `vehicle/${old.vehicle_id}` : `driver/${old.driver_id}`;
   const fresh = await store.insert("documents", {
     owner_type: old.owner_type,
@@ -404,7 +412,7 @@ async function saveReceipt(form: FormData, key = "receipt") {
 }
 
 export async function createExpense(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const vehicleId = str(form, "vehicle_id");
   const vehicle = vehicleId
@@ -412,15 +420,17 @@ export async function createExpense(form: FormData) {
     : undefined;
   const direction = (vehicle?.direction_id ?? str(form, "direction_id") ?? "np") as DirectionId;
   const directions = await store.all("directions");
+  const spentOn = str(form, "spent_on") ?? todayKyiv();
+  await assertOpen(spentOn);
   const receipt = await saveReceipt(form);
-  await store.insert("expenses", {
+  const expense = await store.insert("expenses", {
     direction_id: direction,
     vehicle_id: vehicleId,
     driver_id: str(form, "driver_id") ?? vehicle?.current_driver_id ?? null,
     category: req(form, "category") as ExpenseCategory,
     amount: num(form, "amount") ?? 0,
     currency: directions.find((d) => d.id === direction)?.currency ?? "UAH",
-    spent_on: str(form, "spent_on") ?? todayKyiv(),
+    spent_on: spentOn,
     description: str(form, "description"),
     deduct_from_driver: form.get("deduct_from_driver") === "on",
     source: "manual",
@@ -430,12 +440,26 @@ export async function createExpense(form: FormData) {
     supplier: str(form, "supplier"),
     unpaid: form.get("unpaid") === "on",
   });
+  // «Вирахувати з зарплати» одразу потрапляє в рахунок водія.
+  if (expense.deduct_from_driver && expense.driver_id) {
+    await store.insert("driver_ledger", ledgerRow({
+      driver_id: expense.driver_id,
+      vehicle_id: expense.vehicle_id,
+      on_date: expense.spent_on,
+      kind: "deduction",
+      amount: signedAmount("deduction", Number(expense.amount)),
+      currency: expense.currency,
+      description: `${EXPENSE_CATEGORY[expense.category]}${expense.description ? `: ${expense.description}` : ""}`,
+      expense_id: expense.id,
+      receipt_path: receipt,
+    }, (await requireUser()).email));
+  }
   done(str(form, "back") ?? "/expenses");
 }
 
 /** Рахунок оплачено (або повернути «в борг»). */
 export async function setExpensePaid(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const ids = form.getAll("id").filter((x): x is string => typeof x === "string");
   const unpaid = str(form, "unpaid") === "yes";
   const wallet = str(form, "wallet");
@@ -446,17 +470,17 @@ export async function setExpensePaid(form: FormData) {
 
 /** Додати фото чека до вже записаної витрати. */
 export async function attachReceipt(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = req(form, "id");
   const path = await saveReceipt(form);
   if (path) await (await getStore()).update("expenses", id, { receipt_path: path, no_document: false });
-  else throw new Error("Файл не збережено");
+  else fail("Файл не збережено");
   done(str(form, "back") ?? "/expenses");
 }
 
 /** Дублі: «це різні чеки» або прибрати зайвий запис. */
 export async function resolveDuplicate(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const ids = form.getAll("id").filter((x): x is string => typeof x === "string");
   const remove = str(form, "remove");
@@ -472,13 +496,13 @@ export async function resolveDuplicate(form: FormData) {
 
 /** Пробіг з одометра (швидке внесення з телефона). */
 export async function setOdometer(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "vehicle_id");
   const km = num(form, "odometer_km");
   const v = (await store.all("vehicles")).find((x) => x.id === id);
-  if (!v || km === null) throw new Error("Вкажіть фуру і пробіг");
-  if (v.odometer_km && km < v.odometer_km - 50) throw new Error(`Пробіг менший за попередній (${v.odometer_km.toLocaleString("uk-UA")} км)`);
+  if (!v || km === null) fail("Вкажіть фуру і пробіг");
+  if (v.odometer_km && km < v.odometer_km - 50) fail(`Пробіг менший за попередній (${v.odometer_km.toLocaleString("uk-UA")} км)`);
   await store.update("vehicles", id, { odometer_km: Math.round(km) });
   await log("vehicle", id, "odometer_km", v.odometer_km?.toString() ?? null, Math.round(km).toString());
   const photo = await saveReceipt(form, "photo");
@@ -489,11 +513,11 @@ export async function setOdometer(form: FormData) {
 // ---------- фото машини ----------
 
 export async function addVehiclePhotos(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "vehicle_id");
   const v = (await store.all("vehicles")).find((x) => x.id === id);
-  if (!v) throw new Error("Машину не знайдено");
+  if (!v) fail("Машину не знайдено");
   const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
   const paths: string[] = [];
   for (const f of files) {
@@ -510,12 +534,12 @@ export async function addVehiclePhotos(form: FormData) {
 }
 
 export async function setMainPhoto(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = req(form, "vehicle_id");
   const path = req(form, "path");
   const store = await getStore();
   const v = (await store.all("vehicles")).find((x) => x.id === id);
-  if (!v) throw new Error("Машину не знайдено");
+  if (!v) fail("Машину не знайдено");
   if (str(form, "remove") === "yes") {
     const photos = (v.photos ?? []).filter((p) => p !== path);
     await store.update("vehicles", id, { photos, photo_path: v.photo_path === path ? photos[0] ?? null : v.photo_path });
@@ -535,10 +559,10 @@ export async function setMainPhoto(form: FormData) {
  * ШІ читає позиції, а якщо ШІ не підключено — один рядок на вказану машину.
  */
 export async function uploadToInbox(form: FormData) {
-  const user = await requireUser();
+  const user = await requireAdmin();
   const store = await getStore();
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  if (!files.length) throw new Error("Виберіть файл");
+  if (!files.length) fail("Виберіть файл");
   const attachments = await Promise.all(
     files.map(async (f) => ({ fileName: f.name, mimeType: f.type, contentBase64: Buffer.from(await f.arrayBuffer()).toString("base64") })),
   );
@@ -585,11 +609,11 @@ export async function uploadToInbox(form: FormData) {
 
 /** Дохід за період: закриті км і сума зі звіту Нової пошти. Пробіг (одометр) не змінює. */
 export async function createIncome(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const vehicleId = req(form, "vehicle_id");
   const vehicle = (await store.all("vehicles")).find((v) => v.id === vehicleId);
-  if (!vehicle) throw new Error("Машину не знайдено");
+  if (!vehicle) fail("Машину не знайдено");
   const to = str(form, "period_to") ?? todayKyiv();
   await store.insert("income", {
     direction_id: vehicle.direction_id,
@@ -606,7 +630,7 @@ export async function createIncome(form: FormData) {
 
 /** Нова ставка за км: на всі машини напрямку або на одну. Старі періоди рахуються за старою. */
 export async function setKmRate(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const direction = req(form, "direction_id") as DirectionId;
   const vehicleId = str(form, "vehicle_id");
@@ -629,7 +653,7 @@ export async function setKmRate(form: FormData) {
 // ---------- календар ----------
 
 export async function createEvent(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   await store.insert("calendar_events", {
     kind: req(form, "kind") as EventKind,
@@ -647,11 +671,11 @@ export async function createEvent(form: FormData) {
 
 /** Перенесення: зберігаємо, на коли було заплановано спочатку. */
 export async function rescheduleEvent(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const event = (await store.all("calendar_events")).find((e) => e.id === id);
-  if (!event) throw new Error("Подію не знайдено");
+  if (!event) fail("Подію не знайдено");
   const newStart = req(form, "starts_on");
   const shift = event.ends_on
     ? Math.round((Date.parse(event.ends_on) - Date.parse(event.starts_on)) / 86_400_000)
@@ -669,7 +693,7 @@ export async function rescheduleEvent(form: FormData) {
 }
 
 export async function toggleEventDone(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const event = (await store.all("calendar_events")).find((e) => e.id === id);
@@ -681,9 +705,9 @@ export async function toggleEventDone(form: FormData) {
 
 /** Завантажити акт вручну (той самий розбір, що й для листів з Gmail). */
 export async function uploadAct(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) throw new Error("Оберіть файл акту");
+  if (!(file instanceof File) || file.size === 0) fail("Оберіть файл акту");
   const back = str(form, "back") ?? "/expenses";
   const result = await importAct(await getStore(), { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, { source: "upload" });
   revalidatePath("/", "layout");
@@ -692,14 +716,14 @@ export async function uploadAct(form: FormData) {
 
 /** Підтвердити акт: за потреби вказати фуру, і дохід зарахується. */
 export async function confirmAct(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const act = (await store.all("acts")).find((a) => a.id === id);
-  if (!act) throw new Error("Акт не знайдено");
+  if (!act) fail("Акт не знайдено");
   const vehicleId = str(form, "vehicle_id") ?? act.vehicle_id;
   const vehicle = (await store.all("vehicles")).find((v) => v.id === vehicleId);
-  if (!vehicle) throw new Error("Вкажіть фуру для акту");
+  if (!vehicle) fail("Вкажіть фуру для акту");
   const patch = { vehicle_id: vehicle.id, direction_id: vehicle.direction_id, status: "confirmed" as const };
   await store.update("acts", id, patch);
   await creditAct(store, { ...act, ...patch });
@@ -709,7 +733,7 @@ export async function confirmAct(form: FormData) {
 
 /** Відхилити акт (дубль, помилка в листі). Зарахований дохід з нього не створюється. */
 export async function rejectAct(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   await store.update("acts", id, { status: "rejected" });
@@ -729,15 +753,15 @@ async function inboxStatusAfter(store: Awaited<ReturnType<typeof getStore>>, id:
  * або без index — новий рядок, вписаний вручну (коли ШІ не впорався).
  */
 export async function assignInboxItem(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const mail = (await store.all("inbox")).find((m) => m.id === id);
-  if (!mail) throw new Error("Лист не знайдено");
+  if (!mail) fail("Лист не знайдено");
   const vehicle = (await store.all("vehicles")).find((v) => v.id === req(form, "vehicle_id"));
-  if (!vehicle) throw new Error("Оберіть машину");
+  if (!vehicle) fail("Оберіть машину");
   const amount = num(form, "amount");
-  if (!amount || amount <= 0) throw new Error("Вкажіть суму");
+  if (!amount || amount <= 0) fail("Вкажіть суму");
   const index = form.has("index") ? Number(str(form, "index")) : -1;
   const base = index >= 0 ? mail.items[index] : undefined;
   const item: InboxItem = {
@@ -760,7 +784,7 @@ export async function assignInboxItem(form: FormData) {
 
 /** Лист не про витрати — сховати з «Вхідних». */
 export async function ignoreInbox(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   await (await getStore()).update("inbox", req(form, "id"), { status: "ignored" });
   done(str(form, "back") ?? "/inbox");
 }
@@ -777,7 +801,7 @@ function splitRows(form: FormData, count: number): SplitRow[] {
 async function saveSplit(id: string, rows: (mail: InboxMail) => SplitRow[], then?: (items: InboxItem[]) => InboxItem[]) {
   const store = await getStore();
   const mail = (await store.all("inbox")).find((m) => m.id === id);
-  if (!mail) throw new Error("Лист не знайдено");
+  if (!mail) fail("Лист не знайдено");
   const { items, moves } = await applySplit(store, mail, rows(mail), todayKyiv());
   const vehicles = await store.all("vehicles");
   const name = (vid: string | null) => (vid ? vehicleName(vehicles.find((v) => v.id === vid)) : null);
@@ -796,7 +820,7 @@ async function saveSplit(id: string, rows: (mail: InboxMail) => SplitRow[], then
  * Кнопка «÷» (name="split") ще й ділить позицію на дві частини.
  */
 export async function saveInboxSplit(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = req(form, "id");
   const count = Number(req(form, "count"));
   const split = form.get("split");
@@ -816,11 +840,233 @@ export async function saveInboxSplit(form: FormData) {
 
 /** Записати всі позиції листа на одну машину (або перенести все з однієї на іншу). */
 export async function assignAllInbox(form: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = req(form, "id");
   const vehicleId = req(form, "vehicle_id");
   await saveSplit(id, (mail) =>
     mail.items.map((i) => ({ vehicle_id: vehicleId, amount: i.amount, category: i.category, description: i.description })),
   );
   done(`/inbox?open=${id}#mail-${id}`);
+}
+
+// ---------- рахунок водія, погодження, закриття місяця ----------
+
+async function closedMonths() {
+  return (await (await getStore()).all("month_closes")).map((m) => m.month);
+}
+
+/** Закритий місяць не змінюється: нові записи йдуть датою наступного. */
+async function assertOpen(date: string) {
+  if (isClosed(await closedMonths(), date))
+    fail(`Місяць ${monthOf(date)} закрито. Внесіть запис датою відкритого місяця або відкрийте місяць знову.`);
+}
+
+function ledgerRow(p: Partial<LedgerEntry> & Pick<LedgerEntry, "driver_id" | "kind" | "amount" | "on_date">, by: string | null): Partial<LedgerEntry> {
+  return {
+    vehicle_id: null,
+    currency: "UAH",
+    description: null,
+    status: "approved",
+    payer: null,
+    receipt_path: null,
+    expense_id: null,
+    source: "admin",
+    created_by: by,
+    created_at: new Date().toISOString(),
+    decided_by: by,
+    decided_at: new Date().toISOString(),
+    reject_reason: null,
+    ...p,
+  };
+}
+
+async function truckExpense(p: { vehicle_id: string | null; driver_id: string; amount: number; date: string; description: string | null; category: ExpenseCategory; receipt: string | null; wallet: string }) {
+  const store = await getStore();
+  const v = p.vehicle_id ? (await store.all("vehicles")).find((x) => x.id === p.vehicle_id) : undefined;
+  return store.insert("expenses", {
+    direction_id: v?.direction_id ?? "np",
+    vehicle_id: p.vehicle_id,
+    driver_id: p.driver_id,
+    category: p.category,
+    amount: Math.abs(p.amount),
+    currency: "UAH",
+    spent_on: p.date,
+    description: p.description,
+    deduct_from_driver: false,
+    source: "manual",
+    receipt_path: p.receipt,
+    no_document: !p.receipt,
+    wallet: p.wallet,
+  });
+}
+
+/** Адмін вносить запис у рахунок водія: доплата, аванс, штраф, виплата, виправлення. */
+export async function addLedgerEntry(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const driverId = req(form, "driver_id");
+  const kind = req(form, "kind") as LedgerKind;
+  if (!(kind in LEDGER_KIND)) fail("Невідомий вид запису");
+  const date = str(form, "on_date") ?? todayKyiv();
+  await assertOpen(date);
+  const amount = signedAmount(kind, num(form, "amount") ?? 0);
+  if (!amount) fail("Вкажіть суму");
+  const vehicleId = str(form, "vehicle_id");
+  const receipt = await saveReceipt(form);
+  const description = str(form, "description");
+  let expenseId: string | null = null;
+  // Мийка чи ремонт, які водій оплатив, — це ще й витрата фури.
+  if (form.get("also_expense") === "on" && amount > 0) {
+    const e = await truckExpense({ vehicle_id: vehicleId, driver_id: driverId, amount, date, description, category: (str(form, "category") ?? "other") as ExpenseCategory, receipt, wallet: "Водій заплатив" });
+    expenseId = e.id;
+  }
+  const entry = await store.insert("driver_ledger", ledgerRow({ driver_id: driverId, vehicle_id: vehicleId, on_date: date, kind, amount, description, receipt_path: receipt, expense_id: expenseId }, admin.email));
+  await log("ledger", driverId, kind, null, `${LEDGER_KIND[kind].label}: ${amount} ₴${description ? `, ${description}` : ""}`);
+  if (kind === "payout" && str(form, "wallet")) await store.update("driver_ledger", entry.id, { description: [description, `з: ${str(form, "wallet")}`].filter(Boolean).join(" · ") });
+  done(str(form, "back") ?? `/drivers/${driverId}?tab=pay`);
+}
+
+/** Водій із кабінету: «Я заплатив». Чекає на затвердження адміна. */
+export async function driverReportPayment(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const amount = Math.abs(num(form, "amount") ?? 0);
+  if (!amount) fail("Вкажіть суму");
+  const receipt = await saveReceipt(form);
+  await store.insert("driver_ledger", ledgerRow({
+    driver_id: me.driverId,
+    vehicle_id: str(form, "vehicle_id"),
+    on_date: todayKyiv(),
+    kind: "reimburse",
+    amount,
+    description: str(form, "description"),
+    receipt_path: receipt,
+    status: "pending",
+    payer: str(form, "payer") === "driver" ? "driver" : null,
+    source: "driver",
+    decided_by: null,
+    decided_at: null,
+  }, me.email));
+  done("/me?sent=1");
+}
+
+/** Адмін вирішує: за рахунок фірми, за рахунок водія, або відхилити. */
+export async function decideLedger(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const entry = (await store.all("driver_ledger")).find((e) => e.id === id);
+  if (!entry) fail("Запис не знайдено");
+  if (entry.status !== "pending") return done(str(form, "back") ?? "/approvals");
+  const decision = req(form, "decision");
+  const amount = Math.abs(num(form, "amount") ?? entry.amount);
+  const vehicleId = str(form, "vehicle_id") ?? entry.vehicle_id;
+  const stamp = { decided_by: admin.email, decided_at: new Date().toISOString() };
+  if (decision === "reject") {
+    await store.update("driver_ledger", id, { status: "rejected", reject_reason: str(form, "reason"), ...stamp });
+  } else {
+    const payer = decision === "driver" ? "driver" : "company";
+    // Якщо місяць запису вже закрито — проводимо сьогоднішньою датою.
+    const date = isClosed(await closedMonths(), entry.on_date) ? todayKyiv() : entry.on_date;
+    let expenseId: string | null = null;
+    if (payer === "company") {
+      const e = await truckExpense({ vehicle_id: vehicleId, driver_id: entry.driver_id, amount, date, description: entry.description, category: (str(form, "category") ?? "other") as ExpenseCategory, receipt: entry.receipt_path, wallet: "Водій заплатив" });
+      expenseId = e.id;
+    }
+    await store.update("driver_ledger", id, { status: "approved", payer, amount, vehicle_id: vehicleId, on_date: date, expense_id: expenseId, ...stamp });
+  }
+  await log("ledger", entry.driver_id, "decision", `${entry.amount} ₴ ${entry.description ?? ""}`.trim(), decision === "reject" ? "відхилено" : decision === "driver" ? "за рахунок водія" : `за рахунок фірми, ${amount} ₴`);
+  done(str(form, "back") ?? "/approvals");
+}
+
+/** Ставка водія і пошта для входу в кабінет. */
+export async function updateDriverPay(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const x = (await store.all("drivers")).find((d) => d.id === id);
+  if (!x) fail("Водія не знайдено");
+  const rate = num(form, "km_rate");
+  const email = str(form, "email")?.toLowerCase() ?? null;
+  await store.update("drivers", id, { km_rate: rate, email });
+  await log("driver", id, "km_rate", x.km_rate?.toString() ?? null, rate?.toString() ?? null);
+  done(`/drivers/${id}?tab=pay`);
+}
+
+/** Закрити місяць: нарахувати км, зафіксувати розрахункові листи і цифри місяця. */
+export async function closeMonth(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const month = req(form, "month");
+  if (!/^\d{4}-\d{2}$/.test(month)) fail("Невірний місяць");
+  if ((await closedMonths()).includes(month)) return done(`/payroll?month=${month}#close`);
+  const [drivers, ledger, acts, actLines, allVehicles, handovers, expenses, income, kmRates] = await Promise.all([
+    store.all("drivers"), store.all("driver_ledger"), store.all("acts"), store.all("act_lines"), store.all("vehicles"),
+    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"),
+  ]);
+  const pending = ledger.filter((e) => e.status === "pending" && monthOf(e.on_date) <= month);
+  if (pending.length && form.get("force") !== "yes")
+    fail(`Спершу вирішіть ${pending.length} записів водіїв, що чекають на погодження`);
+  const lastDay = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
+  const now = new Date().toISOString();
+  let payroll = 0;
+  for (const driver of drivers) {
+    const p = draftPayslip(driver, month, { ledger, acts, actLines, allVehicles, handovers });
+    if (!p.lines.length && !p.opening) continue;
+    const alreadyKm = ledger.some((e) => e.driver_id === driver.id && e.kind === "km_pay" && monthOf(e.on_date) === month);
+    if (p.km_pay && !alreadyKm)
+      await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "km_pay", amount: p.km_pay, description: `${p.km.toLocaleString("uk-UA")} км × ${p.km_rate} ₴`, source: "auto" }, admin.email));
+    await store.insert("payslips", { driver_id: driver.id, month, currency: "UAH", km: p.km, km_rate: p.km_rate, km_pay: p.km_pay, opening: p.opening, plus: p.plus, minus: p.minus, closing: p.closing, lines: p.lines, closed_at: now, closed_by: admin.email });
+    payroll += p.km_pay;
+  }
+  const { revenueFor, inMonth, expenseTotal } = await import("./domain");
+  const mExp = expenses.filter((e) => inMonth(e.spent_on, month) && e.currency === "UAH");
+  await store.insert("month_closes", {
+    month,
+    closed_at: now,
+    closed_by: admin.email,
+    summary: {
+      revenue: revenueFor(income.filter((x) => inMonth(x.period_to, month) && x.direction_id === "np"), kmRates),
+      expenses: expenseTotal(mExp),
+      no_document: expenseTotal(mExp.filter((e) => e.no_document)),
+      debts: expenseTotal(expenses.filter((e) => e.unpaid)),
+      payroll: Math.round(payroll * 100) / 100,
+    },
+  });
+  await log("month", month, "close", null, `місяць ${month} закрито`);
+  done(`/payroll?month=${month}#close`);
+}
+
+/** Відкрити місяць знову (якщо знайшли помилку). Нарахування за км і листи цього місяця прибираються. */
+export async function reopenMonth(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const month = req(form, "month");
+  for (const m of (await store.all("month_closes")).filter((x) => x.month === month)) await store.remove("month_closes", m.id);
+  for (const p of (await store.all("payslips")).filter((x) => x.month === month)) await store.remove("payslips", p.id);
+  for (const e of (await store.all("driver_ledger")).filter((x) => x.kind === "km_pay" && x.source === "auto" && monthOf(x.on_date) === month))
+    await store.remove("driver_ledger", e.id);
+  await log("month", month, "close", "закрито", "відкрито знову");
+  done(`/payroll?month=${month}#close`);
+}
+
+/** Демо: подивитися програму очима водія. */
+export async function previewAsDriver(form: FormData) {
+  if (supabaseConfigured()) return;
+  await setPreviewDriver(str(form, "driver_id"));
+  redirect(str(form, "driver_id") ? "/me" : "/");
+}
+
+/** Водій вносить пробіг своєї фури. */
+export async function driverOdometer(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const id = req(form, "vehicle_id");
+  const v = (await store.all("vehicles")).find((x) => x.id === id);
+  if (!v || (v.current_driver_id !== me.driverId && v.second_driver_id !== me.driverId)) fail("Це не ваша фура");
+  const km = num(form, "odometer_km");
+  if (km === null || (v.odometer_km && km < v.odometer_km - 50)) fail("Перевірте пробіг: він менший за попередній");
+  await store.update("vehicles", id, { odometer_km: Math.round(km) });
+  await log("vehicle", id, "odometer_km", v.odometer_km?.toString() ?? null, Math.round(km).toString());
+  done("/me?sent=km");
 }

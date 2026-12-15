@@ -1,0 +1,158 @@
+import Link from "next/link";
+import { addLedgerEntry, decideLedger } from "@/lib/actions";
+import { formatDate, vehicleName } from "@/lib/domain";
+import { EXPENSE_CATEGORY } from "@/lib/labels";
+import { counts, LEDGER_KIND, type PayslipDraft } from "@/lib/payroll";
+import type { Driver, LedgerEntry, LedgerKind, Vehicle } from "@/lib/types";
+import { Badge } from "./ui";
+
+export const uah = (n: number) =>
+  `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("uk-UA", { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })} ₴`;
+
+const SOURCE: Record<LedgerEntry["source"], string> = { admin: "адмін", driver: "водій у кабінеті", telegram: "водій у Telegram", auto: "програма" };
+
+/** Запис водія, що чекає на рішення: чотири кнопки, як у Telegram. */
+export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driver?: Driver; vehicles: Vehicle[]; back: string }) {
+  return (
+    <form action={decideLedger} className="rounded-2xl border border-amber-200 bg-amber-50/50 p-3 text-sm">
+      <input type="hidden" name="id" value={e.id} />
+      <input type="hidden" name="back" value={back} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold">
+            {driver ? <Link href={`/drivers/${driver.id}?tab=pay`} className="hover:underline">{driver.full_name}</Link> : "Водій"} заплатив{" "}
+            <span className="tabular-nums">{uah(Number(e.amount))}</span>
+          </div>
+          <div className="text-xs text-zinc-600">
+            {formatDate(e.on_date)} · {e.description ?? "без опису"} · {SOURCE[e.source]}
+            {e.payer === "driver" && <b> · водій пише: за мій рахунок</b>}
+          </div>
+        </div>
+        {e.receipt_path ? (
+          <a href={`/files/${e.receipt_path}`} target="_blank" className="chip">📎 чек</a>
+        ) : (
+          <Badge tone="bg-zinc-200 text-zinc-700">без чека</Badge>
+        )}
+      </div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <input name="amount" defaultValue={e.amount} inputMode="decimal" className="field py-1.5" aria-label="Сума" />
+        <select name="vehicle_id" defaultValue={e.vehicle_id ?? ""} className="field py-1.5" aria-label="Машина">
+          <option value="">— без машини —</option>
+          {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
+        </select>
+        <select name="category" defaultValue="other" className="field py-1.5" aria-label="Категорія витрати">
+          {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button name="decision" value="company" className="btn py-1.5 text-xs">✅ За рахунок фірми</button>
+        <button name="decision" value="driver" className="btn-ghost py-1.5 text-xs">👤 За рахунок водія</button>
+        <input name="reason" placeholder="причина, якщо відхилити" className="field w-44 py-1.5 text-xs" />
+        <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">✕ Відхилити</button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-zinc-500">«За рахунок фірми» = витрата на фуру і + водію до виплати. «За рахунок водія» = лишається в історії, грошей не рухає.</p>
+    </form>
+  );
+}
+
+/** Історія рахунку водія: кожен запис, хто вніс, хто затвердив. */
+export function LedgerList({ entries, vehicles }: { entries: LedgerEntry[]; vehicles: Map<string, Vehicle> }) {
+  if (!entries.length) return <p className="py-6 text-center text-sm text-zinc-400">Записів ще немає</p>;
+  return (
+    <ul className="divide-y divide-zinc-100 text-sm">
+      {entries.map((e) => (
+        <li key={e.id} className={`flex justify-between gap-3 py-2 ${counts(e) ? "" : "opacity-60"}`}>
+          <span className="min-w-0">
+            <span className="text-xs text-zinc-500">{formatDate(e.on_date)} · </span>
+            <b className="font-medium">{LEDGER_KIND[e.kind].label}</b>
+            {e.description && <span className="text-zinc-600"> · {e.description}</span>}
+            {e.vehicle_id && <span className="text-xs text-zinc-500"> · {vehicleName(vehicles.get(e.vehicle_id))}</span>}
+            <span className="ml-1 inline-flex gap-1 align-middle">
+              {e.status === "pending" && <Badge tone="bg-amber-100 text-amber-800">чекає</Badge>}
+              {e.status === "rejected" && <Badge tone="bg-zinc-200 text-zinc-600">відхилено{e.reject_reason ? `: ${e.reject_reason}` : ""}</Badge>}
+              {e.kind === "reimburse" && e.payer === "driver" && e.status === "approved" && <Badge tone="bg-zinc-200 text-zinc-600">за рахунок водія</Badge>}
+              {e.receipt_path && <a href={`/files/${e.receipt_path}`} target="_blank" className="text-xs text-sky-700 underline">чек</a>}
+            </span>
+            <span className="block text-[11px] text-zinc-400">
+              вніс: {SOURCE[e.source]}{e.created_by ? ` (${e.created_by})` : ""}
+              {e.decided_by && e.source !== "admin" ? ` · вирішив ${e.decided_by}` : ""}
+            </span>
+          </span>
+          <span className={`shrink-0 font-medium tabular-nums ${e.amount < 0 ? "text-rose-700" : "text-emerald-700"}`}>{e.amount > 0 ? "+" : ""}{uah(Number(e.amount))}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const ADMIN_KINDS: LedgerKind[] = ["bonus", "advance", "deduction", "reimburse", "correction"];
+
+export function AddLedgerForm({ driver, vehicles, back }: { driver: Driver; vehicles: Vehicle[]; back: string }) {
+  return (
+    <form action={addLedgerEntry} className="grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="driver_id" value={driver.id} />
+      <input type="hidden" name="back" value={back} />
+      <div>
+        <label className="label">Що це</label>
+        <select name="kind" className="field">
+          {ADMIN_KINDS.map((k) => <option key={k} value={k}>{LEDGER_KIND[k].sign > 0 ? "＋ " : LEDGER_KIND[k].sign < 0 ? "− " : "± "}{LEDGER_KIND[k].label}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="label">Сума, ₴</label>
+        <input name="amount" inputMode="decimal" required className="field" placeholder="напр. 600" />
+      </div>
+      <div>
+        <label className="label">Машина</label>
+        <select name="vehicle_id" className="field" defaultValue={vehicles.find((v) => v.current_driver_id === driver.id || v.second_driver_id === driver.id)?.id ?? ""}>
+          <option value="">— без машини —</option>
+          {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="label">Дата</label>
+        <input name="on_date" type="date" className="field" />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="label">Опис</label>
+        <input name="description" className="field" placeholder="напр. мийка фури, аванс на дорогу, штраф" />
+      </div>
+      <div>
+        <label className="label">Чек (необов&apos;язково)</label>
+        <input name="receipt" type="file" accept="image/*,application/pdf" className="field" />
+      </div>
+      <div>
+        <label className="label">Категорія витрати фури</label>
+        <select name="category" defaultValue="other" className="field">
+          {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </div>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" name="also_expense" className="size-4" /> Це ще й витрата фури (мийка, ремонт, запчастина, яку оплатив водій)
+      </label>
+      <div className="sm:col-span-2"><button className="btn">Записати</button></div>
+    </form>
+  );
+}
+
+/** Розрахунковий лист. */
+export function PayslipTable({ p }: { p: Pick<PayslipDraft, "opening" | "lines" | "plus" | "minus" | "closing"> }) {
+  return (
+    <table className="w-full text-sm">
+      <tbody className="divide-y divide-zinc-100">
+        <tr><td className="py-1.5 text-zinc-500" colSpan={2}>Залишок з минулих місяців</td><td className="py-1.5 text-right tabular-nums">{uah(p.opening)}</td></tr>
+        {p.lines.map((l, i) => (
+          <tr key={i}>
+            <td className="py-1.5 pr-2 text-xs whitespace-nowrap text-zinc-500">{formatDate(l.date)}</td>
+            <td className="py-1.5">{LEDGER_KIND[l.kind].label}<span className="text-zinc-500"> · {l.description}</span></td>
+            <td className={`py-1.5 text-right tabular-nums ${l.amount < 0 ? "text-rose-700" : ""}`}>{l.amount > 0 ? "+" : ""}{uah(l.amount)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot className="border-t-2 border-zinc-200">
+        <tr><td colSpan={2} className="pt-2 text-zinc-500">Плюси / мінуси за місяць</td><td className="pt-2 text-right text-xs tabular-nums">+{uah(p.plus)} / {uah(p.minus)}</td></tr>
+        <tr className="text-base font-semibold"><td colSpan={2} className="py-1">{p.closing >= 0 ? "До виплати водію" : "Водій винен фірмі"}</td><td className="py-1 text-right tabular-nums">{uah(Math.abs(p.closing))}</td></tr>
+      </tfoot>
+    </table>
+  );
+}

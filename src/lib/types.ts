@@ -56,6 +56,10 @@ export interface Driver {
   status: DriverStatus;
   pay_note: string | null;
   notes: string | null;
+  /** Ставка водія, грн за км з акту. */
+  km_rate?: number | null;
+  /** Пошта для входу в кабінет водія. */
+  email?: string | null;
 }
 
 export type DocumentOwner = "vehicle" | "driver";
@@ -197,7 +201,7 @@ export interface Handover {
 
 export interface ChangeLog {
   id: string;
-  entity: "vehicle" | "driver" | "rate" | "act";
+  entity: "vehicle" | "driver" | "rate" | "act" | "ledger" | "month";
   entity_id: string;
   field: string;
   old_value: string | null;
@@ -253,4 +257,75 @@ export interface InboxMail {
   files: { name: string; path: string | null }[];
   act_ids: string[];
   note: string | null;
+}
+
+// ---------- рахунок водія і зарплата ----------
+
+export type LedgerKind =
+  | "km_pay" // нараховано за км (при закритті місяця)
+  | "reimburse" // водій заплатив за фірму
+  | "bonus" // доплата, премія, мийка за рахунок фірми
+  | "advance" // видано аванс чи готівку на дорогу
+  | "deduction" // штраф, ремонт з вини водія
+  | "payout" // виплачено зарплату
+  | "correction"; // виправлення помилки (+ чи −)
+
+export type LedgerStatus = "pending" | "approved" | "rejected";
+
+/** Один запис у рахунку водія. amount > 0 — фірма винна водію, < 0 — водій отримав чи винен. */
+export interface LedgerEntry {
+  id: string;
+  driver_id: string;
+  vehicle_id: string | null;
+  on_date: string;
+  kind: LedgerKind;
+  amount: number;
+  currency: string;
+  description: string | null;
+  status: LedgerStatus;
+  /** Для «водій заплатив»: за чий рахунок вирішив адмін. */
+  payer: "company" | "driver" | null;
+  receipt_path: string | null;
+  /** Витрата фури, створена з цього запису. */
+  expense_id: string | null;
+  source: "admin" | "driver" | "telegram" | "auto";
+  created_by: string | null;
+  created_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  reject_reason: string | null;
+}
+
+export interface PayslipLine {
+  date: string;
+  kind: LedgerKind;
+  description: string;
+  amount: number;
+}
+
+/** Розрахунковий лист: знімок на момент закриття місяця, потім не змінюється. */
+export interface Payslip {
+  id: string;
+  driver_id: string;
+  month: string;
+  currency: string;
+  km: number;
+  km_rate: number | null;
+  km_pay: number;
+  opening: number;
+  plus: number;
+  minus: number;
+  closing: number;
+  lines: PayslipLine[];
+  closed_at: string;
+  closed_by: string | null;
+}
+
+/** Закритий місяць: цифри зафіксовано, нові записи йдуть у наступний. */
+export interface MonthClose {
+  id: string;
+  month: string;
+  closed_at: string;
+  closed_by: string | null;
+  summary: { revenue: number; expenses: number; no_document: number; debts: number; payroll: number };
 }

@@ -1,12 +1,14 @@
 import writeExcelFile from "write-excel-file/node";
 import { NextResponse } from "next/server";
 import { loadAll } from "@/lib/data";
+import { requireAdmin } from "@/lib/session";
 import { buildReport, REPORTS, type ReportId } from "@/lib/reports";
 
 export const dynamic = "force-dynamic";
 
 /** Будь-який звіт у вигляді Excel-файлу: кожна таблиця — окремий аркуш. */
 export async function GET(req: Request, ctx: RouteContext<"/export/[report]">) {
+  await requireAdmin();
   const { report } = await ctx.params;
   if (!(report in REPORTS)) return new NextResponse("Невідомий звіт", { status: 404 });
   const url = new URL(req.url);

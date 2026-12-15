@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { loadAll } from "@/lib/data";
+import { requireAdmin } from "@/lib/session";
 import { formatDate } from "@/lib/domain";
 import { buildReport, REPORTS, type CellValue, type ReportId } from "@/lib/reports";
 
@@ -14,6 +15,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
   const { report } = await params;
   if (!(report in REPORTS)) notFound();
   const sp = await searchParams;
+  await requireAdmin();
   const d = await loadAll();
   const r = buildReport(report as ReportId, d, { month: typeof sp.month === "string" ? sp.month : undefined });
   return (

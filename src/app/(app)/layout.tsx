@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { getRole } from "@/lib/session";
 import { BottomNav, MobileExtraNav, SideNav } from "@/components/nav";
 import { logout, setDirection, setTheme } from "@/lib/actions";
 import { buildAlerts } from "@/lib/alerts";
@@ -24,9 +26,10 @@ function Logo() {
 }
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
+  if ((await getRole()).role === "driver") redirect("/me");
   const data = await loadAll();
   const { direction, directions, mode, user } = data;
-  const urgent = buildAlerts(data).length;
+  const urgent = buildAlerts(data).filter((a) => a.level !== "info").length;
   const theme = (await cookies()).get("kt_theme")?.value ?? "system";
   const next = THEMES[(THEMES.findIndex((t) => t.id === theme) + 1) % THEMES.length];
   const current = THEMES.find((t) => t.id === theme) ?? THEMES[2];

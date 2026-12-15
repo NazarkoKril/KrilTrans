@@ -14,6 +14,9 @@ import type {
   Handover,
   Income,
   KmRate,
+  LedgerEntry,
+  MonthClose,
+  Payslip,
   Vehicle,
   VehicleStatus,
 } from "./types";
@@ -45,8 +48,10 @@ export function buildDemoData() {
     telegram_chat_id: null,
     direction_id: i === 14 || i === 15 ? "eu" : "np",
     status: i >= 16 ? "working" : driverStatuses[i % driverStatuses.length],
-    pay_note: i % 2 ? "2,2 грн за закритий км" : "Фіксована ставка + добові",
+    pay_note: i % 2 ? "2,2 грн за закритий км" : "2,5 грн за км + добові",
     notes: null,
+    km_rate: i === 14 || i === 15 ? null : i % 2 ? 2.2 : 2.5,
+    email: null,
   }));
 
   const codes = ["3031", "4417", "5520", "1208", "7733", "2690", "8812", "3305", "6147", "9021", "1576", "4888", "7402", "5639", "0915", "2274"];
@@ -367,6 +372,29 @@ export function buildDemoData() {
     { id: "l6", entity: "rate", entity_id: "np", field: "rate", old_value: null, new_value: "23 UAH/км для AA 5520 TP з 01.10.2026", changed_by: null, at: "2026-10-01T09:00:00Z" },
   ];
 
+  // Рахунки водіїв: штраф з зарплати, аванси, борг з минулого місяця і два записи, що чекають на погодження.
+  const now = new Date().toISOString();
+  const L = (p: Partial<LedgerEntry> & Pick<LedgerEntry, "id" | "driver_id" | "kind" | "amount" | "on_date">): LedgerEntry => ({
+    vehicle_id: null, currency: "UAH", description: null, status: "approved", payer: null, receipt_path: null, expense_id: null,
+    source: "admin", created_by: null, created_at: now, decided_by: null, decided_at: now, reject_reason: null, ...p,
+  });
+  const fine = expenses.find((e) => e.deduct_from_driver);
+  const t1 = trucks[1], t2 = trucks[2], t0d = trucks[0];
+  const ledger: LedgerEntry[] = [
+    ...(fine?.driver_id ? [L({ id: "lg-fine", driver_id: fine.driver_id, vehicle_id: fine.vehicle_id, on_date: fine.spent_on, kind: "deduction", amount: -1_700, description: "Штраф: Штраф за перевищення", expense_id: fine.id })] : []),
+    ...(t0d.current_driver_id ? [
+      L({ id: "lg-a1", driver_id: t0d.current_driver_id, vehicle_id: t0d.id, on_date: addDays(monthStart, 3), kind: "advance", amount: -5_000, description: "Аванс готівкою" }),
+      L({ id: "lg-old", driver_id: t0d.current_driver_id, vehicle_id: t0d.id, on_date: addDays(monthStart, -10), kind: "deduction", amount: -2_400, description: "Ремонт дзеркала з вини водія" }),
+      L({ id: "lg-b1", driver_id: t0d.current_driver_id, vehicle_id: t0d.id, on_date: addDays(monthStart, 7), kind: "bonus", amount: 600, description: "Мийка фури за рахунок фірми" }),
+    ] : []),
+    ...(t1.current_driver_id ? [
+      L({ id: "lg-p1", driver_id: t1.current_driver_id, vehicle_id: t1.id, on_date: addDays(today, -1), kind: "reimburse", amount: 600, description: "Мийка", status: "pending", source: "driver", decided_at: null }),
+    ] : []),
+    ...(t2.current_driver_id ? [
+      L({ id: "lg-p2", driver_id: t2.current_driver_id, vehicle_id: t2.id, on_date: today, kind: "reimburse", amount: 450, description: "Лампа фари H7", status: "pending", source: "telegram", decided_at: null }),
+    ] : []),
+  ];
+
   return {
     directions,
     drivers,
@@ -383,5 +411,8 @@ export function buildDemoData() {
     calendar_events: events,
     reminder_log: [] as { document_id: string; stage: number }[],
     vehicle_direction_history: [] as Record<string, unknown>[],
+    driver_ledger: ledger,
+    payslips: [] as Payslip[],
+    month_closes: [] as MonthClose[],
   };
 }
