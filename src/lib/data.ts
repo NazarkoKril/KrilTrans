@@ -60,7 +60,10 @@ export const loadAll = cache(async () => {
     actLines: actLines.sort((a, b) => a.n - b.n),
     /** Листи з пошти, найновіші зверху. */
     inbox: inbox.sort((a, b) => (a.received_at < b.received_at ? 1 : -1)),
-    events,
+    /** Події календаря; відхилені запити водіїв не показуються. */
+    events: events.filter((e) => e.status !== "rejected"),
+    /** Усі події разом з відхиленими запитами (для кабінету водія). */
+    allEvents: events,
     /** Рахунки водіїв, новіші зверху. */
     ledger: ledger.sort((a, b) => (a.on_date === b.on_date ? (a.created_at < b.created_at ? 1 : -1) : a.on_date < b.on_date ? 1 : -1)),
     payslips,

@@ -9,7 +9,7 @@ import type { ExpenseCategory } from "@/lib/types";
 
 const MODES = [
   { id: "expense", label: "Витрата", icon: "₴", hint: "сума, фура, чек" },
-  { id: "km", label: "Пробіг", icon: "⏱", hint: "цифра з одометра" },
+  { id: "km", label: "Пробіг", icon: "⏱", hint: "лише цифра" },
   { id: "file", label: "Рахунок", icon: "📄", hint: "PDF чи фото рахунку" },
 ] as const;
 
@@ -94,10 +94,6 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           <div>
             <label className="label">Пробіг на одометрі, км</label>
             <input name="odometer_km" inputMode="numeric" required placeholder="452 300" className="field py-3 text-center text-3xl font-semibold tabular-nums" />
-          </div>
-          <div>
-            <label className="label">Фото одометра (необов&apos;язково)</label>
-            <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
           </div>
           <button className="btn w-full py-3 text-base">Зберегти пробіг</button>
         </form>

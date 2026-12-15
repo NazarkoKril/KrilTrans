@@ -121,8 +121,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                     g.list.map((e) => (
                       <li key={e.id}>
                         <details className="group">
-                          <summary className={`cursor-pointer list-none rounded-md px-1.5 py-1 text-xs ${EVENT_KIND[e.kind].tone} ${e.done ? "line-through opacity-60" : ""}`}>
-                            <div className="font-medium">{e.title}</div>
+                          <summary className={`cursor-pointer list-none rounded-md px-1.5 py-1 text-xs ${EVENT_KIND[e.kind].tone} ${e.done ? "line-through opacity-60" : ""} ${e.status === "pending" ? "border border-dashed border-current opacity-70" : ""}`}>
+                            <div className="font-medium">{e.title}{e.status === "pending" && " · чекає"}</div>
                             <div className="opacity-80">{who(e.vehicle_id, e.driver_id)}</div>
                           </summary>
                           <div className="mt-1 space-y-2 rounded-md border border-zinc-200 bg-white p-2 text-xs">

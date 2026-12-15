@@ -1728,7 +1728,6 @@ export async function checkInFinish(form: FormData) {
   if (!truck) fail("За вами не закріплено фуру");
   const km = num(form, "odometer_km");
   if (km === null || (truck.odometer_km && km < truck.odometer_km - 50)) fail("Перевірте пробіг: він менший за попередній");
-  const photo = await saveReceipt(form, "photo");
   const ok = new Set((str(form, "ok") ?? "").split(",").filter(Boolean));
   await store.update("vehicles", truck.id, { odometer_km: Math.round(km) });
   await log("vehicle", truck.id, "odometer_km", truck.odometer_km?.toString() ?? null, Math.round(km).toString());
@@ -1741,8 +1740,99 @@ export async function checkInFinish(form: FormData) {
     odometer_km: Math.round(km),
     checklist: Object.fromEntries(Object.keys(HANDOVER_CHECKS).map((k) => [k, ok.has(k)])),
     notes: "Водій прийняв машину в кабінеті",
-    media: photo ? [{ path: photo, kind: "photo" }] : [],
+    media: [],
   });
   await store.update("drivers", me.driverId, { checked_in_at: new Date().toISOString(), requested_vehicle_id: null });
   done("/me?sent=checkin");
+}
+
+// ---------- водій: відпустка і передача машини ----------
+
+/** Водій просить відпустку: з — по і причина. Адмін погоджує, тоді вона з'являється в календарі. */
+export async function driverVacationRequest(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const from = req(form, "from");
+  const to = req(form, "to");
+  if (to < from) fail("Дата «по» раніша за «з»");
+  if (from < todayKyiv()) fail("Відпустку можна попросити лише наперед");
+  const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
+  await store.insert("calendar_events", {
+    kind: "vacation", title: "Відпустка", vehicle_id: null, driver_id: me.driverId, starts_on: from, ends_on: to,
+    original_starts_on: null, done: false, notes: str(form, "reason"), status: "pending",
+  });
+  await notifyAdmins(`🏖 ${tgEscape(driver?.full_name ?? "Водій")} просить відпустку ${formatDate(from)} – ${formatDate(to)}.`);
+  done("/me?sent=vacation");
+}
+
+/** Адмін погоджує чи відмовляє у відпустці. */
+export async function decideVacation(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const ok = str(form, "decision") === "approve";
+  await store.update("calendar_events", id, { status: ok ? "approved" : "rejected" });
+  const e = (await store.all("calendar_events")).find((x) => x.id === id);
+  if (e?.driver_id) await log("driver", e.driver_id, "vacation", null, `${ok ? "погоджено" : "відмовлено"}: ${formatDate(e.starts_on)} – ${formatDate(e.ends_on)}`);
+  done(str(form, "back") ?? "/calendar");
+}
+
+/**
+ * Водій передає машину: кому, коли, пробіг (лише цифра), огляд.
+ * Екіпаж зміниться, коли адмін підтвердить.
+ */
+export async function driverHandover(form: FormData) {
+  const me = await requireDriver();
+  const store = await getStore();
+  const vehicles = await store.all("vehicles");
+  const { truck } = unitsOfDriver(vehicles, me.driverId);
+  if (!truck) fail("За вами не закріплено фуру");
+  const km = num(form, "odometer_km");
+  if (km === null) fail("Впишіть пробіг цифрами");
+  if (truck.odometer_km && km < truck.odometer_km - 50) fail("Перевірте пробіг: він менший за попередній");
+  const to = str(form, "to_driver_id");
+  const checklist = Object.fromEntries(Object.keys(HANDOVER_CHECKS).map((k) => [k, form.get(`check_${k}`) === "on"]));
+  await store.insert("handovers", {
+    vehicle_id: truck.id,
+    trailer_id: truck.trailer_id,
+    handed_on: str(form, "date") ?? todayKyiv(),
+    from_driver_ids: [me.driverId],
+    to_driver_ids: to ? [to] : [],
+    odometer_km: Math.round(km),
+    checklist,
+    notes: str(form, "notes"),
+    media: [],
+    status: "pending",
+    requested_by: me.driverId,
+  });
+  const drivers = await store.all("drivers");
+  const name = (id: string | null) => drivers.find((x) => x.id === id)?.full_name;
+  await notifyAdmins(`🔁 ${tgEscape(name(me.driverId) ?? "Водій")} передає ${tgEscape(truck.plate)}${to ? ` водію ${tgEscape(name(to) ?? "")}` : ""}. Пробіг ${Math.round(km)} км. Підтвердіть у програмі.`);
+  done("/me?sent=handover");
+}
+
+/** Адмін підтверджує передачу від водія: міняється екіпаж і пробіг. */
+export async function decideHandover(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const h = (await store.all("handovers")).find((x) => x.id === id);
+  if (!h) fail("Передачу не знайдено");
+  if (str(form, "decision") !== "approve") {
+    await store.update("handovers", id, { status: "rejected" });
+    done(str(form, "back") ?? "/alerts");
+  }
+  await store.update("handovers", id, { status: "done" });
+  const v = (await store.all("vehicles")).find((x) => x.id === h.vehicle_id);
+  if (!v) fail("Машину не знайдено");
+  const leaving = new Set(h.from_driver_ids);
+  const stay = crewOf(v).filter((x) => !leaving.has(x));
+  const crew = [...stay, ...h.to_driver_ids].slice(0, 2);
+  const f = new FormData();
+  f.set("id", v.id);
+  f.set("current_driver_id", crew[0] ?? "");
+  f.set("second_driver_id", crew[1] ?? "");
+  if (h.odometer_km) f.set("odometer_km", String(h.odometer_km));
+  await updateCrew(f);
+  done(str(form, "back") ?? `/fleet/${v.id}?tab=handovers`);
 }

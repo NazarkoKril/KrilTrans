@@ -279,6 +279,7 @@ export function buildDemoData() {
     { id: "c9", kind: "repair", title: "Заміна зчеплення", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: null, original_starts_on: null, done: false, notes: "Водій каже: пробуксовує на підйомі" },
     { id: "c10", kind: "repair", title: "Травить повітря в пневмосистемі", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: null, original_starts_on: null, done: false, notes: "Шипить біля ресивера, тиск падає за ніч" },
     { id: "c11", kind: "repair", title: "Заміна лівої фари", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: null, original_starts_on: null, done: false, notes: "Фара є на складі" },
+    { id: "c12", kind: "vacation", title: "Відпустка", vehicle_id: null, driver_id: "d4", starts_on: addDays(today, 10), ends_on: addDays(today, 20), original_starts_on: null, done: false, notes: "Весілля брата", status: "pending" },
     { id: "c8", kind: "shift", title: "Зміна екіпажу", vehicle_id: "v15", driver_id: "d15", starts_on: addDays(today, 5), ends_on: null, original_starts_on: null, done: false, notes: null },
   ];
 
@@ -296,6 +297,12 @@ export function buildDemoData() {
       checklist: { tires: true, lights: true, fluids: true, body: true, trailer: true, docs: true, tools: true, clean: true },
       notes: "Без зауважень.",
       media: [],
+    },
+    {
+      id: "h3", vehicle_id: "v5", trailer_id: "t5", handed_on: today,
+      from_driver_ids: ["d5"], to_driver_ids: ["d19"], odometer_km: 512_300,
+      checklist: { tires: true, lights: false, fluids: true, body: true, trailer: true, docs: true, tools: true, clean: true },
+      notes: "Не горить лівий габарит причепа", media: [], status: "pending", requested_by: "d5",
     },
   ];
 

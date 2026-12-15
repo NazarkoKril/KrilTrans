@@ -1,6 +1,5 @@
 import { RigCard } from "@/components/rig-card";
 import { CircleAlert, CircleCheck } from "lucide-react";
-import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { ProblemForm } from "@/components/problems";
 import { checkInCheck, checkInData, checkInFinish, checkInTruck } from "@/lib/actions";
@@ -118,10 +117,6 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
             <input type="hidden" name="ok" value={ok} />
             <h2 className="text-base font-semibold">Пробіг зараз</h2>
             <input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km ? `було ${truck.odometer_km.toLocaleString("uk-UA")}` : "км з одометра"} className="field py-3 text-center text-2xl font-semibold" />
-            <div>
-              <label className="label">Фото одометра</label>
-              <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
-            </div>
             <button className="btn w-full py-3">Прийняти машину</button>
           </form>
         )}

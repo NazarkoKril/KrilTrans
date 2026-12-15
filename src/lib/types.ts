@@ -211,6 +211,9 @@ export interface Handover {
   checklist: Record<string, boolean>;
   notes: string | null;
   media: MediaItem[];
+  /** Передачу оформив водій — чекає, поки адмін підтвердить. Без значення — проведено. */
+  status?: "pending" | "done" | "rejected" | null;
+  requested_by?: string | null;
 }
 
 export interface ChangeLog {
@@ -237,6 +240,8 @@ export interface CalendarEvent {
   original_starts_on: string | null;
   done: boolean;
   notes: string | null;
+  /** Запит водія (відпустка): чекає на рішення адміна. Без значення — затверджено. */
+  status?: "pending" | "approved" | "rejected" | null;
 }
 
 export type InboxStatus = "done" | "review" | "ignored";

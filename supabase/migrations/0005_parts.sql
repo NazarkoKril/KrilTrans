@@ -31,3 +31,14 @@ alter table km_reports add column if not exists card_holder text;
 alter table drivers add column if not exists pay_method text check (pay_method in ('cash', 'card'));
 alter table drivers add column if not exists card_number text;
 alter table drivers add column if not exists card_holder text;
+
+-- Водій просить відпустку і передає машину: адмін підтверджує.
+alter table calendar_events add column if not exists status text check (status in ('pending', 'approved', 'rejected'));
+alter table handovers add column if not exists status text check (status in ('pending', 'done', 'rejected'));
+alter table handovers add column if not exists requested_by uuid references drivers(id) on delete set null;
+create policy "driver_ask_vacation" on calendar_events for insert to authenticated
+  with check (is_driver() and kind = 'vacation' and driver_id = my_driver_id() and status = 'pending');
+create policy "driver_read_own_events" on calendar_events for select to authenticated using (is_driver() and driver_id = my_driver_id());
+create policy "driver_handover_request" on handovers for insert to authenticated
+  with check (is_driver() and status = 'pending' and requested_by = my_driver_id()
+    and vehicle_id in (select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)));

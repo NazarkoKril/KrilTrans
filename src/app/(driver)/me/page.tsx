@@ -1,5 +1,5 @@
 import { RigCard } from "@/components/rig-card";
-import { Banknote, CircleAlert, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
+import { ArrowRightLeft, Banknote, CircleAlert, Palmtree, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
@@ -7,7 +7,8 @@ import { TireLegend, TireScheme } from "@/components/tire-scheme";
 import { ProblemForm, ProblemItem } from "@/components/problems";
 import { WheelInfo } from "@/components/wheel-info";
 import { CheckIn } from "./check-in";
-import { driverAttachReceipt, driverKmReport, driverOdometer, driverReportPayment, reportTire } from "@/lib/actions";
+import { driverAttachReceipt, driverHandover, driverKmReport, driverOdometer, driverReportPayment, driverVacationRequest, reportTire } from "@/lib/actions";
+import { HANDOVER_CHECKS } from "@/lib/labels";
 import { wheelPositions } from "@/lib/tires";
 import { loadAll } from "@/lib/data";
 import { daysBetween, formatDate, vehicleName } from "@/lib/domain";
@@ -27,6 +28,8 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
   if (step) return <CheckIn step={step} driver={x} truck={truck} trailer={trailer} d={d} ok={typeof sp.ok === "string" ? sp.ok : ""} />;
   const myProblems = d.problems.filter((p) => p.status === "open" && (p.driver_id === x.id || (truck && p.vehicle_id === truck.id)));
   const waitingReceipt = d.ledger.filter((e) => e.driver_id === x.id && e.no_receipt === "later" && !e.receipt_path && e.status !== "rejected");
+  const myVacations = d.allEvents.filter((e) => e.kind === "vacation" && e.driver_id === x.id && e.ends_on && e.ends_on >= d.today).slice(0, 4);
+  const myHandover = d.handovers.find((h) => h.status === "pending" && h.requested_by === x.id);
   const myKm = d.kmReports.filter((r) => r.driver_id === x.id).slice(0, 5);
   const month = d.today.slice(0, 7);
   const p = draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports });
@@ -56,6 +59,8 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
             receipt: "✓ Чек додано.",
             kmreport: "✓ Км надіслано. Чекає на затвердження адміна.",
             checkin: "✓ Машину прийнято. Гарної дороги!",
+            vacation: "✓ Запит на відпустку надіслано. Відповідь побачите тут.",
+            handover: "✓ Передачу надіслано адміну. Екіпаж зміниться, коли він підтвердить.",
           }[String(sp.sent)] ?? "✓ Надіслано. Чекає на затвердження адміна, відповідь побачите тут."}
         </p>
       )}
@@ -67,6 +72,67 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
           {myProblems.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back="/me" />)}
         </section>
       )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <details className="tile p-4">
+          <summary className="flex cursor-pointer list-none items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-2xl bg-violet-100 text-violet-700"><Palmtree className="size-5" /></span>
+            <span><span className="block font-semibold">Попросити відпустку</span><span className="block text-xs text-zinc-500">{myVacations.find((e) => e.status === "pending") ? "є запит, чекає відповіді" : "з якого по яке число"}</span></span>
+          </summary>
+          <form action={driverVacationRequest} className="mt-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="label">З</label><input name="from" type="date" required min={d.today} className="field" /></div>
+              <div><label className="label">По</label><input name="to" type="date" required min={d.today} className="field" /></div>
+            </div>
+            <input name="reason" placeholder="Причина (необов'язково)" className="field" />
+            <button className="btn w-full">Надіслати запит</button>
+          </form>
+          {myVacations.length > 0 && (
+            <ul className="mt-3 space-y-1 text-xs">
+              {myVacations.map((e) => (
+                <li key={e.id} className="flex justify-between gap-2">
+                  <span>{formatDate(e.starts_on)} – {formatDate(e.ends_on)}</span>
+                  <span className={e.status === "pending" ? "text-amber-600" : e.status === "rejected" ? "text-rose-600" : "text-emerald-600"}>{e.status === "pending" ? "чекає" : e.status === "rejected" ? "відмовлено" : "погоджено"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+
+        {truck && (
+          <details className="tile p-4">
+            <summary className="flex cursor-pointer list-none items-center gap-3">
+              <span className="grid size-10 place-items-center rounded-2xl bg-amber-100 text-amber-700"><ArrowRightLeft className="size-5" /></span>
+              <span><span className="block font-semibold">Передати машину</span><span className="block text-xs text-zinc-500">{myHandover ? "чекає підтвердження адміна" : "іншому водію: пробіг і огляд"}</span></span>
+            </summary>
+            {myHandover ? (
+              <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Передачу {truck.plate} {formatDate(myHandover.handed_on)} надіслано. Чекає, поки адмін підтвердить.</p>
+            ) : (
+              <form action={driverHandover} className="mt-3 space-y-2">
+                <div>
+                  <label className="label">Кому</label>
+                  <select name="to_driver_id" defaultValue="" className="field">
+                    <option value="">Ще не знаю — адмін вирішить</option>
+                    {d.drivers.filter((y) => y.id !== x.id && y.status !== "inactive").map((y) => <option key={y.id} value={y.id}>{y.full_name}</option>)}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><label className="label">Коли</label><input name="date" type="date" defaultValue={d.today} className="field" /></div>
+                  <div><label className="label">Пробіг, км</label><input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km?.toLocaleString("uk-UA") ?? "км"} className="field tabular-nums" /></div>
+                </div>
+                <fieldset className="grid grid-cols-2 gap-1.5 text-sm">
+                  <legend className="label">Огляд: зніміть галочку, де щось не так</legend>
+                  {Object.entries(HANDOVER_CHECKS).map(([k, l]) => (
+                    <label key={k} className="flex items-center gap-2"><input type="checkbox" name={`check_${k}`} defaultChecked className="size-4 accent-emerald-600" /> {l}</label>
+                  ))}
+                </fieldset>
+                <input name="notes" placeholder="Зауваження: подряпина, що зламано…" className="field" />
+                <button className="btn w-full">Передати</button>
+              </form>
+            )}
+          </details>
+        )}
+      </div>
 
       {truck && (
         <details className="tile p-4" open={sp.problem === "1"}>

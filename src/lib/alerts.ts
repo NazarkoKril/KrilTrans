@@ -6,6 +6,7 @@ import type {
   Driver,
   Expense,
   InboxMail,
+  Handover,
   KmReport,
   LedgerEntry,
   Tire,
@@ -118,6 +119,7 @@ export interface AlertInput {
   tireEvents?: TireEvent[];
   problems?: VehicleProblem[];
   kmReports?: KmReport[];
+  handovers?: Handover[];
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
@@ -177,6 +179,27 @@ export function buildAlerts(d: AlertInput): Alert[] {
       group: "Погодження",
       title: `${drById.get(r.driver_id)?.full_name ?? "Водій"}: ${Number(r.km).toLocaleString("uk-UA")} км зі скріну`,
       detail: `за ${r.month}${r.note ? ` · ${r.note}` : ""}`,
+      href: "/payroll#approvals",
+    });
+  }
+
+  for (const e of d.events.filter((x) => x.status === "pending")) {
+    out.push({
+      id: `vac-${e.id}`,
+      level: "warn",
+      group: "Погодження",
+      title: `${drById.get(e.driver_id ?? "")?.full_name ?? "Водій"} просить відпустку`,
+      detail: `${formatDate(e.starts_on)} – ${formatDate(e.ends_on)}${e.notes ? ` · ${e.notes}` : ""}`,
+      href: "/payroll#approvals",
+    });
+  }
+  for (const h of (d.handovers ?? []).filter((x) => x.status === "pending")) {
+    out.push({
+      id: `ho-${h.id}`,
+      level: "warn",
+      group: "Погодження",
+      title: `Водій передає ${vehicleName(vById.get(h.vehicle_id))}`,
+      detail: `${h.from_driver_ids.map((x) => drById.get(x)?.full_name).join(", ")} → ${h.to_driver_ids.map((x) => drById.get(x)?.full_name).join(", ") || "кому — не вказано"} · ${h.odometer_km?.toLocaleString("uk-UA") ?? "—"} км`,
       href: "/payroll#approvals",
     });
   }
