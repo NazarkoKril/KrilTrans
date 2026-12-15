@@ -1,11 +1,14 @@
 import { previewAsDriver, logout } from "@/lib/actions";
 import { supabaseConfigured } from "@/lib/store";
+import { cookies } from "next/headers";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
 
 /** Окремий простий вигляд для водія: лише його кабінет, без меню адміна. */
-export default function DriverLayout({ children }: { children: React.ReactNode }) {
+export default async function DriverLayout({ children }: { children: React.ReactNode }) {
   const demo = !supabaseConfigured();
+  const theme = (await cookies()).get("kt_theme")?.value ?? "system";
   return (
     <div className="min-h-screen">
       {demo && (
@@ -19,9 +22,12 @@ export default function DriverLayout({ children }: { children: React.ReactNode }
           <img src="/icon.svg" alt="" className="size-8 rounded-xl" />
           <span className="text-lg font-semibold tracking-tight">KrilTrans</span>
         </span>
-        {!demo && (
-          <form action={logout}><button className="text-xs text-zinc-500 underline">Вийти</button></form>
-        )}
+        <span className="flex items-center gap-2">
+          <ThemeToggle initial={theme} />
+          {!demo && (
+            <form action={logout}><button className="text-xs text-zinc-500 underline">Вийти</button></form>
+          )}
+        </span>
       </header>
       <main className="mx-auto max-w-xl px-4 pt-5 pb-16">{children}</main>
     </div>

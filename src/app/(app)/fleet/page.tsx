@@ -45,9 +45,9 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
             </Link>
           ))}
         </div>
-        <form className="flex flex-1 flex-wrap gap-2">
+        <form className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-1">
           <input type="hidden" name="tab" value={tab} />
-          <input name="q" defaultValue={q} placeholder="Номер, псевдонім, марка…" className="field max-w-xs" />
+          <input name="q" defaultValue={q} placeholder="Номер, псевдонім, марка…" className="field min-w-0 flex-1 sm:max-w-xs" />
           <select name="status" defaultValue={status ?? ""} className="field w-auto">
             <option value="">Усі статуси</option>
             {Object.entries(VEHICLE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}

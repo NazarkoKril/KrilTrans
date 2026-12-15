@@ -1,7 +1,7 @@
 /* Темна тема: шкали кольорів перевертаються (50↔950, 100↔900 …),
    тож усі компоненти автоматично мають правильний контраст.
    Згенеровано з tailwindcss/theme.css. */
-html.dark, html[data-theme="dark"] {
+html.dark {
   color-scheme: dark;
   --color-zinc-50: oklch(14.1% 0.005 285.823);
   --color-zinc-100: oklch(21% 0.006 285.885);
@@ -128,7 +128,7 @@ html.dark, html[data-theme="dark"] {
   --color-black: #fff;
 }
 @media (prefers-color-scheme: dark) {
-  html.theme-system:not([data-theme="light"]) {
+  html.theme-system {
     color-scheme: dark;
   --color-zinc-50: oklch(14.1% 0.005 285.823);
   --color-zinc-100: oklch(21% 0.006 285.885);

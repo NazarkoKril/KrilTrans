@@ -45,14 +45,16 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
           {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button name="decision" value="company_paid" className="btn py-1.5 text-xs">✅ Фірма · компенсовано зараз</button>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <button name="decision" value="company_paid" className="btn py-1.5 text-xs">✅ Фірма · компенсовано</button>
         <button name="decision" value="company" className="btn py-1.5 text-xs">✅ Фірма · до зарплати</button>
-        <button name="decision" value="driver" className="btn-ghost py-1.5 text-xs">👤 За рахунок водія</button>
-        <input name="reason" placeholder="причина, якщо відхилити" className="field w-44 py-1.5 text-xs" />
-        <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">✕ Відхилити</button>
+        <button name="decision" value="driver" className="btn-ghost col-span-2 py-1.5 text-xs sm:col-span-1">👤 За рахунок водія</button>
       </div>
-      <p className="mt-1.5 text-[11px] text-zinc-500">Обидві кнопки «Фірма» записують витрату на фуру. «Компенсовано зараз» = гроші водію вже віддали, до виплати не додається. «До зарплати» = + водію до виплати. «За рахунок водія» = лишається в історії, грошей не рухає.</p>
+      <div className="mt-2 flex gap-2">
+        <input name="reason" placeholder="причина, якщо відхилити" className="field min-w-0 flex-1 py-1.5 text-xs" />
+        <button name="decision" value="reject" className="btn-ghost shrink-0 py-1.5 text-xs text-rose-700">✕ Відхилити</button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-zinc-500">Обидві кнопки «Фірма» записують витрату на фуру. «Компенсовано» = гроші водію вже віддали, до виплати не додається. «До зарплати» = + водію до виплати. «За рахунок водія» = лишається в історії, грошей не рухає.</p>
     </form>
   );
 }

@@ -192,9 +192,9 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
             </div>
           </>
         )}
-        <details className={openProblems.length ? "mt-3" : "tile p-4"}>
-          <summary className="cursor-pointer text-sm font-medium">🔴 Повідомити про проблему{problems.length > openProblems.length ? ` · історія: ${problems.length - openProblems.length}` : ""}</summary>
-          <div className="mt-3 max-w-xl">
+        <details className={openProblems.length ? "mt-3" : "group"}>
+          <summary className={`cursor-pointer text-sm font-medium ${openProblems.length ? "" : "inline-flex rounded-xl px-1 text-rose-700 hover:underline"}`}>＋ Повідомити про проблему{problems.length > openProblems.length ? ` · вирішених раніше: ${problems.length - openProblems.length}` : ""}</summary>
+          <div className={`mt-3 max-w-xl ${openProblems.length ? "" : "tile p-4"}`}>
             <ProblemForm vehicleId={v.id} hasTrailer={isTruck ? Boolean(v.trailer_id) : true} back={`${back}#problems`} />
             <ProblemHistory problems={problems} />
           </div>

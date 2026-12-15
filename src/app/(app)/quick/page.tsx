@@ -40,15 +40,15 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
         {mode && <Link href="/quick" className="text-sm text-zinc-500 underline">інше</Link>}
       </div>
 
-      <div className="mb-5 grid grid-cols-4 gap-2">
+      <div className={`mb-5 grid gap-2 ${mode ? "grid-cols-4" : "grid-cols-2 gap-3"}`}>
         {MODES.map((m) => (
           <Link
             key={m.id}
             href={m.id === "file" ? "/inbox#upload" : `/quick?m=${m.id}${preset ? `&v=${preset}` : ""}`}
-            className={`flex flex-col items-center gap-1 rounded-2xl p-3 text-center transition ${mode === m.id ? "bg-zinc-900 text-white" : "tile hover:bg-zinc-50"}`}
+            className={`flex flex-col items-center text-center transition ${mode ? "gap-1 rounded-2xl p-3" : "gap-2 rounded-3xl p-6"} ${mode === m.id ? "bg-zinc-900 text-white" : "tile hover:bg-zinc-50"}`}
           >
-            <span className="text-2xl leading-none">{m.icon}</span>
-            <span className="text-xs font-semibold">{m.label}</span>
+            <span className={`leading-none ${mode ? "text-2xl" : "text-4xl"}`}>{m.icon}</span>
+            <span className={mode ? "text-xs font-semibold" : "text-sm font-semibold"}>{m.label}</span>
           </Link>
         ))}
       </div>

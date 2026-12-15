@@ -3,17 +3,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getRole } from "@/lib/session";
 import { BottomNav, MobileExtraNav, SideNav } from "@/components/nav";
-import { logout, setDirection, setTheme } from "@/lib/actions";
+import { logout, setDirection } from "@/lib/actions";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { buildAlerts } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
-
-const THEMES = [
-  { id: "light", label: "Світла", icon: "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" },
-  { id: "dark", label: "Темна", icon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" },
-  { id: "system", label: "Як у системі", icon: "M3 5h18v11H3zM8 21h8M12 16v5" },
-];
 
 function Logo() {
   return (
@@ -31,25 +26,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { direction, directions, mode, user } = data;
   const urgent = buildAlerts(data).filter((a) => a.level !== "info").length;
   const theme = (await cookies()).get("kt_theme")?.value ?? "system";
-  const next = THEMES[(THEMES.findIndex((t) => t.id === theme) + 1) % THEMES.length];
-  const current = THEMES.find((t) => t.id === theme) ?? THEMES[2];
   const options = [{ id: "all", name: "Усі", color: "#71717a" }, ...directions];
 
-  const themeButton = (
-    <form action={setTheme}>
-      <button
-        name="theme"
-        value={next.id}
-        data-theme-toggle
-        title={`Тема: ${current.label}. Натисніть, щоб змінити`}
-        className="flex size-9 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-900"
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <path d={current.icon} />
-        </svg>
-      </button>
-    </form>
-  );
+  const themeButton = <ThemeToggle initial={theme} />;
 
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[248px_1fr]">
