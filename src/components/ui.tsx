@@ -5,7 +5,7 @@ import type { Direction } from "@/lib/types";
 
 export function Badge({ tone, children }: { tone: string; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>
       {children}
     </span>
   );

@@ -51,7 +51,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
         </div>
         <Link
           href={onlyProblems ? "/fleet" : "/fleet?problems=1"}
-          className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${onlyProblems ? "bg-rose-600 text-white" : problemCount ? "bg-rose-100 text-rose-700 hover:bg-rose-200" : "bg-zinc-200/70 text-zinc-500"}`}
+          className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-semibold transition ${onlyProblems ? "bg-rose-600 text-white" : problemCount ? "bg-rose-100 text-rose-700 hover:bg-rose-200" : "bg-zinc-200/70 text-zinc-500"}`}
         >
           <CircleAlert className="size-4" /> З проблемами{problemCount ? ` · ${problemCount}` : ""}
         </Link>

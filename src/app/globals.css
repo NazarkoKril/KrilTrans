@@ -164,3 +164,38 @@ summary:active {
     scroll-behavior: auto;
   }
 }
+
+/* Іконки в тексті стоять у рядок з ним, а не над ним. */
+svg.lucide {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: -0.15em;
+}
+
+/* Розгортання: замість системного трикутника — акуратна стрілка праворуч. */
+summary::-webkit-details-marker {
+  display: none;
+}
+summary {
+  list-style: none;
+}
+summary:not(.list-none) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+summary:not(.list-none)::after {
+  content: "";
+  margin-left: auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  opacity: 0.45;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 200ms ease;
+}
+details[open] > summary:not(.list-none)::after {
+  transform: translateY(1px) rotate(-135deg);
+}
