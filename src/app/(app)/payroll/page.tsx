@@ -42,7 +42,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
     { ok: !d.acts.some((a) => a.status === "review"), text: `Акти замовника: ${d.acts.filter((a) => a.status === "review").length || "усі"} ${d.acts.some((a) => a.status === "review") ? "треба перевірити" : "перевірені"}`, href: "/expenses#acts" },
     { ok: !d.inbox.some((m) => m.status === "review"), text: `Вхідні: ${d.inbox.filter((m) => m.status === "review").length || "усі"} ${d.inbox.some((m) => m.status === "review") ? "листів не рознесено" : "рознесені"}`, href: "/inbox" },
     { ok: findDuplicates(d.expenses.filter((e) => inMonth(e.spent_on, month))).length === 0, text: "Дублі чеків перевірені", href: "/alerts#dup" },
-    { ok: true, info: true, text: `Без документів за місяць: ${uah(noDocumentSummary(d.expenses, month).total)}`, href: `/expenses?month=${month}` },
+    { ok: true, info: true, text: `Витрачено без чека за місяць: ${uah(noDocumentSummary(d.expenses, month).total)}`, href: `/expenses?month=${month}` },
     { ok: true, info: true, text: `Борги постачальникам: ${uah(debtsBySupplier(d.expenses).reduce((s, g) => s + (g.currency === "UAH" ? g.total : 0), 0))}`, href: "/expenses#debts" },
   ];
 

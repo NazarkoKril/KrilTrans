@@ -63,7 +63,7 @@ export const FIELD_LABEL: Record<string, string> = {
 };
 
 export const EXPENSE_CATEGORY: Record<ExpenseCategory, string> = {
-  fuel: "Пальне",
+  fuel: "Пальне (лише Європа)",
   repair: "Ремонт",
   parts: "Запчастини",
   tires: "Шини",
@@ -116,3 +116,6 @@ export const DRIVER_DOC_TYPES = [
   "Посвідчення про відрядження / A1",
   "Міжнародне посвідчення водія",
 ];
+
+/** Категорії для вибору у формах. Пальне для Нової пошти закриває замовник, тому його тут немає. */
+export const EXPENSE_CHOICES = Object.entries(EXPENSE_CATEGORY).filter(([k]) => k !== "fuel") as [import("./types").ExpenseCategory, string][];

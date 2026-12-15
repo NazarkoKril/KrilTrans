@@ -21,7 +21,8 @@ function shiftMonth(m: string, delta: number) {
   return d.toISOString().slice(0, 7);
 }
 
-const isFuel = (e: Expense) => e.category === "fuel";
+// Пальне закриває Нова пошта, тому окремо рахуємо шини.
+const isTires = (e: Expense) => e.category === "tires";
 const isRepair = (e: Expense) => e.category === "repair" || e.category === "parts" || e.category === "tires";
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
@@ -100,17 +101,33 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           )}
         </section>
         <section className="tile min-w-0 p-4 sm:p-5">
-          <h2 className="text-base font-semibold">Без документів за {monthName(month)}</h2>
-          <p className="mb-3 text-xs text-zinc-500">Витрати без чека чи рахунку. Тут видно, скільки грошей пішло «поза документами» і з чиїх рук.</p>
-          {noDoc.count === 0 ? <Empty>Усі витрати місяця з документами</Empty> : (
+          <h2 className="text-base font-semibold">Витрачено без чека · {monthName(month)}</h2>
+          <p className="mb-3 text-xs text-zinc-500">
+            Гроші, на які немає ні чека, ні рахунку (напр. водій заплатив готівкою на трасі, чек не дали). Нижче — чиїми грошима платили.
+            Це підказка, щоб такого було менше і щоб знати, скільки готівки пішло без підтвердження.
+          </p>
+          {noDoc.count === 0 ? <Empty>Усі витрати місяця з чеками чи рахунками</Empty> : (
             <>
               <div className="text-3xl font-semibold tracking-tight tabular-nums">{formatMoney(noDoc.total, "UAH")}</div>
-              <div className="mb-2 text-xs text-zinc-500">{noDoc.count} записів</div>
+              <div className="mb-2 text-xs text-zinc-500">{noDoc.count} {noDoc.count === 1 ? "витрата" : noDoc.count < 5 ? "витрати" : "витрат"} без чека</div>
               <ul className="space-y-1 text-sm">
                 {noDoc.byWallet.map(([w, sum]) => (
-                  <li key={w} className="flex justify-between"><span className="text-zinc-600">{w}</span><b className="tabular-nums">{formatMoney(sum, "UAH")}</b></li>
+                  <li key={w} className="flex justify-between"><span className="text-zinc-600">{w === "не вказано" ? "хто платив — не вказано" : w}</span><b className="tabular-nums">{formatMoney(sum, "UAH")}</b></li>
                 ))}
               </ul>
+              <details className="mt-3 text-sm">
+                <summary className="cursor-pointer text-sky-700">Показати, що саме</summary>
+                <ul className="mt-2 divide-y divide-zinc-100">
+                  {noDoc.list.map((e) => (
+                    <li key={e.id} className="flex justify-between gap-3 py-1.5">
+                      <span className="min-w-0 truncate text-zinc-600">
+                        {formatDate(e.spent_on)} · {e.vehicle_id ? d.vehicleById.get(e.vehicle_id)?.plate : "без машини"} · {e.description ?? "—"}
+                      </span>
+                      <b className="shrink-0 tabular-nums">{formatMoney(e.amount, e.currency)}</b>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </>
           )}
         </section>
@@ -170,17 +187,17 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             const vi = income.filter((x) => x.vehicle_id === v.id);
             const ve = expenses.filter((e) => e.vehicle_id === v.id || (e.vehicle_id && e.vehicle_id === v.trailer_id));
             const r = revenueFor(vi, d.kmRates);
-            const fuel = expenseTotal(ve.filter(isFuel));
+            const tires = expenseTotal(ve.filter(isTires));
             const repair = expenseTotal(ve.filter(isRepair));
-            const other = expenseTotal(ve.filter((e) => !isFuel(e) && !isRepair(e)));
-            return { v, km: vi.reduce((s, x) => s + x.km, 0), r, fuel, repair, other, profit: r - fuel - repair - other };
+            const other = expenseTotal(ve.filter((e) => !isTires(e) && !isRepair(e)));
+            return { v, km: vi.reduce((s, x) => s + x.km, 0), r, tires, repair, other, profit: r - tires - repair - other };
           });
           // Витрати причепа йдуть у рядок фури, до якої він прикріплений; решта — загальні.
           const assigned = new Set(trucks.flatMap((v) => [v.id, v.trailer_id].filter(Boolean)));
           const general = expenses.filter((e) => !e.vehicle_id || !assigned.has(e.vehicle_id));
           const totals = rows.reduce(
-            (t, x) => ({ km: t.km + x.km, r: t.r + x.r, fuel: t.fuel + x.fuel, repair: t.repair + x.repair, other: t.other + x.other }),
-            { km: 0, r: 0, fuel: 0, repair: 0, other: 0 },
+            (t, x) => ({ km: t.km + x.km, r: t.r + x.r, tires: t.tires + x.tires, repair: t.repair + x.repair, other: t.other + x.other }),
+            { km: 0, r: 0, tires: 0, repair: 0, other: 0 },
           );
           const generalSum = expenseTotal(general);
 
@@ -202,7 +219,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                 <div className="tile p-5">
                   <div className="text-sm text-zinc-500">Витрати</div>
                   <div className="text-3xl font-semibold tracking-tight tabular-nums">{formatMoney(spent, cur)}</div>
-                  <div className="mt-1 text-xs text-zinc-500">пальне {formatMoney(totals.fuel, cur)} · ремонти {formatMoney(totals.repair, cur)}</div>
+                  <div className="mt-1 text-xs text-zinc-500">шини {formatMoney(totals.tires, cur)} · ремонти {formatMoney(totals.repair, cur)}</div>
                 </div>
                 <div className={`tile p-5 ${revenue - spent < 0 ? "ring-2 ring-rose-200" : ""}`}>
                   <div className="text-sm text-zinc-500">Прибуток</div>
@@ -218,7 +235,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                       <th className="py-2 font-medium">Фура</th>
                       <th className="py-2 text-right font-medium">Закрито км</th>
                       <th className="py-2 text-right font-medium">Дохід</th>
-                      <th className="py-2 text-right font-medium">Пальне</th>
+                      <th className="py-2 text-right font-medium">Шини</th>
                       <th className="py-2 text-right font-medium">Ремонт, запчастини</th>
                       <th className="py-2 text-right font-medium">Інше</th>
                       <th className="py-2 text-right font-medium">Прибуток</th>
@@ -230,7 +247,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                         <td className="py-2.5"><Plate vehicle={x.v} href={`/fleet/${x.v.id}?tab=money`} /></td>
                         <td className="py-2.5 text-right tabular-nums">{x.km.toLocaleString("uk-UA")}</td>
                         <td className="py-2.5 text-right tabular-nums">{formatMoney(x.r, cur)}</td>
-                        <td className="py-2.5 text-right tabular-nums text-zinc-600">{formatMoney(x.fuel, cur)}</td>
+                        <td className="py-2.5 text-right tabular-nums text-zinc-600">{formatMoney(x.tires, cur)}</td>
                         <td className="py-2.5 text-right tabular-nums text-zinc-600">{formatMoney(x.repair, cur)}</td>
                         <td className="py-2.5 text-right tabular-nums text-zinc-600">{formatMoney(x.other, cur)}</td>
                         <td className={`py-2.5 text-right font-semibold tabular-nums ${x.profit < 0 ? "text-rose-600" : ""}`}>{formatMoney(x.profit, cur)}</td>
@@ -250,7 +267,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                       <td className="py-2.5">Разом</td>
                       <td className="py-2.5 text-right tabular-nums">{totals.km.toLocaleString("uk-UA")}</td>
                       <td className="py-2.5 text-right tabular-nums">{formatMoney(totals.r, cur)}</td>
-                      <td className="py-2.5 text-right tabular-nums">{formatMoney(totals.fuel, cur)}</td>
+                      <td className="py-2.5 text-right tabular-nums">{formatMoney(totals.tires, cur)}</td>
                       <td className="py-2.5 text-right tabular-nums">{formatMoney(totals.repair, cur)}</td>
                       <td className="py-2.5 text-right tabular-nums">{formatMoney(totals.other + generalSum, cur)}</td>
                       <td className="py-2.5 text-right tabular-nums">{formatMoney(revenue - spent, cur)}</td>

@@ -3,7 +3,7 @@ import { readSheet } from "read-excel-file/node";
 import { parseAct, type Cell } from "./act";
 import { importAct } from "./act-import";
 import { aiConfigured, extractFromMail, type MailForAi } from "./ai";
-import { autoReady, inboxStatus, planSplit, type SplitRow, toInboxItems } from "./inbox";
+import { autoReady, inboxStatus, itemDone, planSplit, type SplitRow, toInboxItems } from "./inbox";
 import type { Store } from "./store";
 import type { InboxItem, InboxMail } from "./types";
 
@@ -191,7 +191,7 @@ export async function applySplit(store: Store, mail: InboxMail, rows: SplitRow[]
       items[step.index] = { ...next, expense_id: expense.id };
     }
   }
-  const status = items.length > 0 && items.every((i) => i.expense_id) ? "done" : "review";
+  const status = items.length > 0 && items.every(itemDone) ? "done" : "review";
   await store.update("inbox", mail.id, { items, status });
   return { items, moves };
 }

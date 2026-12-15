@@ -16,6 +16,7 @@ import type {
   Income,
   KmRate,
   KmReport,
+  Part,
   LedgerEntry,
   MonthClose,
   Payslip,
@@ -187,8 +188,8 @@ export function buildDemoData() {
     const currency = v.direction_id === "eu" ? "EUR" : "UAH";
     const k = currency === "EUR" ? 0.024 : 1;
     expenses.push(
-      { id: `e${i}-1`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fuel", amount: Math.round((38_000 + i * 1_250) * k), currency, spent_on: addDays(monthStart, 2), description: "Пальне, паливна картка", deduct_from_driver: false },
-      { id: `e${i}-2`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "fuel", amount: Math.round((41_500 + i * 900) * k), currency, spent_on: addDays(monthStart, 8), description: "Пальне, паливна картка", deduct_from_driver: false },
+      { id: `e${i}-1`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "other", amount: Math.round((700 + (i % 3) * 100) * k), currency, spent_on: addDays(monthStart, 2), description: "Мийка фури", deduct_from_driver: false },
+      { id: `e${i}-2`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: v.current_driver_id, category: "parts", amount: Math.round((2_400 + i * 150) * k), currency, spent_on: addDays(monthStart, 8), description: "Фільтри й дрібні запчастини", deduct_from_driver: false },
     );
     if (i % 3 === 0)
       expenses.push({ id: `e${i}-3`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: null, category: "repair", amount: Math.round((12_000 + i * 2_000) * k), currency, spent_on: addDays(monthStart, 5), description: i === 0 ? "Ремонт коробки передач" : "Заміна гальмівних колодок", deduct_from_driver: false });
@@ -302,8 +303,8 @@ export function buildDemoData() {
   const fuelA = trucks[1];
   const fuelB = trucks[3];
   expenses.push(
-    { id: "e-mail-1", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -2), description: "ОККО: Паливна картка, 408 л ДП", deduct_from_driver: false, source: "email", inbox_id: "m3" },
-    { id: "e-mail-2", direction_id: fuelB.direction_id, vehicle_id: fuelB.id, driver_id: null, category: "fuel", amount: 18_270, currency: "UAH", spent_on: addDays(today, -2), description: "ОККО: Паливна картка, 348 л ДП", deduct_from_driver: false, source: "email", inbox_id: "m3" },
+    { id: "e-mail-1", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "tires", amount: 2_436.8, currency: "UAH", spent_on: addDays(today, -2), description: "Шинний центр Рівне: шиномонтаж і баланс, 4 колеса", deduct_from_driver: false, source: "email", inbox_id: "m3" },
+    { id: "e-mail-2", direction_id: fuelB.direction_id, vehicle_id: fuelB.id, driver_id: null, category: "tires", amount: 1_270, currency: "UAH", spent_on: addDays(today, -2), description: "Шинний центр Рівне: ремонт проколу", deduct_from_driver: false, source: "email", inbox_id: "m3" },
   );
   const t0 = trucks[0];
   const m1Date = gearbox?.spent_on ?? addDays(monthStart, 5);
@@ -337,8 +338,8 @@ export function buildDemoData() {
     { id: "e-nd-1", direction_id: "np", vehicle_id: trucks[1].id, driver_id: trucks[1].current_driver_id, category: "repair", amount: 4_500, currency: "UAH", spent_on: addDays(today, -4), description: "Автономка: ремонт на виїзді", deduct_from_driver: false, no_document: true, wallet: "Готівка батька" },
     { id: "e-nd-2", direction_id: "np", vehicle_id: trucks[2].id, driver_id: trucks[2].current_driver_id, category: "other", amount: 600, currency: "UAH", spent_on: addDays(today, -3), description: "Мийка фури", deduct_from_driver: false, no_document: true, wallet: "Водій заплатив" },
     { id: "e-nd-3", direction_id: "np", vehicle_id: trucks[0].id, driver_id: null, category: "parts", amount: 800, currency: "UAH", spent_on: addDays(today, -1), description: "Фонарь задній", deduct_from_driver: false, no_document: true, wallet: "Готівка Назара" },
-    // Той самий чек ОККО, внесений ще й вручну — програма покаже як можливий дубль.
-    { id: "e-dup", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -1), description: "ОККО заправка (вручну)", deduct_from_driver: false, wallet: "Картка Назара", receipt_path: null },
+    // Той самий чек шиномонтажу, внесений ще й вручну — програма покаже як можливий дубль.
+    { id: "e-dup", direction_id: fuelA.direction_id, vehicle_id: fuelA.id, driver_id: null, category: "tires", amount: 2_436.8, currency: "UAH", spent_on: addDays(today, -1), description: "Шиномонтаж (вручну)", deduct_from_driver: false, wallet: "Картка Назара", receipt_path: null },
   );
 
   const inbox: InboxMail[] = [
@@ -363,14 +364,14 @@ export function buildDemoData() {
       files: [{ name: "Накладна_55120.pdf", path: null }], act_ids: [], note: null,
     },
     {
-      id: "m3", source_ref: "demo-m3", from_addr: "cards@okko.example", subject: "Звіт по паливних картках за тиждень", received_at: iso(-1, "08:10"),
-      kind: "table", supplier: "ОККО", summary: "Тижневий звіт паливних карток: заправки трьох машин.", total: 46_006.8, status: "review",
+      id: "m3", source_ref: "demo-m3", from_addr: "service@shina.example", subject: "Шиномонтаж за тиждень", received_at: iso(-1, "08:10"),
+      kind: "table", supplier: "Шинний центр Рівне", summary: "Тижневий звіт шиномонтажу: роботи по трьох машинах.", total: 4_656.8, status: "review",
       items: [
-        { plate: fuelA.plate.replace(/\s/g, ""), vehicle_id: fuelA.id, description: "Паливна картка, 408 л ДП", category: "fuel", amount: 21_436.8, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-1" },
-        { plate: fuelB.plate.replace(/\s/g, ""), vehicle_id: fuelB.id, description: "Паливна картка, 348 л ДП", category: "fuel", amount: 18_270, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-2" },
-        { plate: "АА9999ХХ", vehicle_id: null, description: "Паливна картка, 120 л ДП", category: "fuel", amount: 6_300, currency: "UAH", spent_on: addDays(today, -3), expense_id: null },
+        { plate: fuelA.plate.replace(/\s/g, ""), vehicle_id: fuelA.id, description: "Шиномонтаж і баланс, 4 колеса", category: "tires", amount: 2_436.8, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-1" },
+        { plate: fuelB.plate.replace(/\s/g, ""), vehicle_id: fuelB.id, description: "Ремонт проколу", category: "tires", amount: 1_270, currency: "UAH", spent_on: addDays(today, -2), expense_id: "e-mail-2" },
+        { plate: "АА9999ХХ", vehicle_id: null, description: "Шиномонтаж, 2 колеса", category: "tires", amount: 950, currency: "UAH", spent_on: addDays(today, -3), expense_id: null },
       ],
-      files: [{ name: "okko_week.xlsx", path: null }], act_ids: [], note: null,
+      files: [{ name: "shina_week.xlsx", path: null }], act_ids: [], note: null,
     },
     {
       id: "m4", source_ref: "demo-m4", from_addr: "promo@shiny.example", subject: "Знижки на вантажні шини до -20%", received_at: iso(-2, "10:00"),
@@ -466,6 +467,19 @@ export function buildDemoData() {
   );
 
 
+  const part = (p: Partial<Part> & Pick<Part, "id" | "name">): Part => ({
+    category: null, qty: 1, unit: "шт", price: null, supplier: null, notes: null, added_on: addDays(today, -10), ...p,
+  });
+  const parts: Part[] = [
+    part({ id: "p-1", name: "Фара ліва DAF XF 106 (LED)", category: "Світло", qty: 1, price: 9_400, supplier: "Авто-Захід" }),
+    part({ id: "p-2", name: "Ліхтар задній причепа Aspöck", category: "Світло", qty: 3, price: 1_250, supplier: "Профі Трак" }),
+    part({ id: "p-3", name: "Патрубок інтеркулера", category: "Патрубки", qty: 2, price: 2_100, supplier: "Авто-Захід" }),
+    part({ id: "p-4", name: "Фільтр паливний MANN", category: "Фільтри", qty: 6, price: 780, supplier: "Профі Трак", added_on: addDays(today, -3) }),
+    part({ id: "p-5", name: "Фільтр повітряний MANN C 25 860", category: "Фільтри", qty: 2, price: 2_350 }),
+    part({ id: "p-6", name: "Масло моторне Shell Rimula 10W-40", category: "Рідини", qty: 40, unit: "л", price: 190 }),
+    part({ id: "p-7", name: "Болти колісні M22", category: "Кріплення", qty: 0, unit: "шт", price: 95, notes: "Закінчились — дозамовити" }),
+  ];
+
   // Європа на паузі: один приклад рейсу, щоб було видно, як це працюватиме.
   const eu = vehicles.find((v) => v.kind === "truck" && v.direction_id === "eu");
   const euTrips: Trip[] = eu ? [{
@@ -499,5 +513,6 @@ export function buildDemoData() {
     trips: euTrips,
     problems,
     km_reports: kmReports,
+    parts,
   };
 }

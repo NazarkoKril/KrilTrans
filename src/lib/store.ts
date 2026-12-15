@@ -17,6 +17,7 @@ import type {
   InboxMail,
   KmRate,
   KmReport,
+  Part,
   LedgerEntry,
   MonthClose,
   Payslip,
@@ -51,6 +52,7 @@ export interface Tables {
   trips: Trip;
   problems: VehicleProblem;
   km_reports: KmReport;
+  parts: Part;
 }
 export type TableName = keyof Tables;
 

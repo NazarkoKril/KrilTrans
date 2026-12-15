@@ -13,7 +13,7 @@ import {
   COUPLING,
   DRIVER_DOC_TYPES,
   EVENT_KIND,
-  EXPENSE_CATEGORY,
+  EXPENSE_CHOICES,
   HANDOVER_CHECKS,
   VEHICLE_DOC_TYPES,
 } from "@/lib/labels";
@@ -149,7 +149,7 @@ export function ExpenseForm({
       <div>
         <label className="label">Категорія</label>
         <select name="category" className="field">
-          {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {EXPENSE_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
       <div>

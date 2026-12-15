@@ -108,7 +108,7 @@ export interface Expense {
   description: string | null;
   deduct_from_driver: boolean;
   /** Звідки запис: вручну, з пошти (ШІ прочитав чек) чи завантажений файл. */
-  source?: "manual" | "email" | "upload" | "carbook";
+  source?: "manual" | "email" | "upload" | "carbook" | "stock";
   /** Номер запису в іншій системі (наряд Carbook), щоб не завантажити двічі. */
   external_id?: string | null;
   inbox_id?: string | null;
@@ -248,6 +248,8 @@ export interface InboxItem {
   spent_on: string | null;
   /** Створена витрата; null — ще не рознесено. */
   expense_id: string | null;
+  /** Позиція пішла на склад: що там створено (шини чи запчастина). */
+  stock_ids?: string[] | null;
 }
 
 /** Лист з пошти, який пройшов через програму. */
@@ -377,6 +379,27 @@ export interface Tire {
   supplier?: string | null;
   /** Коли потрапила на склад. */
   added_on?: string | null;
+  /** Витрата на машину, створена при першому встановленні (щоб не записати ціну двічі). */
+  expense_id?: string | null;
+  /** Рахунок із «Вхідних», з якого прийшла на склад. */
+  inbox_id?: string | null;
+}
+
+/** Запчастина на складі: фари, патрубки, фільтри, болти… Кількість зменшується, коли видаєте на машину. */
+export interface Part {
+  id: string;
+  name: string;
+  /** Група для фільтра: «Світло», «Патрубки», «Фільтри»… */
+  category: string | null;
+  qty: number;
+  /** шт, л, компл. */
+  unit: string | null;
+  /** Ціна за одиницю. */
+  price: number | null;
+  supplier: string | null;
+  notes: string | null;
+  added_on: string;
+  inbox_id?: string | null;
 }
 
 export interface TireEvent {

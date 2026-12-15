@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoReady, findVehicle, inboxStatus, itemsTotal, planSplit, splitItem, toInboxItems } from "./inbox";
+import { autoReady, findVehicle, inboxStatus, itemsTotal, planSplit, splitItem, stockQty, toInboxItems } from "./inbox";
 import type { Vehicle } from "./types";
 
 const v = (id: string, plate: string, kind: Vehicle["kind"] = "truck") => ({ id, plate, kind }) as Vehicle;
@@ -52,5 +52,14 @@ describe("розподіл рахунку по машинах", () => {
     expect(parts.map((p) => p.amount)).toEqual([500.03, 500.02]);
     expect(parts[1].expense_id).toBeNull();
     expect(itemsTotal(parts)).toBe(1000.05);
+  });
+});
+
+describe("stockQty", () => {
+  it("знаходить кількість у назві позиції", () => {
+    expect(stockQty("Шина Michelin 315/70 R22.5 — 4 шт")).toBe(4);
+    expect(stockQty("Фільтр × 2")).toBe(2);
+    expect(stockQty("Масло 20 л")).toBe(20);
+    expect(stockQty("Патрубок інтеркулера")).toBe(1);
   });
 });

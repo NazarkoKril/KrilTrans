@@ -25,7 +25,8 @@ export const REPORTS = {
 } as const;
 export type ReportId = keyof typeof REPORTS;
 
-const isFuel = (e: Expense) => e.category === "fuel";
+// Пальне закриває Нова пошта, тому окремо рахуємо шини.
+const isTires = (e: Expense) => e.category === "tires";
 const isRepair = (e: Expense) => e.category === "repair" || e.category === "parts" || e.category === "tires";
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -51,10 +52,10 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
         const vi = income.filter((x) => x.vehicle_id === v.id);
         const ve = expenses.filter((e) => e.vehicle_id === v.id || (e.vehicle_id && e.vehicle_id === v.trailer_id));
         const rev = revenueFor(vi, d.kmRates);
-        const fuel = expenseTotal(ve.filter(isFuel));
+        const tires = expenseTotal(ve.filter(isTires));
         const rep = expenseTotal(ve.filter(isRepair));
-        const oth = expenseTotal(ve.filter((e) => !isFuel(e) && !isRepair(e)));
-        return [vehicleName(v), r2(vi.reduce((s, x) => s + x.km, 0)), rev, fuel, rep, oth, r2(rev - fuel - rep - oth)];
+        const oth = expenseTotal(ve.filter((e) => !isTires(e) && !isRepair(e)));
+        return [vehicleName(v), r2(vi.reduce((s, x) => s + x.km, 0)), rev, tires, rep, oth, r2(rev - tires - rep - oth)];
       });
       const assigned = new Set(trucks.flatMap((v) => [v.id, v.trailer_id].filter(Boolean)));
       const general = expenseTotal(expenses.filter((e) => !e.vehicle_id || !assigned.has(e.vehicle_id)));
@@ -67,7 +68,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
           { header: "Фура", width: 24 },
           { header: "Закрито км", width: 12 },
           { header: `Дохід, ${c}`, width: 14, money: true },
-          { header: `Пальне, ${c}`, width: 14, money: true },
+          { header: `Шини, ${c}`, width: 14, money: true },
           { header: `Ремонт і запчастини, ${c}`, width: 20, money: true },
           { header: `Інше, ${c}`, width: 14, money: true },
           { header: `Прибуток, ${c}`, width: 14, money: true },

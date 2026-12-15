@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { creditAct, importAct } from "./act-import";
 import { applySplit, bookItems, processMail } from "./mail-import";
-import { inboxStatus, splitItem, type SplitRow } from "./inbox";
+import { inboxStatus, itemDone, splitItem, stockQty, type SplitRow } from "./inbox";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { draftPayslip, isClosed, LEDGER_KIND, monthOf, signedAmount } from "./payroll";
@@ -772,7 +772,7 @@ export async function rejectAct(form: FormData) {
 // ---------- вхідні листи ----------
 
 async function inboxStatusAfter(store: Awaited<ReturnType<typeof getStore>>, id: string, items: InboxItem[]) {
-  const status = items.length > 0 && items.every((i) => i.expense_id) ? "done" : "review";
+  const status = items.length > 0 && items.every(itemDone) ? "done" : "review";
   await store.update("inbox", id, { items, status });
 }
 
@@ -839,7 +839,7 @@ async function saveSplit(id: string, rows: (mail: InboxMail) => SplitRow[], then
   }
   if (then) {
     const next = then(items);
-    await store.update("inbox", id, { items: next, status: next.every((i) => i.expense_id) ? "done" : "review" });
+    await store.update("inbox", id, { items: next, status: next.every(itemDone) ? "done" : "review" });
   }
 }
 
@@ -849,6 +849,8 @@ async function saveSplit(id: string, rows: (mail: InboxMail) => SplitRow[], then
  */
 export async function saveInboxSplit(form: FormData) {
   await requireAdmin();
+  // Кнопка «📦 На склад» у рядку: ця позиція йде на склад, а не на машину.
+  if (form.has("to_stock")) return inboxItemToStock(form);
   const id = req(form, "id");
   const count = Number(req(form, "count"));
   const split = form.get("split");
@@ -863,6 +865,48 @@ export async function saveInboxSplit(form: FormData) {
     const mail = (await store.all("inbox")).find((m) => m.id === id)!;
     await applySplit(store, mail, mail.items.map((i) => ({ vehicle_id: i.vehicle_id, amount: i.amount, category: i.category, description: i.description })), todayKyiv());
   }
+  done(`/inbox?open=${id}#mail-${id}`);
+}
+
+/**
+ * Позиція рахунку йде на склад, а не на машину: шини стають шинами складу (по одній на штуку),
+ * решта — запчастиною з кількістю. Витрата на машину з'явиться, коли поставите чи видасте.
+ */
+async function inboxItemToStock(form: FormData) {
+  const store = await getStore();
+  const id = req(form, "id");
+  const index = Number(req(form, "to_stock"));
+  const mail = (await store.all("inbox")).find((m) => m.id === id);
+  const item = mail?.items[index];
+  if (!mail || !item) fail("Позицію не знайдено");
+  if (item.stock_ids?.length) done(`/inbox?open=${id}#mail-${id}`);
+  const description = str(form, `description_${index}`) ?? item.description;
+  const category = (str(form, `category_${index}`) ?? item.category) as InboxItem["category"];
+  const amount = num(form, `amount_${index}`) ?? item.amount ?? 0;
+  const qty = stockQty(description);
+  const date = item.spent_on ?? todayKyiv();
+  if (item.expense_id) await store.remove("expenses", item.expense_id);
+  const ids: string[] = [];
+  if (category === "tires") {
+    const n = Math.min(20, Math.round(qty));
+    const rim = /диск/i.test(description);
+    for (let i = 0; i < n; i++) {
+      const t = await store.insert("tires", {
+        kind: rim ? "rim" : "tire", brand: description, size: null, serial: null, year: null, tread_mm: null, km_before: 0, notes: null,
+        price: amount ? Math.round((amount / n) * 100) / 100 : null, supplier: mail.supplier, vehicle_id: null, position: null, status: "stock",
+        installed_on: null, installed_km: null, added_on: date, inbox_id: mail.id,
+      });
+      ids.push(t.id);
+    }
+  } else {
+    const p = await store.insert("parts", {
+      name: description, category: null, qty, unit: "шт", price: amount ? Math.round((amount / qty) * 100) / 100 : null,
+      supplier: mail.supplier, notes: mail.subject, added_on: date, inbox_id: mail.id,
+    });
+    ids.push(p.id);
+  }
+  const items = mail.items.map((x, i) => (i === index ? { ...x, description, category, amount, vehicle_id: null, expense_id: null, stock_ids: ids } : x));
+  await store.update("inbox", id, { items, status: items.every(itemDone) ? "done" : "review" });
   done(`/inbox?open=${id}#mail-${id}`);
 }
 
@@ -1210,7 +1254,18 @@ async function mountTire(store: Store, p: { vehicleId: string; position: string;
     await store.update("tires", old.id, { vehicle_id: null, position: null, status: p.oldTo, km_before: run, installed_km: null });
     await ev(old.id, p.oldTo === "scrapped" ? "scrap" : "remove", `${rim ? "диск " : ""}${p.oldTo === "stock" ? "на склад" : p.oldTo === "repair" ? "в ремонт" : "списано"}, пройшла ${run.toLocaleString("uk-UA")} км`);
   }
-  await store.update("tires", fresh.id, { vehicle_id: p.vehicleId, position: p.position, status: "on", installed_on: p.date, installed_km: p.odo });
+  // Куплене на склад стає витратою машини, коли його вперше поставили.
+  let expense_id = fresh.expense_id ?? null;
+  if (!expense_id && fresh.price) {
+    const v = (await store.all("vehicles")).find((x) => x.id === p.vehicleId);
+    const e = await store.insert("expenses", {
+      direction_id: v?.direction_id ?? "np", vehicle_id: p.vehicleId, driver_id: null, category: "tires", amount: fresh.price, currency: "UAH", spent_on: p.date,
+      description: `Зі складу: ${[rim ? "диск" : "шина", fresh.brand, fresh.size].filter(Boolean).join(" ")} на ${p.position}`, deduct_from_driver: false,
+      source: "stock", no_document: !fresh.inbox_id, inbox_id: fresh.inbox_id ?? null, supplier: fresh.supplier ?? null,
+    });
+    expense_id = e.id;
+  }
+  await store.update("tires", fresh.id, { vehicle_id: p.vehicleId, position: p.position, status: "on", installed_on: p.date, installed_km: p.odo, expense_id });
   await ev(fresh.id, "install", [rim ? "диск" : null, fresh.brand, fresh.size, fresh.year ? `${fresh.year} р.` : null].filter(Boolean).join(" ") || null);
   await log("vehicle", p.vehicleId, "tire", old ? `${p.position}: ${old.brand ?? "шина"}` : null, `${p.position}: ${fresh.brand ?? "шина"} зі складу`);
 }
@@ -1247,11 +1302,12 @@ export async function replaceTire(form: FormData) {
     const t = await store.insert("tires", { ...f, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
     tireId = t.id;
     if (f.price) {
-      await store.insert("expenses", {
+      const e = await store.insert("expenses", {
         direction_id: v.direction_id, vehicle_id: vehicleId, driver_id: null, category: "tires", amount: f.price, currency: "UAH", spent_on: date,
         description: `Шина ${[f.brand, f.size].filter(Boolean).join(" ")} на ${position}`, deduct_from_driver: false, source: "manual",
         no_document: true, supplier: f.supplier,
       });
+      await store.update("tires", t.id, { expense_id: e.id });
     }
   }
   await mountTire(store, { vehicleId, position, tireId, date, odo, oldTo: (str(form, "old_to") ?? "stock") as "stock" | "repair" | "scrapped", by: admin.email });
@@ -1260,24 +1316,68 @@ export async function replaceTire(form: FormData) {
 
 // ---------- склад шин і дисків ----------
 
-/** Додати на склад: шини, диски чи колеса. Можна кілька однакових одразу. */
+/**
+ * Додати на склад: шини, диски, колеса або запчастини. Можна кілька однакових одразу.
+ * Гроші на машину не пишуться: витрата з'явиться на тій машині, куди поставите.
+ */
 export async function addStockItem(form: FormData) {
   await requireAdmin();
   const store = await getStore();
+  const date = str(form, "date") ?? todayKyiv();
+  if (str(form, "kind") === "part") {
+    const name = str(form, "name") ?? str(form, "brand");
+    if (!name) fail("Вкажіть, що це за запчастина");
+    const qty = Math.max(0, num(form, "qty") ?? 1);
+    const category = str(form, "category");
+    await store.insert("parts", {
+      name, category, qty, unit: str(form, "unit") ?? "шт", price: num(form, "price"), supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
+    });
+    done(`/stock?kind=part&added=${qty}`);
+  }
   const f = stockFields(form);
   if (!f.brand && !f.size) fail("Вкажіть марку або розмір");
   const qty = Math.min(20, Math.max(1, Math.round(num(form, "qty") ?? 1)));
-  const date = str(form, "date") ?? todayKyiv();
   for (let i = 0; i < qty; i++)
     await store.insert("tires", { ...f, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
-  if (f.price && form.get("as_expense") === "on") {
+  done(`/stock?kind=${f.kind === "rim" ? "rim" : "tire"}&added=${qty}`);
+}
+
+/** Видати запчастину на фуру чи причіп: кількість на складі меншає, на машині з'являється витрата. */
+export async function issuePart(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const part = (await store.all("parts")).find((x) => x.id === req(form, "id"));
+  if (!part) fail("Запчастину не знайдено");
+  const v = (await store.all("vehicles")).find((x) => x.id === req(form, "vehicle_id"));
+  if (!v) fail("Виберіть машину");
+  const qty = num(form, "qty") ?? 1;
+  if (qty <= 0) fail("Вкажіть кількість");
+  if (qty > part.qty) fail(`На складі лише ${part.qty} ${part.unit ?? "шт"}`);
+  const date = str(form, "date") ?? todayKyiv();
+  await store.update("parts", part.id, { qty: Math.round((part.qty - qty) * 1000) / 1000 });
+  const label = `${part.name} × ${qty}${part.unit && part.unit !== "шт" ? ` ${part.unit}` : ""}`;
+  if (part.price) {
     await store.insert("expenses", {
-      direction_id: "np", vehicle_id: null, driver_id: null, category: "tires", amount: f.price * qty, currency: "UAH", spent_on: date,
-      description: `Склад: ${qty} × ${[f.kind === "rim" ? "диск" : "шина", f.brand, f.size].filter(Boolean).join(" ")}`, deduct_from_driver: false, source: "manual",
-      no_document: true, supplier: f.supplier,
+      direction_id: v.direction_id, vehicle_id: v.id, driver_id: null, category: "parts", amount: Math.round(part.price * qty * 100) / 100, currency: "UAH", spent_on: date,
+      description: `Зі складу: ${label}`, deduct_from_driver: false, source: "stock", no_document: !part.inbox_id, inbox_id: part.inbox_id ?? null, supplier: part.supplier,
     });
   }
-  done(`/stock?added=${qty}`);
+  await log("vehicle", v.id, "expense", null, `зі складу: ${label}`);
+  done(str(form, "back") ?? `/stock?kind=part&issued=${encodeURIComponent(vehicleName(v))}`);
+}
+
+/** Запчастина: змінити кількість (докупили, перерахували) або прибрати запис. */
+export async function updatePart(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  if (str(form, "mode") === "delete") await store.remove("parts", id);
+  else {
+    const qty = num(form, "qty");
+    if (qty == null || qty < 0) fail("Вкажіть кількість");
+    await store.update("parts", id, { qty });
+  }
+  done(str(form, "back") ?? "/stock?kind=part");
 }
 
 /** Поставити зі складу на машину: одразу записується на колесо, старе знімається. */

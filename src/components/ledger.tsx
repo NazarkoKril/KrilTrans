@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { addLedgerEntry, decideKmReport, decideLedger, setCompensated } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
-import { EXPENSE_CATEGORY } from "@/lib/labels";
+import { EXPENSE_CHOICES } from "@/lib/labels";
 import { awaitingCompensation, counts, LEDGER_KIND, type PayslipDraft } from "@/lib/payroll";
 import type { Driver, KmReport, LedgerEntry, LedgerKind, Vehicle } from "@/lib/types";
 import { Badge } from "./ui";
@@ -42,7 +42,7 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
           {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
         </select>
         <select name="category" defaultValue="other" className="field py-1.5" aria-label="Категорія витрати">
-          {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {EXPENSE_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -143,7 +143,7 @@ export function AddLedgerForm({ driver, vehicles, back }: { driver: Driver; vehi
       <div>
         <label className="label">Категорія витрати фури</label>
         <select name="category" defaultValue="other" className="field">
-          {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {EXPENSE_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
       <label className="flex items-center gap-2 text-sm sm:col-span-2">

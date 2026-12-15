@@ -12,16 +12,19 @@ import type { VehicleStatus } from "@/lib/types";
 export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
+  const onlyProblems = sp.problems === "1";
   const tab = sp.tab === "trailers" ? "trailers" : "trucks";
   const status = typeof sp.status === "string" ? (sp.status as VehicleStatus) : null;
   const d = await loadAll();
 
-  const source = tab === "trucks" ? d.vehicles : d.trailers;
+  const problems = openProblemsByUnit(d.problems);
+  // «З проблемами»: фури й причепи разом, щоб одразу бачити всю зчепку.
+  const source = onlyProblems ? [...d.vehicles, ...d.trailers].filter((v) => problems.has(v.id)) : tab === "trucks" ? d.vehicles : d.trailers;
   const list = inDirection(source, d.direction)
     .filter((v) => !status || v.status === status)
     .filter((v) => matches([v.plate, v.alias, v.make, v.model, v.vin], q));
 
-  const problems = openProblemsByUnit(d.problems);
+  const problemCount = new Set(d.problems.filter((p) => p.status === "open").map((p) => p.id)).size;
   const badDocs = (id: string) =>
     d.documents.filter((doc) => doc.vehicle_id === id && !doc.archived_at && ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today))).length;
 
@@ -39,14 +42,21 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
             <Link
               key={id}
               href={`/fleet?tab=${id}`}
-              className={`rounded-xl px-4 py-1.5 font-medium ${tab === id ? "bg-white shadow-sm" : "text-zinc-600"}`}
+              className={`rounded-xl px-4 py-1.5 font-medium ${tab === id && !onlyProblems ? "bg-white shadow-sm" : "text-zinc-600"}`}
             >
               {label}
             </Link>
           ))}
         </div>
+        <Link
+          href={onlyProblems ? "/fleet" : "/fleet?problems=1"}
+          className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${onlyProblems ? "bg-rose-600 text-white" : problemCount ? "bg-rose-100 text-rose-700 hover:bg-rose-200" : "bg-zinc-200/70 text-zinc-500"}`}
+        >
+          🔴 З проблемами{problemCount ? ` · ${problemCount}` : ""}
+        </Link>
         <form className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-1">
           <input type="hidden" name="tab" value={tab} />
+          {onlyProblems && <input type="hidden" name="problems" value="1" />}
           <input name="q" defaultValue={q} placeholder="Номер, псевдонім, марка…" className="field min-w-0 flex-1 sm:max-w-xs" />
           <select name="status" defaultValue={status ?? ""} className="field w-auto">
             <option value="">Усі статуси</option>
@@ -57,7 +67,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
       </div>
 
       {list.length === 0 ? (
-        <Empty>Нічого не знайдено</Empty>
+        <Empty>{onlyProblems ? "Відкритих проблем немає 👍" : "Нічого не знайдено"}</Empty>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((v) => {
@@ -79,7 +89,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
                 </Link>
                 {probs.length > 0 && (
                   <div className="space-y-2 px-3 pt-3">
-                    {probs.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back={`/fleet?tab=${tab}`} compact />)}
+                    {probs.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back={onlyProblems ? "/fleet?problems=1" : `/fleet?tab=${tab}`} compact />)}
                   </div>
                 )}
                 <div className="p-4">

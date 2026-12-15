@@ -30,15 +30,17 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="space-y-4">
         <Card title={`Схема: ${onVehicle.length} шин`}>
-          <TireScheme vehicle={v} tires={d.tires} events={d.tireEvents} href={(p) => `${base}&pos=${p}`} selected={sel?.code} />
+          <TireScheme vehicle={v} tires={d.tires} events={d.tireEvents} href={(p) => (sel ? `${base}&pos=${p}` : `#w-${v.id}-${p}`)} selected={sel?.code} />
           <div className="mt-3"><TireLegend /></div>
-          <p className="mt-2 text-center text-xs text-zinc-500">Натисніть на колесо, щоб побачити шину і відмітити проблему.</p>
+          <p className="mt-2 text-center text-xs text-zinc-500">Натисніть на колесо: одразу побачите, що на ньому стоїть.</p>
         </Card>
+        {!sel && <WheelCards v={v} d={d} base={base} />}
         {trailer && (
           <Card title={`Причіп ${vehicleName(trailer)}`} action={<Link href={`/fleet/${trailer.id}?tab=tires`} className="text-xs text-zinc-500 underline">відкрити</Link>}>
-            <TireScheme vehicle={trailer} tires={d.tires} events={d.tireEvents} href={(p) => `/fleet/${trailer.id}?tab=tires&pos=${p}`} compact />
+            <TireScheme vehicle={trailer} tires={d.tires} events={d.tireEvents} href={(p) => (sel ? `/fleet/${trailer.id}?tab=tires&pos=${p}` : `#w-${trailer.id}-${p}`)} compact />
           </Card>
         )}
+        {trailer && !sel && <WheelCards v={trailer} d={d} base={`/fleet/${trailer.id}?tab=tires`} />}
         <Disclosure label="⚙ Схема осей">
           <form action={setTireLayout} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="vehicle_id" value={v.id} />
@@ -148,7 +150,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
         )}
 
         {!sel && (
-          <Card title="Усі колеса">
+          <Disclosure label="Усі колеса таблицею">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] text-sm">
                 <thead className="text-left text-xs text-zinc-500">
@@ -178,7 +180,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 </tbody>
               </table>
             </div>
-          </Card>
+          </Disclosure>
         )}
 
         <Card title={sel ? "Історія цього колеса" : "Остання історія шин"}>
@@ -217,5 +219,39 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Картки коліс: кожна прихована, доки на неї не натиснули на схемі (#w-…).
+ * Працює без перезавантаження сторінки.
+ */
+function WheelCards({ v, d, base }: { v: Vehicle; d: AppData; base: string }) {
+  return (
+    <>
+      {wheelPositions(v).map((p) => {
+        const tire = d.tires.find((t) => t.vehicle_id === v.id && t.position === p.code && t.status === "on" && t.kind !== "rim");
+        const rim = d.tires.find((t) => t.vehicle_id === v.id && t.position === p.code && t.status === "on" && t.kind === "rim");
+        const problem = openProblem(d.tireEvents, v.id, p.code);
+        return (
+          <section key={p.code} id={`w-${v.id}-${p.code}`} className="tile hidden scroll-mt-24 border-2 border-sky-500 p-4 target:block">
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs text-zinc-500">{v.kind === "trailer" ? "Причіп" : "Фура"} {vehicleName(v)}</div>
+                <h3 className="text-base font-semibold">{p.label}</h3>
+              </div>
+              <a href="#" className="rounded-lg px-2 text-lg leading-none text-zinc-400 hover:text-zinc-700" aria-label="Закрити">×</a>
+            </div>
+            {problem && (
+              <p className="mb-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                {TIRE_EVENT[problem.kind]} {formatDate(problem.date)}{problem.note ? ` · ${problem.note}` : ""}{problem.by ? ` · ${problem.by}` : ""}
+              </p>
+            )}
+            <WheelInfo tire={tire} rim={rim} vehicle={v} compact />
+            <Link href={`${base}&pos=${p.code}`} className="btn w-full">Відмітити, замінити чи поставити зі складу</Link>
+          </section>
+        );
+      })}
+    </>
   );
 }

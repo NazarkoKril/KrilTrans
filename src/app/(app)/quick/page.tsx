@@ -9,11 +9,11 @@ import type { ExpenseCategory } from "@/lib/types";
 const MODES = [
   { id: "expense", label: "Витрата", icon: "₴", hint: "сума, фура, чек" },
   { id: "km", label: "Пробіг", icon: "⏱", hint: "цифра з одометра" },
-  { id: "photo", label: "Фото", icon: "📷", hint: "фото фури чи причепа" },
+  { id: "photo", label: "Фото машини", icon: "📷", hint: "подряпина, вм'ятина, стан — у галерею машини" },
   { id: "file", label: "Рахунок", icon: "📄", hint: "PDF чи фото рахунку" },
 ] as const;
 
-const QUICK_CATEGORIES: ExpenseCategory[] = ["fuel", "parts", "repair", "tires", "tolls", "fines", "other"];
+const QUICK_CATEGORIES: ExpenseCategory[] = ["parts", "repair", "tires", "tolls", "fines", "other"];
 
 /** Швидке внесення з телефона: 3 кроки, великі кнопки. */
 export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
@@ -108,6 +108,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           {vehiclePicker()}
           <input type="hidden" name="back" value={preset ? `/fleet/${preset}#gallery` : "/quick?m=photo&ok=1"} />
           {sp.ok && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">✓ Фото додано в галерею машини.</p>}
+          <p className="text-xs text-zinc-500">Фото стану машини: подряпина, вм&apos;ятина, як виглядає після ремонту. Воно ляже в галерею фури чи причепа. Фото чека сюди не треба — чек додається у «Витрата» чи «Рахунок».</p>
           <div>
             <label className="label">Фото</label>
             <input name="photos" type="file" accept="image/*" multiple capture="environment" required className="field" />

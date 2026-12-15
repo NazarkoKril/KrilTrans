@@ -4,8 +4,8 @@ import { assignAllInbox, assignInboxItem, ignoreInbox, saveInboxSplit, uploadToI
 import { aiConfigured } from "@/lib/ai";
 import { loadAll, type AppData } from "@/lib/data";
 import { addDays, vehicleName } from "@/lib/domain";
-import { itemsTotal } from "@/lib/inbox";
-import { EXPENSE_CATEGORY } from "@/lib/labels";
+import { itemDone, itemsTotal } from "@/lib/inbox";
+import { EXPENSE_CHOICES } from "@/lib/labels";
 import type { InboxItem, InboxMail } from "@/lib/types";
 
 const KIND: Record<InboxMail["kind"], { label: string; tone: string }> = {
@@ -52,10 +52,11 @@ function VehicleOptions({ d }: { d: AppData }) {
 /** Таблиця розподілу: кожна позиція рахунку — на свою машину. */
 function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
   const sum = itemsTotal(mail.items);
-  const booked = mail.items.filter((i) => i.expense_id);
+  const booked = mail.items.filter(itemDone);
+  const stocked = mail.items.filter((i) => i.stock_ids?.length).length;
   const bookedSum = itemsTotal(booked);
   const cur = mail.items[0]?.currency ?? "UAH";
-  const vehiclesUsed = new Set(booked.map((i) => i.vehicle_id));
+  const vehiclesUsed = new Set(booked.filter((i) => i.vehicle_id).map((i) => i.vehicle_id));
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-50 px-3 py-2 text-sm">
@@ -63,6 +64,7 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
           Записано <b>{booked.length}</b> з {mail.items.length} позицій · <b className="tabular-nums">{money(bookedSum, cur)}</b>
           {" "}з <span className="tabular-nums">{money(mail.total ?? sum, cur)}</span>
           {vehiclesUsed.size > 1 && <span className="text-zinc-500"> · на {vehiclesUsed.size} машини</span>}
+          {stocked > 0 && <span className="text-zinc-500"> · {stocked} на склад</span>}
         </span>
         {mail.total !== null && Math.abs(mail.total - sum) > 0.01 && (
           <span className="text-xs text-amber-700">сума позицій {money(sum, cur)} не дорівнює «Разом» у рахунку</span>
@@ -88,6 +90,16 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
           <span>Позиція</span><span>Категорія</span><span>Сума</span><span>Машина</span><span />
         </div>
         {mail.items.map((item, i) => {
+          if (item.stock_ids?.length)
+            return (
+              <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-l-4 border-l-emerald-500 bg-white p-3 ring-1 ring-zinc-200">
+                <input type="hidden" name={`description_${i}`} value={item.description} />
+                <input type="hidden" name={`category_${i}`} value={item.category} />
+                <input type="hidden" name={`amount_${i}`} value={item.amount ?? ""} />
+                <span className="min-w-0 text-sm">{item.description} · <b className="tabular-nums">{money(item.amount ?? 0, item.currency)}</b></span>
+                <Link href={`/stock?kind=${item.category === "tires" ? "tire" : "part"}`} className="text-sm text-emerald-700 hover:underline">📦 на складі →</Link>
+              </div>
+            );
           const hint = item.plate && !item.vehicle_id ? `у документі номер ${item.plate}, такої машини немає` : null;
           return (
             <div
@@ -104,7 +116,7 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
                 </div>
               </div>
               <select name={`category_${i}`} defaultValue={item.category} className="field py-1.5 text-sm" aria-label="Категорія">
-                {Object.entries(EXPENSE_CATEGORY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                {EXPENSE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
               <input name={`amount_${i}`} defaultValue={item.amount ?? ""} inputMode="decimal" className="field py-1.5 text-right text-sm tabular-nums" aria-label="Сума" placeholder="сума" />
               <select name={`vehicle_${i}`} defaultValue={item.vehicle_id ?? ""} className="field col-span-2 py-1.5 text-sm md:col-span-1" aria-label="Машина">
@@ -119,12 +131,20 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
               >
                 <span className="md:hidden">Поділити між машинами </span>÷
               </button>
+              <button
+                name="to_stock"
+                value={i}
+                title="Купили про запас: покласти на склад, а не на машину"
+                className="btn-ghost col-span-2 py-1.5 text-sm md:col-span-5 md:justify-self-start"
+              >
+                📦 На склад{item.category === "tires" ? " (шини)" : ""}
+              </button>
             </div>
           );
         })}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <p className="text-xs text-zinc-500">
-            Оберіть машину для кожної позиції. Записане раніше перенесеться, «— не записувати —» прибере витрату з машини. «÷» ділить позицію на дві частини.
+            Оберіть машину для кожної позиції. Записане раніше перенесеться, «— не записувати —» прибере витрату з машини. «÷» ділить позицію на дві частини. «📦 На склад» — купили про запас: позиція ляже на склад, а гроші запишуться на ту машину, куди потім поставите.
           </p>
           <button className="btn">Зберегти розподіл</button>
         </div>
@@ -168,7 +188,7 @@ function ItemForm({ mail, item, index, d }: { mail: InboxMail; item?: InboxItem;
       <div>
         <label className="label">Категорія</label>
         <select name="category" defaultValue={item?.category ?? "repair"} className="field">
-          {Object.entries(EXPENSE_CATEGORY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {EXPENSE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
       <button className="btn">Записати</button>
@@ -258,7 +278,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           <div>
             <label className="label">Що це</label>
             <select name="category" className="field" defaultValue="parts">
-              {Object.entries(EXPENSE_CATEGORY).map(([k, v]) => <option key={k} value={k}>{k === "repair" ? "Сервіс / ремонт" : v}</option>)}
+              {EXPENSE_CHOICES.map(([k, v]) => <option key={k} value={k}>{k === "repair" ? "Сервіс / ремонт" : v}</option>)}
             </select>
           </div>
           <div>

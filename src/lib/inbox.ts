@@ -34,6 +34,16 @@ export function toInboxItems(items: ExtractedItem[], vehicles: Vehicle[]): Inbox
   }));
 }
 
+/** Рядок рознесено: записано на машину або відправлено на склад. */
+export const itemDone = (i: InboxItem) => Boolean(i.expense_id || i.stock_ids?.length);
+
+/** Скільки штук у позиції рахунку: «4 шт», «×2», «2 x». Без числа — 1. */
+export function stockQty(text: string): number {
+  const m = text.match(/(\d+(?:[.,]\d+)?)\s*(?:шт|компл|л(?![а-яіїєґ])|x\b|×)|[x×]\s*(\d+(?:[.,]\d+)?)/i);
+  const n = m ? Number((m[1] ?? m[2]).replace(",", ".")) : 1;
+  return n > 0 && n < 1000 ? n : 1;
+}
+
 /** Чи можна записати рядок як витрату без людини: є машина, сума й дата. */
 export const autoReady = (i: InboxItem) => Boolean(i.vehicle_id && i.amount && i.spent_on && !i.expense_id);
 
@@ -43,7 +53,7 @@ export function inboxStatus(mail: Pick<InboxMail, "kind" | "items" | "act_ids" |
     if (mail.kind === "other" && !mail.note) return "ignored";
     return "review";
   }
-  return mail.items.every((i) => i.expense_id) ? "done" : "review";
+  return mail.items.every(itemDone) ? "done" : "review";
 }
 
 /** Що людина вибрала для рядка в таблиці розподілу. */
@@ -67,7 +77,7 @@ export type SplitStep =
 export function planSplit(items: InboxItem[], rows: SplitRow[]): SplitStep[] {
   return items.map((item, index) => {
     const row = rows[index];
-    if (!row) return { op: "keep", index };
+    if (!row || item.stock_ids?.length) return { op: "keep", index };
     const ready = Boolean(row.vehicle_id && row.amount && row.amount > 0);
     if (!item.expense_id) return ready ? { op: "create", index } : { op: "keep", index };
     if (!row.vehicle_id) return { op: "remove", index };
