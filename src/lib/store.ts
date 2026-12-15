@@ -19,6 +19,8 @@ import type {
   LedgerEntry,
   MonthClose,
   Payslip,
+  Tire,
+  TireEvent,
   Vehicle,
 } from "./types";
 
@@ -41,6 +43,8 @@ export interface Tables {
   driver_ledger: LedgerEntry;
   payslips: Payslip;
   month_closes: MonthClose;
+  tires: Tire;
+  tire_events: TireEvent;
 }
 export type TableName = keyof Tables;
 

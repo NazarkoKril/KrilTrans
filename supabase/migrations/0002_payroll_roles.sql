@@ -51,6 +51,40 @@ create table month_closes (
   summary jsonb not null default '{}'
 );
 
+-- Шини: що де стоїть і що з кожним колесом було.
+alter table vehicles add column if not exists tire_layout int[];   -- колеса з боку по осях, напр. {1,2,1}
+
+create table tires (
+  id uuid primary key default gen_random_uuid(),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  position text,                       -- '2LO' = 2-га вісь, ліворуч, зовнішнє
+  brand text,
+  size text,
+  serial text,
+  status text not null default 'stock' check (status in ('on','stock','repair','scrapped')),
+  installed_on date,
+  installed_km int,
+  km_before int default 0,
+  tread_mm numeric(4,1),
+  notes text
+);
+create unique index tires_one_per_position on tires (vehicle_id, position) where status = 'on';
+
+create table tire_events (
+  id uuid primary key default gen_random_uuid(),
+  tire_id uuid references tires(id) on delete set null,
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  position text not null,
+  date date not null default current_date,
+  kind text not null check (kind in ('install','remove','puncture','damage','repair','rotate','tread','scrap')),
+  odometer_km int,
+  note text,
+  photo_path text,
+  by text,
+  source text not null default 'admin',
+  created_at timestamptz not null default now()
+);
+
 -- Ролі: водій — той, чия пошта вписана в drivers.email. Усі інші облікові
 -- записи (їх створюєте ви) — адміни з повним доступом.
 create or replace function is_driver() returns boolean language sql stable security definer as $$
@@ -66,7 +100,7 @@ declare t text;
 begin
   foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
     'documents','expenses','km_rates','income','acts','act_lines','inbox','handovers','change_log','calendar_events','reminder_log',
-    'driver_ledger','payslips','month_closes']
+    'driver_ledger','payslips','month_closes','tires','tire_events']
   loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists "owners_all" on %I', t);
@@ -94,3 +128,10 @@ create policy "driver_read_acts" on acts for select to authenticated using (is_d
 create policy "driver_read_act_lines" on act_lines for select to authenticated using (is_driver());
 create policy "driver_read_handovers" on handovers for select to authenticated using (is_driver());
 create policy "driver_log" on change_log for insert to authenticated with check (is_driver());
+create policy "driver_read_tires" on tires for select to authenticated using (is_driver());
+create policy "driver_read_tire_events" on tire_events for select to authenticated using (is_driver());
+create policy "driver_report_tire" on tire_events for insert to authenticated with check (
+  is_driver() and source = 'driver' and kind in ('puncture','damage','tread') and vehicle_id in (
+    select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)
+    union select trailer_id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)))
+;

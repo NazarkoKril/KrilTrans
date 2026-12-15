@@ -11,7 +11,7 @@ import { getStore } from "./store";
 export const loadAll = cache(async () => {
   const user = await requireUser();
   const store = await getStore();
-  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines, inbox, ledger, payslips, monthCloses] =
+  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines, inbox, ledger, payslips, monthCloses, tires, tireEvents] =
     await Promise.all([
       store.all("directions"),
       store.all("vehicles"),
@@ -29,6 +29,8 @@ export const loadAll = cache(async () => {
       store.all("driver_ledger"),
       store.all("payslips"),
       store.all("month_closes"),
+      store.all("tires"),
+      store.all("tire_events"),
     ]);
   allVehicles.sort((a, b) => a.plate.localeCompare(b.plate));
   const vehicles = allVehicles.filter((v) => v.kind === "truck");
@@ -58,6 +60,8 @@ export const loadAll = cache(async () => {
     /** Рахунки водіїв, новіші зверху. */
     ledger: ledger.sort((a, b) => (a.on_date === b.on_date ? (a.created_at < b.created_at ? 1 : -1) : a.on_date < b.on_date ? 1 : -1)),
     payslips,
+    tires,
+    tireEvents: tireEvents.sort((a, b) => (a.date === b.date ? (a.created_at < b.created_at ? 1 : -1) : a.date < b.date ? 1 : -1)),
     closedMonths: monthCloses.map((m) => m.month).sort(),
     monthCloses,
     handovers: handovers.sort((a, b) => (a.handed_on < b.handed_on ? 1 : -1)),

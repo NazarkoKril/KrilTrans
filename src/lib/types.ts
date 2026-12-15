@@ -42,6 +42,8 @@ export interface Vehicle {
   odometer_km: number | null;
   next_service_km: number | null;
   gps_source: string | null;
+  /** Схема коліс: кількість коліс з кожного боку на кожній осі, напр. [1, 2, 1]. */
+  tire_layout?: number[] | null;
   // причіп
   axles: number | null;
   coupling: Coupling | null;
@@ -328,4 +330,43 @@ export interface MonthClose {
   closed_at: string;
   closed_by: string | null;
   summary: { revenue: number; expenses: number; no_document: number; debts: number; payroll: number };
+}
+
+// ---------- шини ----------
+
+export type TireStatus = "on" | "stock" | "repair" | "scrapped";
+
+export interface Tire {
+  id: string;
+  /** Машина, на якій стоїть; null — на складі чи списана. */
+  vehicle_id: string | null;
+  /** Позиція на схемі, напр. "2LO". */
+  position: string | null;
+  brand: string | null;
+  size: string | null;
+  /** DOT чи серійний номер. */
+  serial: string | null;
+  status: TireStatus;
+  installed_on: string | null;
+  /** Одометр машини в момент встановлення. */
+  installed_km: number | null;
+  /** Скільки шина пройшла до цього (на інших машинах чи позиціях). */
+  km_before: number | null;
+  tread_mm: number | null;
+  notes: string | null;
+}
+
+export interface TireEvent {
+  id: string;
+  tire_id: string | null;
+  vehicle_id: string;
+  position: string;
+  date: string;
+  kind: "install" | "remove" | "puncture" | "damage" | "repair" | "rotate" | "tread" | "scrap";
+  odometer_km: number | null;
+  note: string | null;
+  photo_path: string | null;
+  by: string | null;
+  source: "admin" | "driver" | "telegram";
+  created_at: string;
 }

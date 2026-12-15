@@ -1,6 +1,8 @@
 import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
-import { driverOdometer, driverReportPayment } from "@/lib/actions";
+import { TireLegend, TireScheme } from "@/components/tire-scheme";
+import { driverOdometer, driverReportPayment, reportTire } from "@/lib/actions";
+import { wheelPositions } from "@/lib/tires";
 import { loadAll } from "@/lib/data";
 import { daysBetween, formatDate, vehicleName } from "@/lib/domain";
 import { balance, draftPayslip } from "@/lib/payroll";
@@ -22,6 +24,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
     .filter((doc) => !doc.archived_at && doc.expires_on && (doc.driver_id === x.id || (truck && doc.vehicle_id === truck.id) || (trailer && doc.vehicle_id === trailer.id)))
     .filter((doc) => daysBetween(d.today, doc.expires_on!) <= 30)
     .sort((a, b) => (a.expires_on! < b.expires_on! ? -1 : 1));
+  const [tyreVehicle, tyrePos] = typeof sp.tyre === "string" ? sp.tyre.split(":") : [null, null];
   const units = [truck, trailer, ...d.vehicles.filter((v) => v.id !== truck?.id)].filter((v): v is NonNullable<typeof v> => Boolean(v));
 
   return (
@@ -34,7 +37,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
 
       {sp.sent && (
         <p className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">
-          {sp.sent === "km" ? "✓ Пробіг збережено." : "✓ Надіслано. Чекає на затвердження адміна, відповідь побачите тут."}
+          {sp.sent === "km" ? "✓ Пробіг збережено." : sp.sent === "tire" ? "✓ Відмітку на колесі надіслано адміну." : "✓ Надіслано. Чекає на затвердження адміна, відповідь побачите тут."}
         </p>
       )}
 
@@ -76,6 +79,38 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
           </form>
         </section>
       )}
+
+      <section id="tyre" className="tile scroll-mt-4 p-4">
+        <h2 className="mb-1 text-base font-semibold">🛞 Колеса</h2>
+        <p className="mb-3 text-xs text-zinc-500">Пробили чи пошкодили колесо? Натисніть на нього на схемі, додайте фото і надішліть.</p>
+        <div className="grid grid-cols-2 gap-3">
+          {[truck, trailer].filter((u): u is NonNullable<typeof u> => Boolean(u)).map((u) => (
+            <div key={u.id} className="text-center">
+              <TireScheme vehicle={u} tires={d.tires} events={d.tireEvents} href={(p) => `/me?tyre=${u.id}:${p}#tyre`} selected={tyreVehicle === u.id ? tyrePos : null} compact />
+              <div className="mt-1 text-xs text-zinc-500">{u.kind === "truck" ? "Фура" : "Причіп"}</div>
+            </div>
+          ))}
+        </div>
+        {tyrePos && tyreVehicle && (
+          <form action={reportTire} className="mt-3 space-y-2 rounded-2xl bg-zinc-50 p-3">
+            <input type="hidden" name="vehicle_id" value={tyreVehicle} />
+            <input type="hidden" name="position" value={tyrePos} />
+            <div className="text-sm font-medium">{wheelPositions(d.vehicleById.get(tyreVehicle)!).find((p) => p.code === tyrePos)?.label}</div>
+            <div className="flex flex-wrap gap-2">
+              {([["puncture", "Пробито"], ["damage", "Пошкоджено"], ["tread", "Протектор"]] as const).map(([k, label], i) => (
+                <label key={k} className="cursor-pointer">
+                  <input type="radio" name="kind" value={k} defaultChecked={i === 0} className="peer sr-only" />
+                  <span className="chip px-3 py-2 peer-checked:bg-zinc-900 peer-checked:text-white">{label}</span>
+                </label>
+              ))}
+            </div>
+            <input name="note" placeholder="Коротко: цвях, порізи, тримає тиск…" className="field" />
+            <input name="photo" type="file" accept="image/*" capture="environment" className="field" />
+            <button className="btn w-full">Надіслати</button>
+          </form>
+        )}
+        <div className="mt-2"><TireLegend /></div>
+      </section>
 
       <section className="tile p-4">
         <h2 className="mb-2 text-base font-semibold">📄 Документи, що скоро закінчуються</h2>

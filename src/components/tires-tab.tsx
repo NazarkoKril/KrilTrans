@@ -1,0 +1,178 @@
+import Link from "next/link";
+import { Badge, Card, Disclosure, Empty } from "@/components/ui";
+import { TireLegend, TireScheme } from "@/components/tire-scheme";
+import { replaceTire, reportTire, setTireLayout } from "@/lib/actions";
+import type { AppData } from "@/lib/data";
+import { formatDate, vehicleName } from "@/lib/domain";
+import { axlesOf, MIN_TREAD_MM, openProblem, TIRE_EVENT, tireKm, wheelPositions } from "@/lib/tires";
+import type { Vehicle } from "@/lib/types";
+
+/** Вкладка «Шини»: схема коліс, що де стоїть, скільки пройшло, історія кожного колеса. */
+export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | null }) {
+  const base = `/fleet/${v.id}?tab=tires`;
+  const positions = wheelPositions(v);
+  const sel = positions.find((p) => p.code === pos) ?? null;
+  const onVehicle = d.tires.filter((t) => t.vehicle_id === v.id && t.status === "on");
+  const tire = sel ? onVehicle.find((t) => t.position === sel.code) : undefined;
+  const problems = positions
+    .map((p) => ({ p, e: openProblem(d.tireEvents, v.id, p.code) }))
+    .filter((x) => x.e);
+  const worn = onVehicle.filter((t) => t.tread_mm != null && t.tread_mm < MIN_TREAD_MM);
+  const stock = d.tires.filter((t) => t.status === "stock");
+  const history = sel ? d.tireEvents.filter((e) => e.vehicle_id === v.id && e.position === sel.code) : d.tireEvents.filter((e) => e.vehicle_id === v.id).slice(0, 12);
+  const trailer = v.kind === "truck" && v.trailer_id ? d.vehicleById.get(v.trailer_id) : undefined;
+  const back = sel ? `${base}&pos=${sel.code}` : base;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-4">
+        <Card title={`Схема: ${onVehicle.length} шин`}>
+          <TireScheme vehicle={v} tires={d.tires} events={d.tireEvents} href={(p) => `${base}&pos=${p}`} selected={sel?.code} />
+          <div className="mt-3"><TireLegend /></div>
+          <p className="mt-2 text-center text-xs text-zinc-500">Натисніть на колесо, щоб побачити шину і відмітити проблему.</p>
+        </Card>
+        {trailer && (
+          <Card title={`Причіп ${vehicleName(trailer)}`} action={<Link href={`/fleet/${trailer.id}?tab=tires`} className="text-xs text-zinc-500 underline">відкрити</Link>}>
+            <TireScheme vehicle={trailer} tires={d.tires} events={d.tireEvents} href={(p) => `/fleet/${trailer.id}?tab=tires&pos=${p}`} compact />
+          </Card>
+        )}
+        <Disclosure label="⚙ Схема осей">
+          <form action={setTireLayout} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="vehicle_id" value={v.id} />
+            <div>
+              <label className="label">Колеса з кожного боку по осях</label>
+              <input name="layout" defaultValue={axlesOf(v).join(",")} className="field w-32" />
+            </div>
+            <button className="btn">Зберегти</button>
+          </form>
+          <p className="mt-2 text-xs text-zinc-500">1 — одинарні колеса, 2 — спарені. БДФ 6×2: «1,2,1». Причіп на 2 осі зі спареними: «2,2».</p>
+        </Disclosure>
+      </div>
+
+      <div className="space-y-4">
+        {sel ? (
+          <Card title={sel.label} action={<Link href={base} className="text-xs text-zinc-500 underline">усі колеса</Link>}>
+            {tire ? (
+              <dl className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Шина</dt><dd className="font-medium">{tire.brand ?? "—"}</dd></div>
+                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Розмір</dt><dd className="font-medium">{tire.size ?? "—"}</dd></div>
+                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Пройшла</dt><dd className="font-medium tabular-nums">{tireKm(tire, v).toLocaleString("uk-UA")} км</dd></div>
+                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Протектор</dt><dd className={`font-medium ${tire.tread_mm != null && tire.tread_mm < MIN_TREAD_MM ? "text-amber-700" : ""}`}>{tire.tread_mm != null ? `${tire.tread_mm} мм` : "—"}</dd></div>
+                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">Стоїть з</dt><dd className="font-medium">{formatDate(tire.installed_on)}</dd></div>
+                <div className="rounded-xl bg-zinc-50 p-2.5"><dt className="text-xs text-zinc-500">DOT / номер</dt><dd className="font-medium">{tire.serial ?? "—"}</dd></div>
+              </dl>
+            ) : <Empty>На цій позиції шини немає</Empty>}
+
+            <form action={reportTire} className="mb-3 space-y-2 rounded-2xl bg-zinc-50 p-3">
+              <input type="hidden" name="vehicle_id" value={v.id} />
+              <input type="hidden" name="position" value={sel.code} />
+              <input type="hidden" name="back" value={back} />
+              <div className="flex flex-wrap gap-2">
+                {(["puncture", "damage", "repair", "tread"] as const).map((k, i) => (
+                  <label key={k} className="cursor-pointer">
+                    <input type="radio" name="kind" value={k} defaultChecked={i === 0} className="peer sr-only" />
+                    <span className="chip px-3 py-1.5 peer-checked:bg-zinc-900 peer-checked:text-white">{TIRE_EVENT[k]}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input name="note" placeholder="Що сталося" className="field sm:col-span-2" />
+                <input name="tread_mm" inputMode="decimal" placeholder="протектор, мм" className="field" />
+              </div>
+              <input name="photo" type="file" accept="image/*" capture="environment" className="field" />
+              <button className="btn">Відмітити</button>
+            </form>
+
+            <Disclosure label="⇄ Замінити шину">
+              <form action={replaceTire} className="grid gap-2 sm:grid-cols-2">
+                <input type="hidden" name="vehicle_id" value={v.id} />
+                <input type="hidden" name="position" value={sel.code} />
+                {tire && (
+                  <div className="sm:col-span-2">
+                    <label className="label">Стару шину</label>
+                    <select name="old_to" className="field">
+                      <option value="stock">на склад (ціла)</option>
+                      <option value="repair">у ремонт</option>
+                      <option value="scrapped">списати</option>
+                    </select>
+                  </div>
+                )}
+                <div className="sm:col-span-2">
+                  <label className="label">Нова шина зі складу</label>
+                  <select name="stock_id" className="field">
+                    <option value="">— нова покупка (заповнити нижче) —</option>
+                    {stock.map((t) => <option key={t.id} value={t.id}>{t.brand} {t.size} · {t.tread_mm ?? "?"} мм · пройшла {(t.km_before ?? 0).toLocaleString("uk-UA")} км</option>)}
+                  </select>
+                </div>
+                <input name="brand" placeholder="Марка, модель" className="field" />
+                <input name="size" placeholder="Розмір, напр. 315/70 R22.5" className="field" />
+                <input name="serial" placeholder="DOT" className="field" />
+                <input name="tread_mm" inputMode="decimal" placeholder="Протектор, мм" className="field" />
+                <input name="price" inputMode="decimal" placeholder="Ціна, ₴ (запишеться у витрати)" className="field" />
+                <input name="supplier" placeholder="Де купили" className="field" />
+                <input name="odometer_km" inputMode="numeric" placeholder={`Пробіг фури${v.odometer_km ? `: ${v.odometer_km}` : ""}`} className="field" />
+                <input name="date" type="date" className="field" />
+                <div className="sm:col-span-2"><button className="btn">Замінити</button></div>
+              </form>
+            </Disclosure>
+          </Card>
+        ) : (
+          <Card title="Що потребує уваги">
+            {problems.length === 0 && worn.length === 0 ? <Empty>Усі колеса в нормі</Empty> : (
+              <ul className="divide-y divide-zinc-100 text-sm">
+                {problems.map(({ p, e }) => (
+                  <li key={p.code}>
+                    <Link href={`${base}&pos=${p.code}`} className="flex items-center justify-between gap-2 py-2 hover:bg-zinc-50">
+                      <span>{p.label}<span className="block text-xs text-zinc-500">{TIRE_EVENT[e!.kind]} {formatDate(e!.date)}{e!.by ? ` · ${e!.by}` : ""}{e!.note ? ` · ${e!.note}` : ""}</span></span>
+                      <Badge tone="bg-rose-100 text-rose-800">{TIRE_EVENT[e!.kind]}</Badge>
+                    </Link>
+                  </li>
+                ))}
+                {worn.map((t) => (
+                  <li key={t.id}>
+                    <Link href={`${base}&pos=${t.position}`} className="flex items-center justify-between gap-2 py-2 hover:bg-zinc-50">
+                      <span>{positions.find((p) => p.code === t.position)?.label}<span className="block text-xs text-zinc-500">{t.brand}</span></span>
+                      <Badge tone="bg-amber-100 text-amber-800">{t.tread_mm} мм</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+
+        <Card title={sel ? "Історія цього колеса" : "Остання історія шин"}>
+          {history.length === 0 ? <Empty>Подій ще немає</Empty> : (
+            <ul className="divide-y divide-zinc-100 text-sm">
+              {history.map((e) => (
+                <li key={e.id} className="py-2">
+                  <span className="text-xs text-zinc-500">{formatDate(e.date)} · </span>
+                  <b className="font-medium">{TIRE_EVENT[e.kind]}</b>
+                  {!sel && <span className="text-zinc-500"> · {positions.find((p) => p.code === e.position)?.label ?? e.position}</span>}
+                  {e.note && <span className="text-zinc-600"> · {e.note}</span>}
+                  <span className="block text-[11px] text-zinc-400">
+                    {e.odometer_km ? `${e.odometer_km.toLocaleString("uk-UA")} км · ` : ""}{e.by ?? ""}{e.source === "driver" ? " (водій)" : ""}
+                    {e.photo_path && <> · <a href={`/files/${e.photo_path}`} target="_blank" className="text-sky-700 underline">фото</a></>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {stock.length > 0 && !sel && (
+          <Card title={`На складі: ${stock.length}`}>
+            <ul className="divide-y divide-zinc-100 text-sm">
+              {stock.map((t) => (
+                <li key={t.id} className="flex justify-between gap-2 py-2">
+                  <span>{t.brand} <span className="text-zinc-500">· {t.size}</span>{t.notes && <span className="block text-xs text-zinc-500">{t.notes}</span>}</span>
+                  <span className="text-xs text-zinc-500 tabular-nums">{t.tread_mm ?? "?"} мм · {(t.km_before ?? 0).toLocaleString("uk-UA")} км</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

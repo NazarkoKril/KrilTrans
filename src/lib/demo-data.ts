@@ -1,5 +1,6 @@
 import { addDays, todayKyiv } from "./domain";
 import { actKm, parseAct } from "./act";
+import { wheelPositions } from "./tires";
 import { ACT_ROWS } from "./__fixtures__/act-sample";
 import type {
   Act,
@@ -17,6 +18,8 @@ import type {
   LedgerEntry,
   MonthClose,
   Payslip,
+  Tire,
+  TireEvent,
   Vehicle,
   VehicleStatus,
 } from "./types";
@@ -395,6 +398,34 @@ export function buildDemoData() {
     ] : []),
   ];
 
+  // Шини: на кожній машині повний комплект, кілька зношених, одна пробита, кілька на складі.
+  const tires: Tire[] = [];
+  const tireEvents: TireEvent[] = [];
+  const brands = ["Michelin X MultiWay", "Continental HSR2", "Bridgestone R-Steer", "Goodyear KMAX", "Hankook AH31"];
+  for (const [vi, v] of vehicles.entries()) {
+    if (v.status === "inactive") continue;
+    for (const [pi, pos] of wheelPositions(v).entries()) {
+      const id = `t-${v.id}-${pos.code}`;
+      const front = v.kind === "truck" && pos.axle === 1;
+      const installedKm = v.odometer_km ? Math.max(0, v.odometer_km - 20_000 - ((vi * 7 + pi * 13) % 60) * 1_000) : null;
+      tires.push({
+        id, vehicle_id: v.id, position: pos.code, status: "on",
+        brand: brands[(vi + pos.axle) % brands.length],
+        size: v.kind === "trailer" ? "215/75 R17.5" : front ? "385/55 R22.5" : "315/70 R22.5",
+        serial: `DOT ${String(10 + ((vi + pi) % 40)).padStart(2, "0")}2${3 + (pi % 3)}`,
+        installed_on: addDays(today, -120 - ((vi * 11 + pi * 5) % 200)), installed_km: installedKm, km_before: (pi % 3) * 15_000,
+        tread_mm: vi === 2 && pi === 0 ? 4.2 : Math.round((6 + ((vi * 3 + pi * 7) % 100) / 10) * 10) / 10, notes: null,
+      });
+    }
+  }
+  const punctured = tires.find((t) => t.vehicle_id === trucks[0].id && t.position === "2RO");
+  if (punctured)
+    tireEvents.push({ id: "te1", tire_id: punctured.id, vehicle_id: trucks[0].id, position: "2RO", date: addDays(today, -1), kind: "puncture", odometer_km: trucks[0].odometer_km, note: "Цвях, тримає тиск погано", photo_path: null, by: trucks[0].current_driver_id ? drivers.find((x) => x.id === trucks[0].current_driver_id)?.full_name ?? null : null, source: "driver", created_at: now });
+  tires.push(
+    { id: "t-stock-1", vehicle_id: null, position: null, status: "stock", brand: "Michelin X MultiWay", size: "315/70 R22.5", serial: "DOT 4825", installed_on: null, installed_km: null, km_before: 0, tread_mm: 16, notes: "Нова" },
+    { id: "t-stock-2", vehicle_id: null, position: null, status: "stock", brand: "Continental HSR2", size: "385/55 R22.5", serial: "DOT 3124", installed_on: null, installed_km: null, km_before: 42_000, tread_mm: 9.5, notes: "Знята з BC 4417, ціла" },
+  );
+
   return {
     directions,
     drivers,
@@ -414,5 +445,7 @@ export function buildDemoData() {
     driver_ledger: ledger,
     payslips: [] as Payslip[],
     month_closes: [] as MonthClose[],
+    tires,
+    tire_events: tireEvents,
   };
 }

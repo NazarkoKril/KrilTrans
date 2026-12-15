@@ -5,6 +5,7 @@ import { DocList } from "@/components/doc-list";
 import { DocumentForm, EventForm, ExpenseForm, HandoverForm, IncomeForm, VehicleDataForm } from "@/components/forms";
 import { ExpenseRow } from "@/components/expenses";
 import { Gallery } from "@/components/gallery";
+import { TiresTab } from "@/components/tires-tab";
 import { History } from "@/components/history";
 import { findDuplicates } from "@/lib/alerts";
 import { Badge, Card, DirectionDot, Disclosure, Empty } from "@/components/ui";
@@ -20,12 +21,14 @@ const TRUCK_TABS = [
   ["trailer", "Причіп"],
   ["documents", "Документи"],
   ["money", "Гроші"],
+  ["tires", "Шини"],
   ["handovers", "Передачі"],
 ] as const;
 const TRAILER_TABS = [
   ["overview", "Огляд"],
   ["documents", "Документи"],
   ["money", "Витрати"],
+  ["tires", "Шини"],
 ] as const;
 
 function Spec({ label, value }: { label: string; value: React.ReactNode }) {
@@ -328,6 +331,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
         </Card>
       )}
 
+      {tab === "tires" && <TiresTab v={v} d={d} pos={typeof sp.pos === "string" ? sp.pos : null} />}
       {tab === "money" && <MoneyTab v={v} d={d} month={month} currency={currency} back={back} />}
 
       {tab === "handovers" && isTruck && (

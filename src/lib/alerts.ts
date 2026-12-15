@@ -7,8 +7,11 @@ import type {
   Expense,
   InboxMail,
   LedgerEntry,
+  Tire,
+  TireEvent,
   Vehicle,
 } from "./types";
+import { MIN_TREAD_MM, openProblem, TIRE_EVENT, wheelPositions } from "./tires";
 
 // ---------- дублі чеків ----------
 
@@ -108,6 +111,8 @@ export interface AlertInput {
   inbox: InboxMail[];
   events: CalendarEvent[];
   ledger?: LedgerEntry[];
+  tires?: Tire[];
+  tireEvents?: TireEvent[];
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
@@ -157,6 +162,20 @@ export function buildAlerts(d: AlertInput): Alert[] {
       detail: `${e.description ?? "витрата"}${e.vehicle_id ? ` · ${vehicleName(vById.get(e.vehicle_id))}` : ""}`,
       href: "/payroll#approvals",
     });
+  }
+
+  for (const v of d.allVehicles) {
+    for (const p of wheelPositions(v)) {
+      const e = openProblem(d.tireEvents ?? [], v.id, p.code);
+      if (!e) continue;
+      out.push({ id: `tire-${v.id}-${p.code}`, level: "warn", group: "Шини", title: `${vehicleName(v)}: ${TIRE_EVENT[e.kind].toLowerCase()}`, detail: `${p.label}${e.by ? ` · ${e.by}` : ""}${e.note ? ` · ${e.note}` : ""}`, href: `/fleet/${v.id}?tab=tires&pos=${p.code}` });
+    }
+  }
+  const worn = (d.tires ?? []).filter((t) => t.status === "on" && t.tread_mm != null && t.tread_mm < MIN_TREAD_MM);
+  for (const t of worn) {
+    const v = vById.get(t.vehicle_id!);
+    if (!v) continue;
+    out.push({ id: `tread-${t.id}`, level: "info", group: "Шини", title: `${vehicleName(v)}: протектор ${t.tread_mm} мм`, detail: wheelPositions(v).find((p) => p.code === t.position)?.label, href: `/fleet/${v.id}?tab=tires&pos=${t.position}` });
   }
 
   for (const a of d.acts.filter((x) => x.status === "review")) {
