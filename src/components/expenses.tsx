@@ -51,7 +51,7 @@ export function ExpenseRow({
               <form action={attachReceipt} className="mt-1 flex gap-2">
                 <input type="hidden" name="id" value={e.id} />
                 <input type="hidden" name="back" value={back} />
-                <FileInput name="receipt" accept="image/*,application/pdf" className="py-1 text-xs" required />
+                <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" required />
                 <button className="btn py-1 text-xs">OK</button>
               </form>
             </details>

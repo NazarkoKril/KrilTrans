@@ -730,6 +730,35 @@ export async function toggleEventDone(form: FormData) {
   done();
 }
 
+/**
+ * Візит машини на ремонт: відмітити, що зроблено, а невиконане — перенести на інший день.
+ * Для кожної роботи: галочка «done»; поле move_to — куди перенести те, що без галочки.
+ */
+export async function updateVisit(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const ids = form.getAll("ids").map(String);
+  const doneIds = new Set(form.getAll("done").map(String));
+  const moveTo = str(form, "move_to");
+  const events = await store.all("calendar_events");
+  let moved = 0;
+  for (const id of ids) {
+    const e = events.find((x) => x.id === id);
+    if (!e) continue;
+    const isDone = doneIds.has(id);
+    if (!isDone && moveTo && moveTo !== e.starts_on) {
+      const span = e.ends_on ? Math.round((Date.parse(e.ends_on) - Date.parse(e.starts_on)) / 86_400_000) : null;
+      await store.update("calendar_events", id, {
+        done: false, starts_on: moveTo, ends_on: span === null ? null : new Date(Date.parse(moveTo) + span * 86_400_000).toISOString().slice(0, 10),
+        original_starts_on: e.original_starts_on ?? e.starts_on,
+      });
+      moved++;
+    } else if (e.done !== isDone) await store.update("calendar_events", id, { done: isDone });
+  }
+  const back = str(form, "back") ?? "/calendar";
+  done(moved ? `${back}${back.includes("?") ? "&" : "?"}moved=${moved}&to=${moveTo}` : `${back}${back.includes("?") ? "&" : "?"}saved=1`);
+}
+
 // ---------- акти від замовника ----------
 
 /** Завантажити акт вручну (той самий розбір, що й для листів з Gmail). */
@@ -1326,24 +1355,30 @@ export async function addStockItem(form: FormData) {
   await requireAdmin();
   const store = await getStore();
   const date = str(form, "date") ?? todayKyiv();
-  const name = str(form, "name") ?? str(form, "brand");
-  if (!name && !str(form, "size")) fail("Напишіть, що це");
+  const name = str(form, "name");
+  const spec = str(form, "spec");
+  const brand = str(form, "brand");
+  if (!name) fail("Напишіть, що це: фільтр, фара, шина…");
   const chosen = str(form, "group");
-  const group = chosen && chosen !== "auto" ? chosen : str(form, "kind") === "rim" ? "Диски" : str(form, "kind") === "tire" ? "Шини" : guessGroup(name);
+  const group = chosen && chosen !== "auto" ? chosen : guessGroup([name, spec, brand].filter(Boolean).join(" "));
   const back = str(form, "back") ?? "/stock";
   const sep = back.includes("?") ? "&" : "?";
+  const title = [name, spec, brand].filter(Boolean).join(" ");
   if (group === "Шини" || group === "Диски") {
     const f = stockFields(form);
     const qty = Math.min(20, Math.max(1, Math.round(num(form, "qty") ?? 1)));
     for (let i = 0; i < qty; i++)
-      await store.insert("tires", { ...f, kind: group === "Диски" ? "rim" : f.kind === "wheel" ? "wheel" : "tire", brand: name ?? f.brand, vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date });
-    done(`${back}${sep}added=${encodeURIComponent(`${name ?? ""} · ${qty} шт → ${group}`)}`);
+      await store.insert("tires", {
+        ...f, kind: group === "Диски" ? "rim" : f.kind === "wheel" ? "wheel" : "tire", brand: brand ?? f.brand, size: f.size ?? spec,
+        vehicle_id: null, position: null, status: "stock", installed_on: null, installed_km: null, added_on: date,
+      });
+    done(`${back}${sep}added=${encodeURIComponent(`${title} · ${qty} шт`)}`);
   }
   const qty = Math.max(0, num(form, "qty") ?? 1);
   await store.insert("parts", {
-    name: name!, category: group, qty, unit: str(form, "unit") ?? "шт", price: num(form, "price"), supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
+    name, spec, brand, category: group, qty, unit: str(form, "unit") ?? "шт", price: num(form, "price"), supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
   });
-  done(`${back}${sep}added=${encodeURIComponent(`${name} · ${qty} ${str(form, "unit") ?? "шт"} → ${group}`)}`);
+  done(`${back}${sep}added=${encodeURIComponent(`${title} · ${qty} ${str(form, "unit") ?? "шт"}`)}`);
 }
 
 /** Видати запчастину на фуру чи причіп: кількість на складі меншає, на машині з'являється витрата. */
@@ -1359,7 +1394,7 @@ export async function issuePart(form: FormData) {
   if (qty > part.qty) fail(`На складі лише ${part.qty} ${part.unit ?? "шт"}`);
   const date = str(form, "date") ?? todayKyiv();
   await store.update("parts", part.id, { qty: Math.round((part.qty - qty) * 1000) / 1000 });
-  const label = `${part.name} × ${qty}${part.unit && part.unit !== "шт" ? ` ${part.unit}` : ""}`;
+  const label = `${[part.name, part.spec, part.brand].filter(Boolean).join(" ")} × ${qty}${part.unit && part.unit !== "шт" ? ` ${part.unit}` : ""}`;
   if (part.price) {
     await store.insert("expenses", {
       direction_id: v.direction_id, vehicle_id: v.id, driver_id: null, category: "parts", amount: Math.round(part.price * qty * 100) / 100, currency: "UAH", spent_on: date,
@@ -1375,8 +1410,12 @@ export async function updatePart(form: FormData) {
   await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
+  const delta = num(form, "delta");
   if (str(form, "mode") === "delete") await store.remove("parts", id);
-  else {
+  else if (delta) {
+    const p = (await store.all("parts")).find((x) => x.id === id);
+    if (p) await store.update("parts", id, { qty: Math.max(0, Math.round((p.qty + delta) * 1000) / 1000) });
+  } else {
     const qty = num(form, "qty");
     if (qty == null || qty < 0) fail("Вкажіть кількість");
     await store.update("parts", id, { qty });
@@ -1589,8 +1628,16 @@ export async function driverKmReport(form: FormData) {
   if (!km || km <= 0) fail("Вкажіть кілометри");
   const shot = await saveReceipt(form, "screenshot");
   if (!shot) fail("Додайте скрін з програми, де видно ваші км");
-  const month = str(form, "month") ?? todayKyiv().slice(0, 7);
+  const from = str(form, "from");
+  const to = str(form, "to");
+  if (from && to && from > to) fail("Дата «з» пізніша за «по»");
+  const month = (to ?? from ?? str(form, "month") ?? todayKyiv()).slice(0, 7);
   await assertOpen(`${month}-01`);
+  const pay = str(form, "pay_method") === "card" ? "card" : "cash";
+  const card = pay === "card" ? (str(form, "card_number") ?? "").replace(/\D/g, "") : null;
+  const holder = pay === "card" ? str(form, "card_holder") : null;
+  if (pay === "card" && (!card || card.length < 16)) fail("Вкажіть номер карти: 16 цифр");
+  if (pay === "card" && !holder) fail("Вкажіть ПІБ власника карти");
   const mine = unitsOfDriver(await store.all("vehicles"), me.driverId);
   await store.insert("km_reports", {
     driver_id: me.driverId,
@@ -1599,13 +1646,19 @@ export async function driverKmReport(form: FormData) {
     km: Math.round(km),
     screenshot_path: shot,
     note: str(form, "note"),
+    period_from: from,
+    period_to: to,
+    pay_method: pay,
+    card_number: card,
+    card_holder: holder,
     status: "pending",
     created_at: new Date().toISOString(),
     decided_by: null,
     decided_at: null,
   });
+  await store.update("drivers", me.driverId, { pay_method: pay, card_number: card, card_holder: holder });
   const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
-  await notifyAdmins(`📸 ${tgEscape(driver?.full_name ?? "Водій")} надіслав км за ${month}: ${Math.round(km)} км. Чекає на затвердження.`);
+  await notifyAdmins(`📸 ${tgEscape(driver?.full_name ?? "Водій")} надіслав км${from && to ? ` за ${formatDate(from)}–${formatDate(to)}` : ` за ${month}`}: ${Math.round(km)} км, ЗП — ${pay === "card" ? "на карту" : "готівкою"}. Чекає на затвердження.`);
   done("/me?sent=kmreport");
 }
 

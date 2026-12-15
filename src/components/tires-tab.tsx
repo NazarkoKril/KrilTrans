@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { Badge, Card, Disclosure, Empty } from "@/components/ui";
@@ -29,7 +30,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="space-y-4">
+      <div id="wheels" className="scroll-mt-24 space-y-4">
         <Card title={`Схема: ${onVehicle.length} шин`}>
           <TireScheme vehicle={v} tires={d.tires} events={d.tireEvents} href={(p) => (sel ? `${base}&pos=${p}` : `#w-${v.id}-${p}`)} selected={sel?.code} />
           <div className="mt-3"><TireLegend /></div>
@@ -42,7 +43,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
           </Card>
         )}
         {trailer && !sel && <WheelCards v={trailer} d={d} base={`/fleet/${trailer.id}?tab=tires`} />}
-        <Disclosure label="⚙ Схема осей">
+        <Disclosure label="Схема осей">
           <form action={setTireLayout} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="vehicle_id" value={v.id} />
             <div>
@@ -76,7 +77,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 <input name="note" placeholder="Що сталося" className="field sm:col-span-2" />
                 <input name="tread_mm" inputMode="decimal" placeholder="протектор, мм" className="field" />
               </div>
-              <FileInput name="photo" accept="image/*" capture="environment" className="" />
+              <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
               <button className="btn">Відмітити</button>
             </form>
 
@@ -235,13 +236,13 @@ function WheelCards({ v, d, base }: { v: Vehicle; d: AppData; base: string }) {
         const rim = d.tires.find((t) => t.vehicle_id === v.id && t.position === p.code && t.status === "on" && t.kind === "rim");
         const problem = openProblem(d.tireEvents, v.id, p.code);
         return (
-          <section key={p.code} id={`w-${v.id}-${p.code}`} className="tile hidden scroll-mt-24 border-2 border-sky-500 p-4 target:block">
+          <section key={p.code} id={`w-${v.id}-${p.code}`} className="pop tile hidden scroll-mt-24 border-2 border-sky-500 p-4 target:block">
             <div className="mb-3 flex items-start justify-between gap-2">
               <div>
                 <div className="text-xs text-zinc-500">{v.kind === "trailer" ? "Причіп" : "Фура"} {vehicleName(v)}</div>
                 <h3 className="text-base font-semibold">{p.label}</h3>
               </div>
-              <a href="#" className="rounded-lg px-2 text-lg leading-none text-zinc-400 hover:text-zinc-700" aria-label="Закрити">×</a>
+              <a href="#wheels" className="grid size-8 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700" aria-label="Закрити"><X className="size-4" /></a>
             </div>
             {problem && (
               <p className="mb-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">

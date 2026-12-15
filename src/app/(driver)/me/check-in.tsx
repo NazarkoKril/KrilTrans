@@ -1,13 +1,12 @@
+import { RigCard } from "@/components/rig-card";
+import { CircleAlert, CircleCheck } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { ProblemForm } from "@/components/problems";
-import { ExpiryBadge } from "@/components/ui";
-import { uah } from "@/components/ledger";
 import { checkInCheck, checkInData, checkInFinish, checkInTruck } from "@/lib/actions";
 import type { AppData } from "@/lib/data";
-import { formatDate, vehicleName } from "@/lib/domain";
+import { vehicleName } from "@/lib/domain";
 import { HANDOVER_CHECKS } from "@/lib/labels";
-import { balance } from "@/lib/payroll";
 import type { Driver, Vehicle } from "@/lib/types";
 
 const STEPS = [
@@ -104,10 +103,10 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
                   </li>
                 ))}
               </ul>
-              <button name="answer" value="ok" className="btn w-full bg-emerald-600 py-3 hover:bg-emerald-700">✅ Все ок</button>
+              <button name="answer" value="ok" className="btn w-full bg-emerald-600 py-3 hover:bg-emerald-700"><CircleCheck className="size-5" /> Все ок</button>
             </form>
             <details className="rounded-2xl bg-rose-50 p-3">
-              <summary className="cursor-pointer font-medium text-rose-700">🔴 Є проблема</summary>
+              <summary className="cursor-pointer font-medium text-rose-700"><span className="inline-flex items-center gap-2"><CircleAlert className="size-5" /> Є проблема</span></summary>
               <p className="my-2 text-xs text-rose-900/80">Адміни одразу побачать. Після цього продовжите з пробігом.</p>
               <ProblemForm hasTrailer={Boolean(trailer)} back="/me?step=km" source="check" />
             </details>
@@ -121,7 +120,7 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
             <input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km ? `було ${truck.odometer_km.toLocaleString("uk-UA")}` : "км з одометра"} className="field py-3 text-center text-2xl font-semibold" />
             <div>
               <label className="label">Фото одометра</label>
-              <FileInput name="photo" accept="image/*" capture="environment" className="" />
+              <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
             </div>
             <button className="btn w-full py-3">Прийняти машину</button>
           </form>
@@ -137,38 +136,9 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
         </div>
       </section>
 
-      {truck && (step === "km" || step === "check") && <TruckCard truck={truck} trailer={trailer} driver={driver} d={d} />}
+      {truck && (step === "km" || step === "check") && <RigCard truck={truck} trailer={trailer} d={d} />}
     </div>
   );
 }
 
 /** Картка машини, яку водій бачить наприкінці прийому. */
-function TruckCard({ truck, trailer, driver, d }: { truck: Vehicle; trailer?: Vehicle; driver: Driver; d: AppData }) {
-  const docs = d.documents
-    .filter((doc) => !doc.archived_at && doc.expires_on && (doc.vehicle_id === truck.id || (trailer && doc.vehicle_id === trailer.id)))
-    .sort((a, b) => (a.expires_on! < b.expires_on! ? -1 : 1))
-    .slice(0, 6);
-  const left = truck.next_service_km != null && truck.odometer_km != null ? truck.next_service_km - truck.odometer_km : null;
-  const bal = balance(d.ledger, driver.id);
-  return (
-    <section className="tile p-4 text-sm">
-      <h2 className="mb-2 text-base font-semibold">Ваша машина</h2>
-      <dl className="grid grid-cols-2 gap-y-1">
-        <dt className="text-zinc-500">Фура</dt><dd>{vehicleName(truck)}</dd>
-        <dt className="text-zinc-500">Причіп</dt><dd>{trailer ? vehicleName(trailer) : "—"}</dd>
-        <dt className="text-zinc-500">До ТО</dt><dd>{left != null ? `${left.toLocaleString("uk-UA")} км` : "—"}</dd>
-        <dt className="text-zinc-500">Ваш рахунок</dt><dd>{bal >= 0 ? "фірма винна " : "ви винні "}{uah(Math.abs(bal))}</dd>
-      </dl>
-      {docs.length > 0 && (
-        <ul className="mt-3 divide-y divide-zinc-100">
-          {docs.map((doc) => (
-            <li key={doc.id} className="flex items-center justify-between gap-2 py-1.5">
-              <span>{doc.doc_type} <span className="text-xs text-zinc-500">до {formatDate(doc.expires_on)}</span></span>
-              <ExpiryBadge date={doc.expires_on} today={d.today} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}

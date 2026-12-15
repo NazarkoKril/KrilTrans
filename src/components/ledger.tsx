@@ -1,3 +1,4 @@
+import { Banknote, CircleCheck, CreditCard, ImageIcon, Receipt, User } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { addLedgerEntry, decideKmReport, decideLedger, setCompensated } from "@/lib/actions";
@@ -30,7 +31,7 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
           </div>
         </div>
         {e.receipt_path ? (
-          <a href={`/files/${e.receipt_path}`} target="_blank" className="chip">📎 чек</a>
+          <a href={`/files/${e.receipt_path}`} target="_blank" className="chip"><Receipt className="size-3" /> чек</a>
         ) : (
           <Badge tone="bg-zinc-200 text-zinc-700">{e.no_receipt === "later" ? "чек дошле пізніше" : "без чека"}</Badge>
         )}
@@ -47,9 +48,9 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
         </select>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        <button name="decision" value="company_paid" className="btn py-1.5 text-xs">✅ Фірма · компенсовано</button>
-        <button name="decision" value="company" className="btn py-1.5 text-xs">✅ Фірма · до зарплати</button>
-        <button name="decision" value="driver" className="btn-ghost col-span-2 py-1.5 text-xs sm:col-span-1">👤 За рахунок водія</button>
+        <button name="decision" value="company_paid" className="btn py-1.5 text-xs"><CircleCheck className="size-4" /> Фірма · компенсовано</button>
+        <button name="decision" value="company" className="btn py-1.5 text-xs"><CircleCheck className="size-4" /> Фірма · до зарплати</button>
+        <button name="decision" value="driver" className="btn-ghost col-span-2 py-1.5 text-xs sm:col-span-1"><User className="size-4" /> За рахунок водія</button>
       </div>
       <div className="mt-2 flex gap-2">
         <input name="reason" placeholder="причина, якщо відхилити" className="field min-w-0 flex-1 py-1.5 text-xs" />
@@ -89,7 +90,7 @@ export function LedgerList({ entries, vehicles, adminBack }: { entries: LedgerEn
                 {e.compensated_at ? (
                   <button name="value" value="off" className="text-[11px] text-zinc-500 underline">↺ ні, не компенсовано (додати до зарплати)</button>
                 ) : (
-                  <button name="value" value="on" className="chip px-2 py-0.5 text-[11px]">💵 Позначити: компенсовано</button>
+                  <button name="value" value="on" className="chip px-2 py-0.5 text-[11px]"><Banknote className="size-3" /> Позначити: компенсовано</button>
                 )}
               </form>
             )}
@@ -139,7 +140,7 @@ export function AddLedgerForm({ driver, vehicles, back }: { driver: Driver; vehi
       </div>
       <div>
         <label className="label">Чек (необов&apos;язково)</label>
-        <FileInput name="receipt" accept="image/*,application/pdf" className="" />
+        <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" />
       </div>
       <div>
         <label className="label">Категорія витрати фури</label>
@@ -186,16 +187,21 @@ export function KmReportCard({ r, driver, back }: { r: KmReport; driver?: Driver
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="font-semibold">
-            {driver ? <Link href={`/drivers/${driver.id}?tab=pay`} className="hover:underline">{driver.full_name}</Link> : "Водій"}: км за {r.month} зі скріну
+            {driver ? <Link href={`/drivers/${driver.id}?tab=pay`} className="hover:underline">{driver.full_name}</Link> : "Водій"}: км {r.period_from && r.period_to ? `за ${formatDate(r.period_from)} – ${formatDate(r.period_to)}` : `за ${r.month}`}
           </div>
+          {r.pay_method && (
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-700">
+              {r.pay_method === "card" ? <><CreditCard className="size-3.5" /> На карту {r.card_number ? `•••• ${r.card_number.slice(-4)}` : ""}{r.card_holder ? ` · ${r.card_holder}` : ""}</> : <><Banknote className="size-3.5" /> Готівкою</>}
+            </div>
+          )}
           {r.note && <div className="text-xs text-zinc-600">{r.note}</div>}
         </div>
-        {r.screenshot_path ? <a href={`/files/${r.screenshot_path}`} target="_blank" className="chip">📸 скрін</a> : <Badge tone="bg-zinc-200 text-zinc-700">без скріну</Badge>}
+        {r.screenshot_path ? <a href={`/files/${r.screenshot_path}`} target="_blank" className="chip"><ImageIcon className="size-3" /> скрін</a> : <Badge tone="bg-zinc-200 text-zinc-700">без скріну</Badge>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input name="km" defaultValue={r.km} inputMode="numeric" className="field w-32 py-1.5" aria-label="Км" />
         <span className="text-xs text-zinc-500">км</span>
-        <button name="decision" value="approve" className="btn py-1.5 text-xs">✅ Затвердити</button>
+        <button name="decision" value="approve" className="btn py-1.5 text-xs"><CircleCheck className="size-4" /> Затвердити</button>
         <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">✕ Відхилити</button>
       </div>
       <p className="mt-1.5 text-[11px] text-zinc-500">Затверджені км зі скріну замінюють км з таблиць НЕО-ТРАНС у розрахунку цього водія за місяць.</p>

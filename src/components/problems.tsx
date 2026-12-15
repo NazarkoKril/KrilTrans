@@ -1,3 +1,4 @@
+import { Camera, CircleAlert, CircleCheck } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { reportProblem, resolveProblem } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
@@ -28,7 +29,7 @@ export function ProblemItem({
     <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-semibold">🔴 {p.text}</div>
+          <div className="flex items-start gap-1.5 font-semibold"><CircleAlert className="mt-0.5 size-4 shrink-0" /> {p.text}</div>
           <div className="text-xs text-rose-900/80">
             {p.scope === "truck" ? `Фура ${vehicleName(truck)}` : p.scope === "trailer" ? `Причіп ${vehicleName(trailer)}` : `Не знаю, вся зчепка: ${vehicleName(truck)}${trailer ? ` + ${vehicleName(trailer)}` : ""}`}
             {driver ? ` · ${driver.full_name}${driver.phone ? `, ${driver.phone}` : ""}` : ""}
@@ -39,7 +40,7 @@ export function ProblemItem({
         {p.photos.length > 0 && (
           <span className="flex gap-1">
             {p.photos.map((ph, i) => (
-              <a key={ph} href={`/files/${ph}`} target="_blank" className="chip bg-white">📷 {i + 1}</a>
+              <a key={ph} href={`/files/${ph}`} target="_blank" className="chip bg-white"><Camera className="size-3" /> {i + 1}</a>
             ))}
           </span>
         )}
@@ -48,7 +49,7 @@ export function ProblemItem({
         <input type="hidden" name="id" value={p.id} />
         <input type="hidden" name="back" value={back} />
         {!compact && <input name="resolution" placeholder="Що зробили (необов'язково)" className="field min-w-0 flex-1 bg-white py-1.5 text-xs" />}
-        <button className="btn bg-emerald-600 py-1.5 text-xs hover:bg-emerald-700">✅ Проблема вирішена</button>
+        <button className="btn bg-emerald-600 py-1.5 text-xs hover:bg-emerald-700"><CircleCheck className="size-4" /> Проблема вирішена</button>
       </form>
     </div>
   );
@@ -72,7 +73,7 @@ export function ProblemForm({ vehicleId, hasTrailer, back, source }: { vehicleId
           ))}
       </div>
       <textarea name="text" required rows={2} placeholder="Що сталося: не горить габарит, стук ззаду, тече…" className="field" />
-      <FileInput name="photos" accept="image/*,video/*" multiple capture="environment" className="" />
+      <FileInput name="photos" accept="image/*,video/*" multiple capture="environment" />
       <div className="flex flex-wrap gap-2">
         {([["yes", "Їду далі"], ["no", "Стою"]] as const).map(([k, label]) => (
           <label key={k} className="cursor-pointer">
@@ -96,7 +97,7 @@ export function ProblemHistory({ problems }: { problems: VehicleProblem[] }) {
       <ul className="mt-2 space-y-1.5">
         {done.map((p) => (
           <li key={p.id} className="text-zinc-700">
-            ✅ {p.text}
+            <CircleCheck className="inline size-4 text-emerald-600" /> {p.text}
             <span className="text-xs text-zinc-500">
               {" "}· {PROBLEM_SCOPE[p.scope]} · {formatDate(p.created_at.slice(0, 10))}
               {p.resolved_at ? ` → ${formatDate(p.resolved_at.slice(0, 10))}` : ""}

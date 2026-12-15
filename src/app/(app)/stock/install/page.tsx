@@ -83,7 +83,7 @@ function RigTitle({ r }: { r: Rig }) {
   return (
     <span className="min-w-0">
       <span className="block text-base font-semibold">
-        {r.truck ? `🚛 ${vehicleName(r.truck)}` : `Причіп ${vehicleName(r.trailer)} — без фури`}
+        {r.truck ? vehicleName(r.truck) : `Причіп ${vehicleName(r.trailer)} — без фури`}
       </span>
       <span className="block truncate text-sm text-zinc-500">
         {[r.truck ? (r.trailer ? `причіп ${vehicleName(r.trailer)}` : "без причепа") : null, r.drivers.join(", ")].filter(Boolean).join(" · ")}
@@ -117,7 +117,7 @@ export default async function StockInstallPage({ searchParams }: PageProps<"/sto
   const openKey = typeof sp.open === "string" ? sp.open : list.length === 1 ? list[0].key : null;
   const title = tire
     ? [TIRE_KIND[tire.kind ?? "tire"], tire.brand, tire.size, tire.year ? `${tire.year} р.` : null].filter(Boolean).join(" · ")
-    : `${part!.name} · на складі ${part!.qty} ${part!.unit ?? "шт"}`;
+    : `${[part!.name, part!.spec, part!.brand].filter(Boolean).join(" ")} · на складі ${part!.qty} ${part!.unit ?? "шт"}`;
 
   return (
     <>
@@ -126,7 +126,7 @@ export default async function StockInstallPage({ searchParams }: PageProps<"/sto
         subtitle="Знайдіть фуру за номером, назвою чи водієм. Причіп, який зараз за нею, видно одразу під нею."
       />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-50 px-4 py-3">
-        <span className="font-medium">📦 {title}</span>
+        <span className="font-medium">{title}</span>
         <Link href={back} className="text-sm text-zinc-500 hover:underline">← на склад</Link>
       </div>
 

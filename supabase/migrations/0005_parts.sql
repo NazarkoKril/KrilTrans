@@ -17,3 +17,17 @@ create policy "admins_all" on parts for all to authenticated using (not is_drive
 -- Шина зі складу: витрата на машину пишеться при першому встановленні, не при покупці.
 alter table tires add column if not exists expense_id uuid references expenses(id) on delete set null;
 alter table tires add column if not exists inbox_id uuid references inbox(id) on delete set null;
+
+-- Запчастина: що це, який, фірма — окремо, щоб картки читались однаково.
+alter table parts add column if not exists spec text;
+alter table parts add column if not exists brand text;
+
+-- Км водія: період «з — по» і як видати зарплату.
+alter table km_reports add column if not exists period_from date;
+alter table km_reports add column if not exists period_to date;
+alter table km_reports add column if not exists pay_method text check (pay_method in ('cash', 'card'));
+alter table km_reports add column if not exists card_number text;
+alter table km_reports add column if not exists card_holder text;
+alter table drivers add column if not exists pay_method text check (pay_method in ('cash', 'card'));
+alter table drivers add column if not exists card_number text;
+alter table drivers add column if not exists card_holder text;

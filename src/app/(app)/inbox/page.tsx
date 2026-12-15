@@ -1,3 +1,4 @@
+import { PackageCheck, PackagePlus, Paperclip, TriangleAlert } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
@@ -28,9 +29,9 @@ function Files({ mail }: { mail: InboxMail }) {
     <div className="flex flex-wrap gap-1.5">
       {mail.files.map((f) =>
         f.path ? (
-          <a key={f.name} href={`/files/${f.path}`} className="chip hover:underline">📎 {f.name}</a>
+          <a key={f.name} href={`/files/${f.path}`} className="chip hover:underline"><Paperclip className="size-3" /> {f.name}</a>
         ) : (
-          <span key={f.name} className="chip">📎 {f.name}</span>
+          <span key={f.name} className="chip"><Paperclip className="size-3" /> {f.name}</span>
         ),
       )}
     </div>
@@ -98,7 +99,7 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
                 <input type="hidden" name={`category_${i}`} value={item.category} />
                 <input type="hidden" name={`amount_${i}`} value={item.amount ?? ""} />
                 <span className="min-w-0 text-sm">{item.description} · <b className="tabular-nums">{money(item.amount ?? 0, item.currency)}</b></span>
-                <Link href="/stock" className="text-sm text-emerald-700 hover:underline">📦 на складі →</Link>
+                <Link href="/stock" className="text-sm text-emerald-700 hover:underline inline-flex items-center gap-1"><PackageCheck className="size-4" /> на складі</Link>
               </div>
             );
           const hint = item.plate && !item.vehicle_id ? `у документі номер ${item.plate}, такої машини немає` : null;
@@ -138,14 +139,14 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
                 title="Купили про запас: покласти на склад, а не на машину"
                 className="btn-ghost col-span-2 py-1.5 text-sm md:col-span-5 md:justify-self-start"
               >
-                📦 На склад{item.category === "tires" ? " (шини)" : ""}
+                <PackagePlus className="size-4" /> На склад
               </button>
             </div>
           );
         })}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <p className="text-xs text-zinc-500">
-            Оберіть машину для кожної позиції. Записане раніше перенесеться, «— не записувати —» прибере витрату з машини. «÷» ділить позицію на дві частини. «📦 На склад» — купили про запас: позиція ляже на склад, а гроші запишуться на ту машину, куди потім поставите.
+            Оберіть машину для кожної позиції. Записане раніше перенесеться, «— не записувати —» прибере витрату з машини. «÷» ділить позицію на дві частини. «На склад» — купили про запас: позиція ляже на склад, а гроші запишуться на ту машину, куди потім поставите.
           </p>
           <button className="btn">Зберегти розподіл</button>
         </div>
@@ -209,7 +210,7 @@ function MailCard({ mail, d, bare = false }: { mail: InboxMail; d: AppData; bare
         <Badge tone={kind.tone}>{kind.label}</Badge>
       </header>}
       {mail.summary && <p className="text-sm text-zinc-700">{mail.supplier && <b>{mail.supplier}. </b>}{mail.summary}</p>}
-      {mail.note && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">⚠ {mail.note}</p>}
+      {mail.note && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><TriangleAlert className="mr-1 inline size-4" /> {mail.note}</p>}
       <Files mail={mail} />
       {mail.act_ids.length > 0 && (
         <p className="text-sm">
@@ -262,7 +263,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
         <form action={uploadToInbox} className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="label">Файли</label>
-            <FileInput name="files" multiple required accept="image/*,application/pdf,.xlsx,.xls" className="" />
+            <FileInput name="files" multiple required accept="image/*,application/pdf,.xlsx,.xls" />
           </div>
           <div className="sm:col-span-2">
             <label className="label">Що куди (якщо на кілька машин)</label>
@@ -304,7 +305,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
       </div>
 
       <div className="space-y-4">
-        {review.length === 0 ? <Empty>Усе рознесено 👌</Empty> : review.map((m) => <MailCard key={m.id} mail={m} d={d} />)}
+        {review.length === 0 ? <Empty>Усе рознесено</Empty> : review.map((m) => <MailCard key={m.id} mail={m} d={d} />)}
       </div>
 
       <h2 className="mt-10 mb-3 text-lg font-semibold">Оброблені</h2>

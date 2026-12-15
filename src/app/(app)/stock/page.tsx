@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { ArrowRight, Minus, Plus, Trash2 } from "lucide-react";
+import { GroupIcon } from "@/components/group-icon";
 import { PartNameGroup } from "@/components/part-name-group";
-import { Badge, Disclosure, Empty, PageHeader, Stat } from "@/components/ui";
+import { Disclosure, Empty, PageHeader, Stat } from "@/components/ui";
 import { addStockItem, removeStockItem, updatePart } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { formatDate } from "@/lib/domain";
-import { groupIcon, PART_GROUPS } from "@/lib/parts";
+import { PART_GROUPS } from "@/lib/parts";
 import { tireKm } from "@/lib/tires";
 import type { Part, Tire } from "@/lib/types";
 
@@ -15,7 +17,9 @@ interface Row {
   key: string;
   type: "tire" | "part";
   group: string;
+  /** Що це і який: «Фільтр паливний», «Шина 315/70 R22.5». */
   name: string;
+  brand: string | null;
   details: string[];
   qty: number;
   unit: string;
@@ -41,9 +45,9 @@ function tireRows(tires: Tire[]): Row[] {
       key,
       type: "tire",
       group: rim ? "Диски" : "Шини",
-      name: [t.brand, t.size].filter(Boolean).join(" ") || (rim ? "Диск" : "Шина"),
+      name: [rim ? "Диск" : t.kind === "wheel" ? "Колесо" : "Шина", t.size].filter(Boolean).join(" "),
+      brand: t.brand,
       details: [
-        t.kind === "wheel" ? "шина на диску" : null,
         t.year ? `${t.year} р.` : null,
         !rim && t.tread_mm != null ? `протектор ${t.tread_mm} мм` : null,
         !rim ? (km ? `пройшла ${km.toLocaleString("uk-UA")} км` : "нова") : null,
@@ -62,7 +66,7 @@ function tireRows(tires: Tire[]): Row[] {
 
 function partRow(p: Part): Row {
   return {
-    key: p.id, type: "part", group: p.category ?? "Інше", name: p.name, details: [p.notes].filter((x): x is string => Boolean(x)),
+    key: p.id, type: "part", group: p.category ?? "Інше", name: [p.name, p.spec].filter(Boolean).join(" "), brand: p.brand ?? null, details: [p.notes].filter((x): x is string => Boolean(x)),
     qty: p.qty, unit: p.unit ?? "шт", price: p.price, id: p.id, repair: false, added: p.added_on, part: p,
   };
 }
@@ -78,7 +82,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
   const groups = PART_GROUPS.map((g) => g.id).filter((g) => all.some((r) => r.group === g));
   const list = all
     .filter((r) => !group || r.group === group)
-    .filter((r) => !q || [r.name, r.group, ...r.details].some((x) => x.toLowerCase().includes(q)))
+    .filter((r) => !q || [r.name, r.brand ?? "", r.group, ...r.details].some((x) => x.toLowerCase().includes(q)))
     .sort((a, b) => (a.qty > 0 ? 0 : 1) - (b.qty > 0 ? 0 : 1) || PART_GROUPS.findIndex((g) => g.id === a.group) - PART_GROUPS.findIndex((g) => g.id === b.group) || a.name.localeCompare(b.name, "uk"));
   const value = all.reduce((s, r) => s + (r.price ?? 0) * r.qty, 0);
   const href = (p: Record<string, string>) => {
@@ -103,22 +107,22 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
       </div>
 
       <Disclosure label="＋ Додати на склад" open={all.length === 0}>
-        <form action={addStockItem} className="grid gap-3 sm:grid-cols-3">
+        <form action={addStockItem} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="back" value={back} />
           <PartNameGroup />
           <div><label className="label">Скільки</label><input name="qty" type="number" min={0} step="any" defaultValue={1} className="field" /></div>
           <div><label className="label">Ціна за 1, ₴ <span className="font-normal text-zinc-400">· якщо знаєте</span></label><input name="price" inputMode="decimal" className="field" /></div>
-          <details className="sm:col-span-3 rounded-2xl bg-zinc-50 px-3 py-2">
-            <summary className="cursor-pointer text-sm text-zinc-600">Для шин і дисків: розмір, рік, протектор (необов&apos;язково)</summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-4">
-              <div><label className="label">Розмір</label><input name="size" placeholder="315/70 R22.5" className="field" /></div>
+          <div className="sm:col-span-2"><label className="label">Коли купили</label><input name="date" type="date" defaultValue={d.today} max={d.today} className="field" /></div>
+          <details className="sm:col-span-4 rounded-2xl bg-zinc-50 px-3 py-2">
+            <summary className="cursor-pointer text-sm text-zinc-600">Для шин: рік, протектор, пробіг (необов&apos;язково)</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <div><label className="label">Рік</label><input name="year" inputMode="numeric" placeholder="2025" className="field" /></div>
               <div><label className="label">Протектор, мм</label><input name="tread_mm" inputMode="decimal" placeholder="16" className="field" /></div>
               <div><label className="label">Вже пройшла, км</label><input name="km_before" inputMode="numeric" placeholder="0 — нова" className="field" /></div>
             </div>
           </details>
-          <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-zinc-500">Є рахунок? Завантажте його у «Вхідні» й натисніть «📦 На склад» — чек збережеться.</p>
+          <div className="sm:col-span-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-zinc-500">Є рахунок? Завантажте його у «Вхідні» й натисніть «На склад» — чек збережеться.</p>
             <button className="btn w-full sm:w-auto">Додати</button>
           </div>
         </form>
@@ -133,8 +137,8 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap">
           <Link href={href({ group: "" })} className={`chip shrink-0 px-3 py-1.5 text-sm ${!group ? "bg-zinc-900 text-white" : ""}`}>Усе · {all.filter((r) => r.qty > 0).length}</Link>
           {groups.map((g) => (
-            <Link key={g} href={href({ group: g })} className={`chip shrink-0 px-3 py-1.5 text-sm ${group === g ? "bg-zinc-900 text-white" : ""}`}>
-              {groupIcon(g)} {g} · {count(g)}
+            <Link key={g} href={href({ group: g })} className={`chip shrink-0 gap-1.5 py-1 pr-3 pl-1.5 text-sm ${group === g ? "bg-zinc-900 text-white" : ""}`}>
+              <GroupIcon group={g} size="sm" /> {g} · {count(g)}
             </Link>
           ))}
         </div>
@@ -145,45 +149,52 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
       ) : (
         <ul id="stock-list" className="stagger space-y-2">
           {list.map((r) => (
-            <li key={r.key} className="tile p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-semibold">{r.name}</span>
-                    <Badge tone={r.qty > 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}>
-                      {r.qty > 0 ? `${r.qty} ${r.unit}` : "закінчилось"}
-                    </Badge>
-                    {r.repair && <Badge tone="bg-amber-100 text-amber-800">у ремонті</Badge>}
+            <li key={r.key} className={`tile flex flex-col p-4 ${r.qty === 0 ? "opacity-70" : ""}`}>
+              <div className="flex gap-3">
+                <GroupIcon group={r.group} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-base font-semibold">{r.name}</div>
+                      <div className={`truncate text-sm ${r.brand ? "text-zinc-700" : "text-zinc-400"}`}>{r.brand ?? "фірма не вказана"}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={`text-lg leading-tight font-semibold tabular-nums ${r.qty === 0 ? "text-rose-600" : ""}`}>
+                        {r.qty} <span className="text-sm font-normal text-zinc-500">{r.unit}</span>
+                      </div>
+                      <div className="text-xs text-zinc-500 tabular-nums">{r.price ? `${r.price.toLocaleString("uk-UA")} ₴ / ${r.unit}` : "ціна —"}</div>
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-sm text-zinc-500">
-                    {[`${groupIcon(r.group)} ${r.group}`, ...r.details, r.price ? `${r.price.toLocaleString("uk-UA")} ₴ за ${r.unit}` : null, r.added ? `на складі з ${formatDate(r.added)}` : null].filter(Boolean).join(" · ")}
+                  <div className="mt-1 truncate text-xs text-zinc-500">
+                    {[r.group, r.repair ? "у ремонті" : null, r.qty === 0 ? "закінчилось" : null, ...r.details, r.added ? `з ${formatDate(r.added)}` : null].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-                  {r.qty > 0 && (
-                    <Link href={r.type === "tire" ? `/stock/install?id=${r.id}` : `/stock/install?part=${r.id}`} className="btn flex-1 whitespace-nowrap py-1.5 text-sm sm:flex-none">
-                      → {r.type === "tire" ? "Поставити" : "Видати"} на машину
-                    </Link>
-                  )}
-                  {r.type === "part" && (
-                    <details className="relative">
-                      <summary className="btn-ghost cursor-pointer list-none py-1.5 text-sm">Кількість</summary>
-                      <form action={updatePart} className="pop absolute right-0 z-10 mt-1 flex w-56 gap-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-zinc-200">
-                        <input type="hidden" name="id" value={r.id} />
-                        <input type="hidden" name="back" value={back} />
-                        <input name="qty" type="number" min={0} step="any" defaultValue={r.qty} className="field min-w-0 flex-1 py-1" aria-label="Скільки зараз" />
-                        <button className="btn py-1 text-sm">OK</button>
-                      </form>
-                    </details>
-                  )}
-                  <form action={removeStockItem}>
+              </div>
+              <div className="mt-3 flex items-center gap-2 border-t border-zinc-100 pt-3">
+                {r.qty > 0 ? (
+                  <Link href={r.type === "tire" ? `/stock/install?id=${r.id}` : `/stock/install?part=${r.id}`} className="btn flex-1 py-2 text-sm whitespace-nowrap sm:flex-none">
+                    {r.type === "tire" ? "Поставити на машину" : "Видати на машину"} <ArrowRight className="size-4" />
+                  </Link>
+                ) : (
+                  <span className="flex-1 text-sm text-rose-600 sm:flex-none">Закінчилось — докупити</span>
+                )}
+                <span className="flex-1 max-sm:hidden" />
+                {r.type === "part" && (
+                  <form action={updatePart} className="flex items-center rounded-xl border border-zinc-200 bg-white">
                     <input type="hidden" name="id" value={r.id} />
                     <input type="hidden" name="back" value={back} />
-                    <button title={r.qty > 1 ? "Одна штука більше не потрібна: прибрати її зі складу" : "Більше не потрібне: прибрати зі складу"} className="btn-ghost py-1.5 text-sm text-rose-700">
-                      Викинули
-                    </button>
+                    <button name="delta" value="-1" disabled={r.qty <= 0} aria-label="Мінус один" className="grid size-9 place-items-center rounded-l-xl text-zinc-600 hover:bg-zinc-50 disabled:opacity-30"><Minus className="size-4" /></button>
+                    <span className="min-w-8 text-center text-sm font-medium tabular-nums">{r.qty}</span>
+                    <button name="delta" value="1" aria-label="Плюс один" className="grid size-9 place-items-center rounded-r-xl text-zinc-600 hover:bg-zinc-50"><Plus className="size-4" /></button>
                   </form>
-                </div>
+                )}
+                <form action={removeStockItem}>
+                  <input type="hidden" name="id" value={r.id} />
+                  <input type="hidden" name="back" value={back} />
+                  <button title={r.qty > 1 ? "Одна штука більше не потрібна: прибрати її зі складу" : "Більше не потрібне: прибрати зі складу"} aria-label="Викинули" className="flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 px-2.5 text-sm text-rose-600 hover:bg-rose-50">
+                    <Trash2 className="size-4" /><span className="max-sm:hidden">Викинули</span>
+                  </button>
+                </form>
               </div>
             </li>
           ))}

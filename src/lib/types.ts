@@ -57,6 +57,10 @@ export interface Driver {
   direction_id: DirectionId | null;
   status: DriverStatus;
   pay_note: string | null;
+  /** Як водій хоче отримувати зарплату (останній вибір). */
+  pay_method?: "cash" | "card" | null;
+  card_number?: string | null;
+  card_holder?: string | null;
   notes: string | null;
   /** Ставка водія, грн за км з акту. */
   km_rate?: number | null;
@@ -388,7 +392,12 @@ export interface Tire {
 /** Запчастина на складі: фари, патрубки, фільтри, болти… Кількість зменшується, коли видаєте на машину. */
 export interface Part {
   id: string;
+  /** Що це: «Фільтр», «Фара», «Патрубок». */
   name: string;
+  /** Який: «паливний», «ліва LED», «інтеркулера». */
+  spec?: string | null;
+  /** Фірма: MANN, Hella… */
+  brand?: string | null;
   /** Група для фільтра: «Світло», «Патрубки», «Фільтри»… */
   category: string | null;
   qty: number;
@@ -482,6 +491,13 @@ export interface KmReport {
   km: number;
   screenshot_path: string | null;
   note: string | null;
+  /** Період, за який км: з … по … */
+  period_from?: string | null;
+  period_to?: string | null;
+  /** Як видати зарплату: готівкою чи на карту. */
+  pay_method?: "cash" | "card" | null;
+  card_number?: string | null;
+  card_holder?: string | null;
   status: "pending" | "approved" | "rejected";
   created_at: string;
   decided_by: string | null;

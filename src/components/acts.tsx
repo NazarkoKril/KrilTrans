@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { confirmAct, rejectAct, uploadAct } from "@/lib/actions";
 import { formatDate, vehicleName } from "@/lib/domain";
@@ -19,7 +20,7 @@ export function ActUpload({ back }: { back: string }) {
   return (
     <form action={uploadAct} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="back" value={back} />
-      <FileInput name="file" accept=".xlsx,.xls,.pdf" required className="max-w-xs flex-1 py-1.5 text-sm" />
+      <FileInput name="file" accept=".xlsx,.xls,.pdf" required className="max-w-sm flex-1" />
       <button className="btn">Завантажити акт</button>
     </form>
   );
@@ -103,7 +104,7 @@ export function ActItem({
       <div className="space-y-3 pb-4">
         {act.issues.length > 0 && (
           <ul className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            {act.issues.map((i) => <li key={i}>⚠ {i}</li>)}
+            {act.issues.map((i) => <li key={i} className="flex gap-1.5"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {i}</li>)}
           </ul>
         )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">

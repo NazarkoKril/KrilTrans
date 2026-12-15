@@ -76,7 +76,7 @@ function DataCard({ v, d }: { v: Vehicle; d: AppData }) {
     >
       <Specs v={v} />
       <div className="mt-3">
-        <Disclosure label="✎ Редагувати дані">
+        <Disclosure label="Редагувати дані">
           <VehicleDataForm vehicle={v} />
         </Disclosure>
       </div>

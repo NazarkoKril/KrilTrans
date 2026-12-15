@@ -1,3 +1,4 @@
+import { Eye } from "lucide-react";
 import Link from "next/link";
 import { AddLedgerForm, DecideCard, KmReportCard, LedgerList, PayslipTable, uah } from "@/components/ledger";
 import { History } from "@/components/history";
@@ -89,7 +90,7 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
           {d.mode === "demo" && (
             <form action={previewAsDriver} className="mt-3">
               <input type="hidden" name="driver_id" value={x.id} />
-              <button className="btn-ghost text-xs">👁 Подивитися кабінет цього водія (демо)</button>
+              <button className="btn-ghost text-xs"><Eye className="size-4" /> Подивитися кабінет цього водія (демо)</button>
             </form>
           )}
           <p className="mt-2 text-xs text-zinc-500">Нова ставка діє на місяці, які ще не закриті. Пошта потрібна, щоб водій бачив свій кабінет: фура, документи, рахунок і кнопка «Я заплатив».</p>

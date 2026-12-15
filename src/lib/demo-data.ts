@@ -276,6 +276,9 @@ export function buildDemoData() {
     { id: "c5", kind: "repair", title: "Заміна ресори", vehicle_id: "v7", driver_id: null, starts_on: addDays(today, 0), ends_on: addDays(today, 1), original_starts_on: null, done: false, notes: null },
     { id: "c6", kind: "service", title: "Калібрування тахографа", vehicle_id: "v9", driver_id: null, starts_on: addDays(today, 9), ends_on: null, original_starts_on: null, done: false, notes: null },
     { id: "c7", kind: "repair", title: "Ремонт тенту причепа", vehicle_id: "t18", driver_id: null, starts_on: addDays(today, 1), ends_on: addDays(today, 2), original_starts_on: null, done: false, notes: null },
+    { id: "c9", kind: "repair", title: "Заміна зчеплення", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: null, original_starts_on: null, done: false, notes: "Водій каже: пробуксовує на підйомі" },
+    { id: "c10", kind: "repair", title: "Травить повітря в пневмосистемі", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: null, original_starts_on: null, done: false, notes: "Шипить біля ресивера, тиск падає за ніч" },
+    { id: "c11", kind: "repair", title: "Заміна лівої фари", vehicle_id: "v1", driver_id: null, starts_on: addDays(today, 3), ends_on: null, original_starts_on: null, done: false, notes: "Фара є на складі" },
     { id: "c8", kind: "shift", title: "Зміна екіпажу", vehicle_id: "v15", driver_id: "d15", starts_on: addDays(today, 5), ends_on: null, original_starts_on: null, done: false, notes: null },
   ];
 
@@ -422,7 +425,7 @@ export function buildDemoData() {
     { id: "pr-3", scope: "truck", vehicle_id: t0d.id, trailer_id: t0d.trailer_id, driver_id: t0d.current_driver_id, text: "Горить чек AdBlue", photos: [], can_drive: true, status: "resolved", source: "driver", created_by: null, created_at: at(-5), resolved_by: "nazar@kriltrans.ua", resolved_at: at(-4), resolution: "Замінили датчик рівня AdBlue" },
   ];
   const kmReports: KmReport[] = t2.current_driver_id ? [
-    { id: "km-1", driver_id: t2.current_driver_id, vehicle_id: t2.id, month: today.slice(0, 7), km: 7_840, screenshot_path: null, note: "Скрін з програми НП за 1–15 число", status: "pending", created_at: now, decided_by: null, decided_at: null },
+    { id: "km-1", driver_id: t2.current_driver_id, vehicle_id: t2.id, month: today.slice(0, 7), km: 7_840, screenshot_path: null, note: null, period_from: `${today.slice(0, 7)}-01`, period_to: `${today.slice(0, 7)}-15`, pay_method: "card", card_number: "5375411234567890", card_holder: "Савчук Ігор", status: "pending", created_at: now, decided_by: null, decided_at: null },
   ] : [];
   // Один водій ще не проходив перший вхід — видно, як працює «перевірте машину».
   for (const x of drivers) x.checked_in_at = x.id === t1.current_driver_id ? null : at(-30);
@@ -471,13 +474,13 @@ export function buildDemoData() {
     category: null, qty: 1, unit: "шт", price: null, supplier: null, notes: null, added_on: addDays(today, -10), ...p,
   });
   const parts: Part[] = [
-    part({ id: "p-1", name: "Фара ліва DAF XF 106 (LED)", category: "Світло", qty: 1, price: 9_400, supplier: "Авто-Захід" }),
-    part({ id: "p-2", name: "Ліхтар задній причепа Aspöck", category: "Світло", qty: 3, price: 1_250, supplier: "Профі Трак" }),
-    part({ id: "p-3", name: "Патрубок інтеркулера", category: "Патрубки й шланги", qty: 2, price: 2_100, supplier: "Авто-Захід" }),
-    part({ id: "p-4", name: "Фільтр паливний MANN", category: "Фільтри", qty: 6, price: 780, supplier: "Профі Трак", added_on: addDays(today, -3) }),
-    part({ id: "p-5", name: "Фільтр повітряний MANN C 25 860", category: "Фільтри", qty: 2, price: 2_350 }),
-    part({ id: "p-6", name: "Масло моторне Shell Rimula 10W-40", category: "Масла й рідини", qty: 40, unit: "л", price: 190 }),
-    part({ id: "p-7", name: "Болти колісні M22", category: "Кріплення", qty: 0, unit: "шт", price: 95, notes: "Закінчились — дозамовити" }),
+    part({ id: "p-1", name: "Фара", spec: "ліва LED, DAF XF 106", brand: "Hella", category: "Світло", qty: 1, price: 9_400, supplier: "Авто-Захід" }),
+    part({ id: "p-2", name: "Ліхтар задній", spec: "причепа", brand: "Aspöck", category: "Світло", qty: 3, price: 1_250, supplier: "Профі Трак" }),
+    part({ id: "p-3", name: "Патрубок", spec: "інтеркулера", brand: "Febi", category: "Патрубки й шланги", qty: 2, price: 2_100, supplier: "Авто-Захід" }),
+    part({ id: "p-4", name: "Фільтр", spec: "паливний", brand: "MANN", category: "Фільтри", qty: 6, price: 780, supplier: "Профі Трак", added_on: addDays(today, -3) }),
+    part({ id: "p-5", name: "Фільтр", spec: "повітряний C 25 860", brand: "MANN", category: "Фільтри", qty: 2, price: 2_350 }),
+    part({ id: "p-6", name: "Масло", spec: "моторне 10W-40", brand: "Shell Rimula", category: "Масла й рідини", qty: 40, unit: "л", price: 190 }),
+    part({ id: "p-7", name: "Болти", spec: "колісні M22", category: "Кріплення", qty: 0, unit: "шт", price: 95, notes: "Закінчились — дозамовити" }),
   ];
 
   // Європа на паузі: один приклад рейсу, щоб було видно, як це працюватиме.

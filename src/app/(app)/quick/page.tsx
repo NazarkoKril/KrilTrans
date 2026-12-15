@@ -78,7 +78,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           <input name="description" placeholder="Опис: фонарь, мийка, автономка…" className="field py-3" />
           <div>
             <label className="label">Фото чека</label>
-            <FileInput name="receipt" accept="image/*" capture="environment" className="" />
+            <FileInput name="receipt" label="Фото чека" accept="image/*" capture="environment" />
           </div>
           <input name="wallet" list="wallets-q" placeholder="Звідки платили (необов'язково)" className="field" />
           <datalist id="wallets-q">{WALLETS.map((w) => <option key={w} value={w} />)}</datalist>
@@ -97,7 +97,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           </div>
           <div>
             <label className="label">Фото одометра (необов&apos;язково)</label>
-            <FileInput name="photo" accept="image/*" capture="environment" className="" />
+            <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
           </div>
           <button className="btn w-full py-3 text-base">Зберегти пробіг</button>
         </form>

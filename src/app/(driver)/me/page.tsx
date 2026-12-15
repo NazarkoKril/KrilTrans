@@ -1,3 +1,5 @@
+import { RigCard } from "@/components/rig-card";
+import { Banknote, CircleAlert, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
@@ -31,10 +33,9 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
   const bal = balance(d.ledger, x.id);
   const mine = d.ledger.filter((e) => e.driver_id === x.id).slice(0, 15);
   const docs = d.documents
-    .filter((doc) => !doc.archived_at && doc.expires_on && (doc.driver_id === x.id || (truck && doc.vehicle_id === truck.id) || (trailer && doc.vehicle_id === trailer.id)))
+    .filter((doc) => !doc.archived_at && doc.expires_on && doc.driver_id === x.id)
     .filter((doc) => daysBetween(d.today, doc.expires_on!) <= 30)
     .sort((a, b) => (a.expires_on! < b.expires_on! ? -1 : 1));
-  const [tyreVehicle, tyrePos] = typeof sp.tyre === "string" ? sp.tyre.split(":") : [null, null];
   const units = [truck, trailer].filter((v): v is NonNullable<typeof v> => Boolean(v));
 
   return (
@@ -59,6 +60,8 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
         </p>
       )}
 
+      <RigCard truck={truck} trailer={trailer} d={d} />
+
       {myProblems.length > 0 && (
         <section className="space-y-2">
           {myProblems.map((p) => <ProblemItem key={p.id} p={p} vehicles={d.vehicleById} drivers={d.driverById} back="/me" />)}
@@ -67,21 +70,21 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
 
       {truck && (
         <details className="tile p-4" open={sp.problem === "1"}>
-          <summary className="cursor-pointer text-base font-semibold text-rose-700">🔴 Проблема з машиною</summary>
+          <summary className="cursor-pointer text-base font-semibold text-rose-700"><span className="inline-flex items-center gap-2"><CircleAlert className="size-5" /> Проблема з машиною</span></summary>
           <div className="mt-3"><ProblemForm hasTrailer={Boolean(trailer)} back="/me?sent=problem" /></div>
         </details>
       )}
 
       {waitingReceipt.length > 0 && (
         <section className="tile border-l-4 border-amber-400 p-4">
-          <h2 className="mb-2 text-base font-semibold">🧾 Дошліть чек</h2>
+          <h2 className="mb-2 flex items-center gap-2 text-base font-semibold"><Receipt className="size-5 text-zinc-500" /> Дошліть чек</h2>
           <div className="space-y-2">
             {waitingReceipt.map((e) => (
               <form key={e.id} action={driverAttachReceipt} className="rounded-2xl bg-zinc-50 p-3 text-sm">
                 <input type="hidden" name="id" value={e.id} />
                 <div className="mb-2">{formatDate(e.on_date)} · {e.description} · <b>{uah(Number(e.amount))}</b></div>
                 <div className="flex gap-2">
-                  <FileInput name="receipt" accept="image/*,application/pdf" capture="environment" required className="" />
+                  <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" capture="environment" required />
                   <button className="btn">Додати</button>
                 </div>
               </form>
@@ -91,7 +94,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
       )}
 
       <section className="tile p-4">
-        <h2 className="mb-3 text-base font-semibold">💸 Я заплатив</h2>
+        <h2 className="mb-3 flex items-center gap-2 text-base font-semibold"><Wallet className="size-5 text-zinc-500" /> Я заплатив</h2>
         <form action={driverReportPayment} className="space-y-3">
           <input name="amount" inputMode="decimal" required placeholder="Сума, ₴" className="field py-3 text-center text-2xl font-semibold" />
           {units.length > 1 ? (
@@ -104,7 +107,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
           <input name="description" required placeholder="За що: мийка, лампа, стоянка…" className="field" />
           <div>
             <label className="label">Фото чека (обов&apos;язково)</label>
-            <FileInput name="receipt" accept="image/*,application/pdf" capture="environment" className="" />
+            <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" capture="environment" />
           </div>
           <fieldset className="space-y-1.5 rounded-2xl bg-zinc-50 p-3 text-sm">
             <label className="flex items-center gap-2"><input type="radio" name="receipt_mode" value="receipt" defaultChecked className="size-4" /> Є чек, фото вище</label>
@@ -129,21 +132,40 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
       </section>
 
       <section className="tile p-4">
-        <h2 className="mb-1 text-base font-semibold">📸 Мої км за місяць</h2>
-        <p className="mb-3 text-xs text-zinc-500">Якщо таблиці від НЕО-ТРАНС немає, надішліть скрін із програми, де видно ваші км. Якщо на фурі двоє, кожен шле свій.</p>
-        <form action={driverKmReport} className="space-y-2">
-          <div className="flex gap-2">
-            <input name="km" inputMode="numeric" required placeholder="км" className="field" />
-            <input name="month" type="month" defaultValue={month} className="field w-40" />
+        <h2 className="mb-3 flex items-center gap-2 text-base font-semibold"><Route className="size-5 text-zinc-500" /> Км на зарплату</h2>
+        <form action={driverKmReport} className="space-y-3">
+          <div>
+            <label className="label">Скільки км</label>
+            <input name="km" inputMode="numeric" required placeholder="напр. 11 240" className="field text-lg" />
           </div>
-          <FileInput name="screenshot" accept="image/*" required className="" />
-          <input name="note" placeholder="Період, напр. 1–15 грудня" className="field" />
-          <button className="btn w-full">Надіслати км</button>
+          <FileInput name="screenshot" accept="image/*" required label="Скрін з програми Нової пошти" />
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="label">З</label><input name="from" type="date" required defaultValue={`${month}-01`} max={d.today} className="field" /></div>
+            <div><label className="label">По</label><input name="to" type="date" required defaultValue={d.today} max={d.today} className="field" /></div>
+          </div>
+          <fieldset className="group/pay space-y-2">
+            <legend className="label">Як видати зарплату</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([["cash", "Готівкою", Banknote], ["card", "На карту", CreditCard]] as const).map(([v, l, I]) => (
+                <label key={v} className="cursor-pointer">
+                  <input type="radio" name="pay_method" value={v} defaultChecked={(x.pay_method ?? "cash") === v} className="peer sr-only" />
+                  <span className="flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm font-medium transition peer-checked:border-zinc-900 peer-checked:bg-zinc-900 peer-checked:text-white">
+                    <I className="size-4" /> {l}
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="hidden space-y-2 group-has-[input[value=card]:checked]/pay:block">
+              <input name="card_number" inputMode="numeric" autoComplete="cc-number" defaultValue={x.card_number ?? ""} placeholder="Номер карти: 0000 0000 0000 0000" className="field tracking-wider tabular-nums" />
+              <input name="card_holder" autoComplete="cc-name" defaultValue={x.card_holder ?? x.full_name} placeholder="ПІБ власника карти" className="field" />
+            </div>
+          </fieldset>
+          <button className="btn w-full py-2.5">Надіслати км</button>
         </form>
         {myKm.length > 0 && (
           <ul className="mt-3 space-y-1 text-xs text-zinc-600">
             {myKm.map((r) => (
-              <li key={r.id}>{r.month} · {Number(r.km).toLocaleString("uk-UA")} км · {r.status === "pending" ? "чекає" : r.status === "approved" ? "✓ затверджено" : "відхилено"}</li>
+              <li key={r.id}>{r.period_from && r.period_to ? `${formatDate(r.period_from).slice(0, 5)}–${formatDate(r.period_to).slice(0, 5)}` : r.month} · {Number(r.km).toLocaleString("uk-UA")} км · {r.status === "pending" ? "чекає" : r.status === "approved" ? "✓ затверджено" : "відхилено"}</li>
             ))}
           </ul>
         )}
@@ -151,7 +173,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
 
       {truck && (
         <section className="tile p-4">
-          <h2 className="mb-2 text-base font-semibold">⏱ Пробіг</h2>
+          <h2 className="mb-2 flex items-center gap-2 text-base font-semibold"><Gauge className="size-5 text-zinc-500" /> Пробіг</h2>
           <form action={driverOdometer} className="flex gap-2">
             <input type="hidden" name="vehicle_id" value={truck.id} />
             <input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km ? truck.odometer_km.toLocaleString("uk-UA") : "км"} className="field" />
@@ -161,45 +183,54 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
       )}
 
       <section id="tyre" className="tile scroll-mt-4 p-4">
-        <h2 className="mb-1 text-base font-semibold">🛞 Колеса</h2>
-        <p className="mb-3 text-xs text-zinc-500">Пробили чи пошкодили колесо? Натисніть на нього на схемі, додайте фото і надішліть.</p>
+        <h2 className="mb-1 flex items-center gap-2 text-base font-semibold"><LifeBuoy className="size-5 text-zinc-500" /> Колеса</h2>
+        <p className="mb-3 text-xs text-zinc-500">Натисніть на колесо: побачите, яка шина стоїть, і зможете повідомити про проблему.</p>
         <div className="grid grid-cols-2 gap-3">
           {[truck, trailer].filter((u): u is NonNullable<typeof u> => Boolean(u)).map((u) => (
             <div key={u.id} className="text-center">
-              <TireScheme vehicle={u} tires={d.tires} events={d.tireEvents} href={(p) => `/me?tyre=${u.id}:${p}#tyre`} selected={tyreVehicle === u.id ? tyrePos : null} compact />
+              <TireScheme vehicle={u} tires={d.tires} events={d.tireEvents} href={(p) => `#dw-${u.id}-${p}`} compact />
               <div className="mt-1 text-xs text-zinc-500">{u.kind === "truck" ? "Фура" : "Причіп"}</div>
             </div>
           ))}
         </div>
-        {tyrePos && tyreVehicle && (
-          <form action={reportTire} className="mt-3 space-y-2 rounded-2xl bg-zinc-50 p-3">
-            <input type="hidden" name="vehicle_id" value={tyreVehicle} />
-            <input type="hidden" name="position" value={tyrePos} />
-            <div className="text-sm font-medium">{wheelPositions(d.vehicleById.get(tyreVehicle)!).find((p) => p.code === tyrePos)?.label}</div>
-            <WheelInfo
-              tire={d.tires.find((t) => t.vehicle_id === tyreVehicle && t.position === tyrePos && t.status === "on" && t.kind !== "rim")}
-              rim={d.tires.find((t) => t.vehicle_id === tyreVehicle && t.position === tyrePos && t.status === "on" && t.kind === "rim")}
-              vehicle={d.vehicleById.get(tyreVehicle)!}
-              compact
-            />
-            <div className="flex flex-wrap gap-2">
-              {([["puncture", "Пробито"], ["damage", "Пошкоджено"], ["tread", "Протектор"]] as const).map(([k, label], i) => (
-                <label key={k} className="cursor-pointer">
-                  <input type="radio" name="kind" value={k} defaultChecked={i === 0} className="peer sr-only" />
-                  <span className="chip px-3 py-2 peer-checked:bg-zinc-900 peer-checked:text-white">{label}</span>
-                </label>
-              ))}
-            </div>
-            <input name="note" placeholder="Коротко: цвях, порізи, тримає тиск…" className="field" />
-            <FileInput name="photo" accept="image/*" capture="environment" className="" />
-            <button className="btn w-full">Надіслати</button>
-          </form>
+        {[truck, trailer].filter((u): u is NonNullable<typeof u> => Boolean(u)).flatMap((u) =>
+          wheelPositions(u).map((pos) => (
+            <form key={`${u.id}-${pos.code}`} id={`dw-${u.id}-${pos.code}`} action={reportTire} className="pop mt-3 hidden scroll-mt-24 space-y-2 rounded-2xl border-2 border-sky-500 bg-white p-3 target:block">
+              <input type="hidden" name="vehicle_id" value={u.id} />
+              <input type="hidden" name="position" value={pos.code} />
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs text-zinc-500">{u.kind === "truck" ? "Фура" : "Причіп"} {u.plate}</div>
+                  <div className="font-semibold">{pos.label}</div>
+                </div>
+                <a href="#tyre" className="grid size-8 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700" aria-label="Закрити"><X className="size-4" /></a>
+              </div>
+              <WheelInfo
+                tire={d.tires.find((t) => t.vehicle_id === u.id && t.position === pos.code && t.status === "on" && t.kind !== "rim")}
+                rim={d.tires.find((t) => t.vehicle_id === u.id && t.position === pos.code && t.status === "on" && t.kind === "rim")}
+                vehicle={u}
+                compact
+              />
+              <div className="pt-1 text-sm font-medium">Щось не так з колесом?</div>
+              <div className="flex flex-wrap gap-2">
+                {([["puncture", "Пробито"], ["damage", "Пошкоджено"], ["tread", "Протектор"]] as const).map(([k, label], i) => (
+                  <label key={k} className="cursor-pointer">
+                    <input type="radio" name="kind" value={k} defaultChecked={i === 0} className="peer sr-only" />
+                    <span className="chip px-3 py-2 peer-checked:bg-zinc-900 peer-checked:text-white">{label}</span>
+                  </label>
+                ))}
+              </div>
+              <input name="note" placeholder="Коротко: цвях, порізи, тримає тиск…" className="field" />
+              <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
+              <button className="btn w-full">Надіслати адміну</button>
+            </form>
+          )),
         )}
         <div className="mt-2"><TireLegend /></div>
       </section>
 
       <section className="tile p-4">
-        <h2 className="mb-2 text-base font-semibold">📄 Документи, що скоро закінчуються</h2>
+        <h2 className="mb-2 flex items-center gap-2 text-base font-semibold"><FileText className="size-5 text-zinc-500" /> Мої документи, що скоро закінчуються</h2>
         {docs.length === 0 ? <p className="text-sm text-zinc-500">Усе в порядку на найближчі 30 днів</p> : (
           <ul className="divide-y divide-zinc-100 text-sm">
             {docs.map((doc) => (

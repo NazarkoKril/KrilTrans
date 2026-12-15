@@ -5,6 +5,22 @@ import { rescheduleEvent, toggleEventDone } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { addDays, daysBetween, eventsBetween, formatDate, vehicleName } from "@/lib/domain";
 import { EVENT_KIND } from "@/lib/labels";
+import type { CalendarEvent, EventKind } from "@/lib/types";
+
+/** Події дня: по кожній машині — одна плашка (кілька робіт разом), решта окремо. */
+function groupByVehicle(events: CalendarEvent[]) {
+  const out: { vehicleId: string | null; list: CalendarEvent[]; kind: EventKind; left: number }[] = [];
+  for (const e of events) {
+    const g = e.vehicle_id ? out.find((x) => x.vehicleId === e.vehicle_id) : undefined;
+    if (g) g.list.push(e);
+    else out.push({ vehicleId: e.vehicle_id, list: [e], kind: e.kind, left: 0 });
+  }
+  for (const g of out) {
+    g.left = g.list.filter((e) => !e.done).length;
+    g.kind = g.list.some((e) => e.kind === "repair") ? "repair" : g.list[0].kind;
+  }
+  return out;
+}
 
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
 
@@ -82,31 +98,50 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                 {isToday && <span className="text-[10px] font-medium uppercase text-zinc-500">сьогодні</span>}
               </div>
               <ul className="space-y-1">
-                {dayEvents.map((e) => (
-                  <li key={e.id}>
-                    <details className="group">
-                      <summary className={`cursor-pointer list-none rounded-md px-1.5 py-1 text-xs ${EVENT_KIND[e.kind].tone} ${e.done ? "line-through opacity-60" : ""}`}>
-                        <div className="font-medium">{e.title}</div>
-                        <div className="opacity-80">{who(e.vehicle_id, e.driver_id)}</div>
-                        {e.original_starts_on && e.starts_on === day && (
-                          <div className="opacity-80">перенесено з {formatDate(e.original_starts_on).slice(0, 5)}</div>
+                {groupByVehicle(dayEvents).map((g) =>
+                  g.vehicleId ? (
+                    <li key={g.vehicleId}>
+                      <Link
+                        href={`/calendar/visit?v=${g.vehicleId}&day=${day}`}
+                        className={`block rounded-md px-1.5 py-1 text-xs transition hover:brightness-95 active:scale-[.98] ${EVENT_KIND[g.kind].tone} ${g.left === 0 ? "line-through opacity-60" : ""}`}
+                      >
+                        <div className="flex items-center justify-between gap-1 font-medium">
+                          <span className="truncate">{g.list.length > 1 ? EVENT_KIND[g.kind].label : g.list[0].title}</span>
+                          {g.list.length > 1 && <span className="shrink-0 rounded-full bg-white/70 px-1.5 text-[10px] font-semibold">{g.list.length - g.left}/{g.list.length}</span>}
+                        </div>
+                        <div className="truncate opacity-80">{d.vehicleById.get(g.vehicleId)?.plate}</div>
+                        {g.list.length > 1 ? (
+                          <div className="truncate opacity-70">{g.list.map((e) => e.title).join(", ")}</div>
+                        ) : (
+                          g.list[0].original_starts_on && g.list[0].starts_on === day && <div className="opacity-80">перенесено з {formatDate(g.list[0].original_starts_on).slice(0, 5)}</div>
                         )}
-                      </summary>
-                      <div className="mt-1 space-y-2 rounded-md border border-zinc-200 bg-white p-2 text-xs">
-                        {e.notes && <p className="text-zinc-600">{e.notes}</p>}
-                        <form action={rescheduleEvent} className="flex flex-col gap-1">
-                          <input type="hidden" name="id" value={e.id} />
-                          <input type="date" name="starts_on" defaultValue={e.starts_on} className="field min-w-0 px-1.5 py-1 text-xs" required />
-                          <button className="btn-ghost w-full px-2 py-1 text-xs">Перенести</button>
-                        </form>
-                        <form action={toggleEventDone}>
-                          <input type="hidden" name="id" value={e.id} />
-                          <button className="text-xs underline">{e.done ? "Позначити як не виконано" : "Виконано ✓"}</button>
-                        </form>
-                      </div>
-                    </details>
-                  </li>
-                ))}
+                      </Link>
+                    </li>
+                  ) : (
+                    g.list.map((e) => (
+                      <li key={e.id}>
+                        <details className="group">
+                          <summary className={`cursor-pointer list-none rounded-md px-1.5 py-1 text-xs ${EVENT_KIND[e.kind].tone} ${e.done ? "line-through opacity-60" : ""}`}>
+                            <div className="font-medium">{e.title}</div>
+                            <div className="opacity-80">{who(e.vehicle_id, e.driver_id)}</div>
+                          </summary>
+                          <div className="mt-1 space-y-2 rounded-md border border-zinc-200 bg-white p-2 text-xs">
+                            {e.notes && <p className="text-zinc-600">{e.notes}</p>}
+                            <form action={rescheduleEvent} className="flex flex-col gap-1">
+                              <input type="hidden" name="id" value={e.id} />
+                              <input type="date" name="starts_on" defaultValue={e.starts_on} className="field min-w-0 px-1.5 py-1 text-xs" required />
+                              <button className="btn-ghost w-full px-2 py-1 text-xs">Перенести</button>
+                            </form>
+                            <form action={toggleEventDone}>
+                              <input type="hidden" name="id" value={e.id} />
+                              <button className="text-xs underline">{e.done ? "Позначити як не виконано" : "Виконано ✓"}</button>
+                            </form>
+                          </div>
+                        </details>
+                      </li>
+                    ))
+                  ),
+                )}
                 {dayDocs.map((doc) => (
                   <li key={doc.id} className="rounded-md bg-rose-50 px-1.5 py-1 text-xs text-rose-800">
                     <div className="font-medium">Кінець: {doc.doc_type}</div>

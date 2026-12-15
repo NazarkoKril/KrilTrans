@@ -45,7 +45,7 @@ export function Gallery({ v, back }: { v: Vehicle; back: string }) {
       <form action={addVehiclePhotos} className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="vehicle_id" value={v.id} />
         <input type="hidden" name="back" value={`${back}#gallery`} />
-        <FileInput name="photos" accept="image/*" multiple required className="max-w-xs py-1.5 text-sm" />
+        <FileInput name="photos" accept="image/*" multiple required className="max-w-sm" />
         <button className="btn py-1.5 text-sm">Додати фото</button>
       </form>
       <p className="mt-2 text-xs text-zinc-500">Можна вибрати кілька фото одразу. Головне фото видно в шапці і в списку автопарку.</p>

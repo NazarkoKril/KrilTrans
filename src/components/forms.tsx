@@ -77,7 +77,7 @@ export function DocumentForm({
       </div>
       <div className="sm:col-span-2">
         <label className="label">Файл (фото або PDF)</label>
-        <FileInput name="file" accept="image/*,application/pdf" capture="environment" className="" />
+        <FileInput name="file" accept="image/*,application/pdf" capture="environment" />
       </div>
       <div className="sm:col-span-2">
         <button className="btn">Зберегти документ</button>
@@ -105,7 +105,7 @@ export function ReplaceDocumentForm({ doc, back }: { doc: DocumentRecord; back?:
       </div>
       <div>
         <label className="label">Новий файл</label>
-        <FileInput name="file" accept="image/*,application/pdf" className="" />
+        <FileInput name="file" accept="image/*,application/pdf" />
       </div>
       <button className="btn">Замінити</button>
     </form>
@@ -176,7 +176,7 @@ export function ExpenseForm({
       </div>
       <div className="sm:col-span-2">
         <label className="label">Фото чека чи рахунку</label>
-        <FileInput name="receipt" accept="image/*,application/pdf" capture="environment" className="" />
+        <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" capture="environment" />
         <p className="mt-1 text-xs text-zinc-500">Без файлу витрата запишеться з позначкою «без документа».</p>
       </div>
       <label className="flex items-center gap-2 text-sm">
@@ -364,7 +364,7 @@ export function VehicleFields({ vehicle: v, truck }: { vehicle?: Vehicle; truck:
       )}
       <div className="sm:col-span-2">
         <label className="label">Фото</label>
-        <FileInput name="photo" accept="image/*" className="" />
+        <FileInput name="photo" accept="image/*" />
       </div>
     </>
   );
@@ -414,7 +414,7 @@ export function HandoverForm({ vehicle, drivers }: { vehicle: Vehicle; drivers: 
       </div>
       <div className="sm:col-span-2">
         <label className="label">Фото і відео пошкоджень</label>
-        <FileInput name="media" accept="image/*,video/*" multiple className="" />
+        <FileInput name="media" accept="image/*,video/*" multiple />
       </div>
       <div className="sm:col-span-2"><button className="btn">Зберегти передачу</button></div>
     </form>

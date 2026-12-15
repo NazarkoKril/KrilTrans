@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { ExportLinks } from "@/components/print-button";
 import { Badge, DirectionDot, Empty, PageHeader } from "@/components/ui";
@@ -52,7 +53,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
           href={onlyProblems ? "/fleet" : "/fleet?problems=1"}
           className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${onlyProblems ? "bg-rose-600 text-white" : problemCount ? "bg-rose-100 text-rose-700 hover:bg-rose-200" : "bg-zinc-200/70 text-zinc-500"}`}
         >
-          🔴 З проблемами{problemCount ? ` · ${problemCount}` : ""}
+          <CircleAlert className="size-4" /> З проблемами{problemCount ? ` · ${problemCount}` : ""}
         </Link>
         <form className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-1">
           <input type="hidden" name="tab" value={tab} />
@@ -67,7 +68,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
       </div>
 
       {list.length === 0 ? (
-        <Empty>{onlyProblems ? "Відкритих проблем немає 👍" : "Нічого не знайдено"}</Empty>
+        <Empty>{onlyProblems ? "Відкритих проблем немає" : "Нічого не знайдено"}</Empty>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((v) => {
@@ -83,7 +84,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
                   <VehiclePhoto vehicle={v} className="h-36 w-full" />
                   <div className="absolute top-3 left-3"><Badge tone={`${VEHICLE_STATUS[v.status].tone} shadow-sm`}>{VEHICLE_STATUS[v.status].label}</Badge></div>
                   <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
-                    {probs.length > 0 && <Badge tone="bg-rose-600 text-white shadow-sm">🔴 проблема{probs.length > 1 ? `: ${probs.length}` : ""}</Badge>}
+                    {probs.length > 0 && <Badge tone="bg-rose-600 text-white shadow-sm"><CircleAlert className="size-3" /> проблема{probs.length > 1 ? `: ${probs.length}` : ""}</Badge>}
                     {bad > 0 && <Badge tone="bg-rose-600 text-white shadow-sm">документи: {bad}</Badge>}
                   </div>
                 </Link>
