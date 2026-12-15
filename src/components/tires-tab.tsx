@@ -4,7 +4,7 @@ import { TireLegend, TireScheme } from "@/components/tire-scheme";
 import { installFromStock, replaceTire, reportTire, setTireLayout } from "@/lib/actions";
 import type { AppData } from "@/lib/data";
 import { formatDate, vehicleName } from "@/lib/domain";
-import { axlesOf, MIN_TREAD_MM, openProblem, TIRE_EVENT, TIRE_KIND, tireTitle, wheelPositions } from "@/lib/tires";
+import { axlesOf, MIN_TREAD_MM, openProblem, TIRE_EVENT, TIRE_KIND, tireKm, tireTitle, wheelPositions } from "@/lib/tires";
 import { WheelInfo } from "@/components/wheel-info";
 import type { Vehicle } from "@/lib/types";
 
@@ -144,6 +144,40 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 ))}
               </ul>
             )}
+          </Card>
+        )}
+
+        {!sel && (
+          <Card title="Усі колеса">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead className="text-left text-xs text-zinc-500">
+                  <tr className="border-b border-zinc-100">
+                    <th className="py-1.5 font-medium">Колесо</th>
+                    <th className="py-1.5 font-medium">Фірма</th>
+                    <th className="py-1.5 font-medium">Рік</th>
+                    <th className="py-1.5 font-medium">Поставили</th>
+                    <th className="py-1.5 text-right font-medium">Пробіг тоді</th>
+                    <th className="py-1.5 text-right font-medium">Пройшла</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {positions.map((p) => {
+                    const t = onVehicle.find((x) => x.position === p.code);
+                    return (
+                      <tr key={p.code}>
+                        <td className="py-1.5"><Link href={`${base}&pos=${p.code}`} className="hover:underline">{p.label}</Link></td>
+                        <td className="py-1.5">{t?.brand ?? <span className="text-zinc-400">—</span>}</td>
+                        <td className="py-1.5 tabular-nums">{t?.year ?? "—"}</td>
+                        <td className="py-1.5 tabular-nums">{t ? formatDate(t.installed_on) : "—"}</td>
+                        <td className="py-1.5 text-right tabular-nums">{t?.installed_km != null ? `${t.installed_km.toLocaleString("uk-UA")} км` : "—"}</td>
+                        <td className="py-1.5 text-right tabular-nums">{t ? `${tireKm(t, v).toLocaleString("uk-UA")} км` : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
         )}
 
