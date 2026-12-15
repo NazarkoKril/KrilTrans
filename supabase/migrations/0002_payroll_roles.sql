@@ -51,6 +51,10 @@ create table month_closes (
   summary jsonb not null default '{}'
 );
 
+-- Наряди Carbook та інші зовнішні записи: щоб не завантажити двічі.
+alter table expenses add column if not exists external_id text;
+create index if not exists expenses_external_idx on expenses (external_id) where external_id is not null;
+
 -- Шини: що де стоїть і що з кожним колесом було.
 alter table vehicles add column if not exists tire_layout int[];   -- колеса з боку по осях, напр. {1,2,1}
 
@@ -85,6 +89,32 @@ create table tire_events (
   created_at timestamptz not null default now()
 );
 
+-- Європа: рейси з CMR.
+create table trips (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text not null default 'eu' references directions(id),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  trailer_id uuid references vehicles(id) on delete set null,
+  driver_ids uuid[] not null default '{}',
+  client text,
+  cmr_number text,
+  cmr_path text,
+  load_place text,
+  unload_place text,
+  countries text[] not null default '{}',
+  load_date date,
+  unload_date date,
+  km numeric(10,1),
+  freight numeric(12,2),
+  currency text not null default 'EUR',
+  permit text,
+  invoice_number text,
+  status text not null default 'planned' check (status in ('planned','on_way','delivered','invoiced','paid')),
+  notes text,
+  created_at timestamptz not null default now()
+);
+alter table income add column if not exists trip_id uuid references trips(id) on delete set null;
+
 -- Ролі: водій — той, чия пошта вписана в drivers.email. Усі інші облікові
 -- записи (їх створюєте ви) — адміни з повним доступом.
 create or replace function is_driver() returns boolean language sql stable security definer as $$
@@ -100,7 +130,7 @@ declare t text;
 begin
   foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
     'documents','expenses','km_rates','income','acts','act_lines','inbox','handovers','change_log','calendar_events','reminder_log',
-    'driver_ledger','payslips','month_closes','tires','tire_events']
+    'driver_ledger','payslips','month_closes','tires','tire_events','trips']
   loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists "owners_all" on %I', t);

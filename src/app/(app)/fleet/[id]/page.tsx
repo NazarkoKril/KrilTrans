@@ -274,22 +274,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
               </div>
             </Card>
             <Gallery v={v} back={back} />
-            <Card title="Ремонти">
-              <p className="mb-3 text-xs text-zinc-500">Після підключення Carbook тут з’являться всі роботи з сервісу по цій машині.</p>
-              {(() => {
-                const repairs = d.expenses.filter((e) => e.vehicle_id === v.id && (e.category === "repair" || e.category === "parts"));
-                return repairs.length === 0 ? <Empty>Ремонтів ще не записано</Empty> : (
-                  <ul className="divide-y divide-zinc-100 text-sm">
-                    {repairs.map((e) => (
-                      <li key={e.id} className="flex justify-between gap-3 py-2">
-                        <span>{e.description ?? EXPENSE_CATEGORY[e.category]} <span className="text-xs text-zinc-500">· {formatDate(e.spent_on)}</span></span>
-                        <span className="tabular-nums">{formatMoney(e.amount, e.currency)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                );
-              })()}
-            </Card>
+            <RepairsCard v={v} d={d} q={typeof sp.rq === "string" ? sp.rq : ""} />
           </div>
         </div>
       )}
@@ -464,5 +449,61 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
         </dl>
       </Card>
     </div>
+  );
+}
+
+/** Ремонти машини: згруповані за нарядом (Carbook) чи рахунком, з пошуком по запчастині. */
+function RepairsCard({ v, d, q }: { v: Vehicle; d: AppData; q: string }) {
+  const all = d.expenses.filter((e) => e.vehicle_id === v.id && (e.category === "repair" || e.category === "parts" || e.category === "tires"));
+  const needle = q.trim().toLowerCase();
+  const list = needle ? all.filter((e) => `${e.description ?? ""} ${e.supplier ?? ""}`.toLowerCase().includes(needle)) : all;
+  const groups = new Map<string, typeof list>();
+  for (const e of list) {
+    const key = e.external_id ?? e.inbox_id ?? e.id;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const sorted = [...groups.values()].sort((a, b) => (a[0].spent_on < b[0].spent_on ? 1 : -1));
+  const total = list.reduce((s, e) => s + Number(e.amount), 0);
+  return (
+    <Card title={`Ремонти і запчастини: ${formatMoney(total, "UAH")}`}>
+      <form className="mb-3 flex gap-2">
+        <input name="rq" defaultValue={q} placeholder="Пошук: колодки, наряд 1234, СТО…" className="field py-1.5 text-sm" />
+        <button className="btn-ghost py-1.5 text-sm">Знайти</button>
+      </form>
+      {sorted.length === 0 ? <Empty>{needle ? "Нічого не знайдено" : "Ремонтів ще не записано"}</Empty> : (
+        <ul className="divide-y divide-zinc-100 text-sm">
+          {sorted.slice(0, 30).map((g) => {
+            const first = g[0];
+            const sum = g.reduce((s, e) => s + Number(e.amount), 0);
+            const title = first.description?.split(":")[0] ?? EXPENSE_CATEGORY[first.category];
+            return (
+              <li key={first.id} className="py-2">
+                <details>
+                  <summary className="flex cursor-pointer justify-between gap-3">
+                    <span className="min-w-0">
+                      {g.length > 1 ? title : first.description ?? EXPENSE_CATEGORY[first.category]}
+                      <span className="text-xs text-zinc-500"> · {formatDate(first.spent_on)}{first.supplier ? ` · ${first.supplier}` : ""}{g.length > 1 ? ` · ${g.length} поз.` : ""}</span>
+                      {first.source === "carbook" && <Badge tone="ml-1 bg-violet-100 text-violet-800">Carbook</Badge>}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(sum, first.currency)}</span>
+                  </summary>
+                  {g.length > 1 && (
+                    <ul className="mt-1 space-y-0.5 pl-3 text-xs text-zinc-600">
+                      {g.map((e) => (
+                        <li key={e.id} className="flex justify-between gap-2">
+                          <span>{e.description?.split(": ").slice(1).join(": ") || EXPENSE_CATEGORY[e.category]}</span>
+                          <span className="tabular-nums">{formatMoney(Number(e.amount), e.currency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-zinc-500">Наряди з Carbook підтягнуться сюди автоматично після підключення: кожна робота і запчастина окремим рядком.</p>
+    </Card>
   );
 }

@@ -21,6 +21,7 @@ import type {
   Payslip,
   Tire,
   TireEvent,
+  Trip,
   Vehicle,
 } from "./types";
 
@@ -45,6 +46,7 @@ export interface Tables {
   month_closes: MonthClose;
   tires: Tire;
   tire_events: TireEvent;
+  trips: Trip;
 }
 export type TableName = keyof Tables;
 

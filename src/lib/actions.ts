@@ -1174,3 +1174,53 @@ export async function setTireLayout(form: FormData) {
   await (await getStore()).update("vehicles", id, { tire_layout: layout });
   done(`/fleet/${id}?tab=tires`);
 }
+
+// ---------- Європа: рейси з CMR ----------
+
+/** Новий міжнародний рейс. Фрахт одразу йде в дохід фури (у валюті рейсу). */
+export async function createTrip(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const vehicleId = str(form, "vehicle_id");
+  const v = vehicleId ? (await store.all("vehicles")).find((x) => x.id === vehicleId) : undefined;
+  const cmr = await saveReceipt(form, "cmr");
+  const freight = num(form, "freight");
+  const km = num(form, "km");
+  const trip = await store.insert("trips", {
+    direction_id: "eu",
+    vehicle_id: vehicleId,
+    trailer_id: v?.trailer_id ?? null,
+    driver_ids: v ? [v.current_driver_id, v.second_driver_id].filter((x): x is string => Boolean(x)) : [],
+    client: str(form, "client"),
+    cmr_number: str(form, "cmr_number"),
+    cmr_path: cmr,
+    load_place: str(form, "load_place"),
+    unload_place: str(form, "unload_place"),
+    countries: (str(form, "countries") ?? "").toUpperCase().split(/[\s,;–-]+/).filter((c) => /^[A-Z]{2}$/.test(c)),
+    load_date: str(form, "load_date"),
+    unload_date: str(form, "unload_date"),
+    km,
+    freight,
+    currency: str(form, "currency") ?? "EUR",
+    permit: str(form, "permit"),
+    invoice_number: str(form, "invoice_number"),
+    status: (str(form, "status") ?? "planned") as import("./types").TripStatus,
+    notes: str(form, "notes"),
+  });
+  if (v && freight) {
+    const to = trip.unload_date ?? trip.load_date ?? todayKyiv();
+    await store.insert("income", {
+      direction_id: "eu", vehicle_id: v.id, period_from: trip.load_date ?? to, period_to: to, km: km ?? 0, amount: freight,
+      source: "trip", note: `Рейс ${trip.load_place ?? ""} → ${trip.unload_place ?? ""}${trip.cmr_number ? `, CMR ${trip.cmr_number}` : ""}`, trip_id: trip.id,
+    });
+  }
+  done("/trips");
+}
+
+export async function setTripStatus(form: FormData) {
+  await requireAdmin();
+  const id = req(form, "id");
+  const status = req(form, "status") as import("./types").TripStatus;
+  await (await getStore()).update("trips", id, { status, ...(str(form, "invoice_number") ? { invoice_number: str(form, "invoice_number") } : {}) });
+  done("/trips");
+}

@@ -30,6 +30,7 @@ export default async function RoutesPage() {
                 <div className="flex flex-wrap gap-2 text-sm">
                   <span className="chip">Ставка: {rate ? `${rate.rate_per_km} ${dir.currency}/км` : "не задано"}</span>
                   <span className="chip">Закрито цього місяця: {formatMoney(revenueFor(income, d.kmRates), dir.currency)}</span>
+                  {dir.id === "eu" && <Link href="/trips" className="chip bg-blue-100 text-blue-800 hover:underline">Рейси, CMR, дозволи →</Link>}
                 </div>
               </div>
               {trucks.length === 0 ? (

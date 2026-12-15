@@ -20,6 +20,7 @@ import type {
   Payslip,
   Tire,
   TireEvent,
+  Trip,
   Vehicle,
   VehicleStatus,
 } from "./types";
@@ -317,6 +318,16 @@ export function buildDemoData() {
   for (const [description, category, amount, id] of m1Lines.slice(1)) {
     expenses.push({ id, direction_id: t0.direction_id, vehicle_id: gearbox?.vehicle_id ?? t0.id, driver_id: null, category, amount, currency: "UAH", spent_on: m1Date, description: `СТО «Трак-Сервіс Рівне»: ${description}`, deduct_from_driver: false, source: "email", inbox_id: "m1" });
   }
+  // Наряд з Carbook (так виглядатимуть ремонти після підключення).
+  const cb = trucks[3];
+  for (const [i, [category, amount, description]] of ([
+    ["repair", 2_400, "Carbook №4471: Діагностика пневмосистеми"],
+    ["repair", 1_800, "Carbook №4471: Заміна гальмівних колодок, вісь 2"],
+    ["parts", 6_400, "Carbook №4471: Колодки гальмівні Knorr (K012) ×2"],
+    ["parts", 1_150, "Carbook №4471: Шланг пневматичний 12 мм ×3"],
+  ] as const).entries())
+    expenses.push({ id: `e-cb-${i}`, direction_id: cb.direction_id, vehicle_id: cb.id, driver_id: null, category, amount, currency: "UAH", spent_on: addDays(today, -6), description, deduct_from_driver: false, source: "carbook", external_id: "cb-demo-4471", supplier: "Трак-Сервіс Рівне" });
+
   // Рахунок СТО ще не оплачений.
   for (const e of expenses.filter((x) => x.inbox_id === "m1")) Object.assign(e, { unpaid: true, supplier: "СТО «Трак-Сервіс Рівне»" });
   // Гроші без документів: готівка, мийка, дрібний ремонт.
@@ -426,6 +437,15 @@ export function buildDemoData() {
     { id: "t-stock-2", vehicle_id: null, position: null, status: "stock", brand: "Continental HSR2", size: "385/55 R22.5", serial: "DOT 3124", installed_on: null, installed_km: null, km_before: 42_000, tread_mm: 9.5, notes: "Знята з BC 4417, ціла" },
   );
 
+  // Європа на паузі: один приклад рейсу, щоб було видно, як це працюватиме.
+  const eu = vehicles.find((v) => v.kind === "truck" && v.direction_id === "eu");
+  const euTrips: Trip[] = eu ? [{
+    id: "trip-1", direction_id: "eu", vehicle_id: eu.id, trailer_id: eu.trailer_id, driver_ids: [eu.current_driver_id, eu.second_driver_id].filter((x): x is string => Boolean(x)),
+    client: "Spedition Muster GmbH", cmr_number: "UA 0047312", cmr_path: null, load_place: "Львів, UA", unload_place: "Нюрнберг, DE",
+    countries: ["UA", "PL", "DE"], load_date: addDays(today, -9), unload_date: addDays(today, -6), km: 1_420, freight: 2_350, currency: "EUR",
+    permit: "CEMT 2026 №118", invoice_number: "INV-2026-031", status: "invoiced", notes: null,
+  }] : [];
+
   return {
     directions,
     drivers,
@@ -447,5 +467,6 @@ export function buildDemoData() {
     month_closes: [] as MonthClose[],
     tires,
     tire_events: tireEvents,
+    trips: euTrips,
   };
 }

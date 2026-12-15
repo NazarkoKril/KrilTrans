@@ -104,7 +104,9 @@ export interface Expense {
   description: string | null;
   deduct_from_driver: boolean;
   /** Звідки запис: вручну, з пошти (ШІ прочитав чек) чи завантажений файл. */
-  source?: "manual" | "email" | "upload";
+  source?: "manual" | "email" | "upload" | "carbook";
+  /** Номер запису в іншій системі (наряд Carbook), щоб не завантажити двічі. */
+  external_id?: string | null;
   inbox_id?: string | null;
   /** Фото чека чи рахунку. */
   receipt_path?: string | null;
@@ -138,10 +140,12 @@ export interface Income {
   period_to: string;
   km: number;
   amount: number | null;
-  source: "manual" | "np_report" | "act";
+  source: "manual" | "np_report" | "act" | "trip";
   note: string | null;
   /** Акт, з якого взято цей дохід. */
   act_id?: string | null;
+  /** Рейс (Європа), з якого взято цей дохід. */
+  trip_id?: string | null;
 }
 
 export type ActStatus = "ok" | "review" | "confirmed" | "rejected";
@@ -369,4 +373,34 @@ export interface TireEvent {
   by: string | null;
   source: "admin" | "driver" | "telegram";
   created_at: string;
+}
+
+// ---------- Європа: рейси з CMR ----------
+
+export type TripStatus = "planned" | "on_way" | "delivered" | "invoiced" | "paid";
+
+/** Міжнародний рейс: CMR, маршрут, фрахт, дозвіл. */
+export interface Trip {
+  id: string;
+  direction_id: DirectionId;
+  vehicle_id: string | null;
+  trailer_id: string | null;
+  driver_ids: string[];
+  client: string | null;
+  cmr_number: string | null;
+  cmr_path: string | null;
+  load_place: string | null;
+  unload_place: string | null;
+  /** Країни по дорозі, напр. ["UA", "PL", "DE"]. */
+  countries: string[];
+  load_date: string | null;
+  unload_date: string | null;
+  km: number | null;
+  freight: number | null;
+  currency: string;
+  /** Дозвіл CEMT чи разовий, яким їхали. */
+  permit: string | null;
+  invoice_number: string | null;
+  status: TripStatus;
+  notes: string | null;
 }
