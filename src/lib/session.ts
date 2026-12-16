@@ -60,7 +60,11 @@ export async function getRole(): Promise<Role> {
   }
   const email = user.email?.toLowerCase();
   const d = email ? drivers.find((x) => x.email?.toLowerCase() === email) : undefined;
-  return d ? { role: "driver", email: user.email, driverId: d.id } : { role: "admin", email: user.email };
+  if (d) return { role: "driver", email: user.email, driverId: d.id };
+  // Адмін — лише той, чия пошта в списку app_admins (див. міграцію 0008). Чужий акаунт нічого не бачить.
+  const { data } = await (await createSupabaseServerClient()).from("app_admins").select("email").limit(1);
+  if (!data?.length) redirect("/login?denied=1");
+  return { role: "admin", email: user.email };
 }
 
 /** Дії й сторінки адміна. Водія відправляє в його кабінет. */

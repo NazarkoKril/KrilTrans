@@ -1,6 +1,8 @@
+import { logout } from "@/lib/actions";
 import { LoginForm } from "./login-form";
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const denied = Boolean((await searchParams).denied);
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
@@ -9,7 +11,14 @@ export default function LoginPage() {
           <img src="/icon.svg" alt="" className="size-9" />
           <h1 className="text-xl font-semibold">KrilTrans</h1>
         </div>
-        <LoginForm />
+        {denied ? (
+          <div className="space-y-3 text-sm">
+            <p className="rounded-xl bg-rose-50 p-3 text-rose-800">У цього акаунта немає доступу. Попросіть адміна додати вашу пошту.</p>
+            <form action={logout}><button className="btn w-full">Вийти</button></form>
+          </div>
+        ) : (
+          <LoginForm />
+        )}
       </div>
     </main>
   );
