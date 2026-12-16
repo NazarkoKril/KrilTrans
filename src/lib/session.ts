@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { DirectionFilter } from "./types";
@@ -31,12 +32,18 @@ export async function requireUser(): Promise<{ email: string | null }> {
     if (!bot.actor) redirect("/login");
     return { email: bot.actor.email ?? bot.actor.name };
   }
+  return currentUser();
+}
+
+/** Один раз на запит: сторінка й макет питають те саме. */
+const currentUser = cache(async (): Promise<{ email: string | null }> => {
   if (!supabaseConfigured()) return { email: null }; // демо-режим
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) redirect("/login");
-  return { email: data.user.email ?? null };
-}
+  // Підпис токена перевіряється на місці, без зайвого запиту до Supabase.
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) redirect("/login");
+  return { email: (data.claims.email as string | undefined) ?? null };
+});
 
 export type Role = { role: "admin"; email: string | null } | { role: "driver"; email: string | null; driverId: string };
 
@@ -50,6 +57,10 @@ const AS_DRIVER_COOKIE = "kt_as_driver";
 export async function getRole(): Promise<Role> {
   const bot = botContext()?.actor;
   if (bot) return bot.role === "driver" ? { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId } : { role: "admin", email: bot.email ?? bot.name };
+  return currentRole();
+}
+
+const currentRole = cache(async (): Promise<Role> => {
   const user = await requireUser();
   const { getStore } = await import("./store");
   const drivers = await (await getStore()).all("drivers");
@@ -65,7 +76,7 @@ export async function getRole(): Promise<Role> {
   const { data } = await (await createSupabaseServerClient()).from("app_admins").select("email").limit(1);
   if (!data?.length) redirect("/login?denied=1");
   return { role: "admin", email: user.email };
-}
+});
 
 /** Дії й сторінки адміна. Водія відправляє в його кабінет. */
 export async function requireAdmin() {

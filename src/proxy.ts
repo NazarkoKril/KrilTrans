@@ -23,9 +23,10 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data } = await supabase.auth.getUser();
+  // getClaims перевіряє підпис токена на місці (без запиту до Supabase), а коли треба — оновлює сесію.
+  const { data } = await supabase.auth.getClaims();
   const isLogin = request.nextUrl.pathname.startsWith("/login");
-  if (!data.user && !isLogin) {
+  if (!data?.claims && !isLogin) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
   return response;
