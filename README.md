@@ -55,7 +55,7 @@ npm run dev
 ## Підключення справжньої бази (безкоштовно)
 
 1. Створіть проєкт на [supabase.com](https://supabase.com) (безкоштовний тариф).
-2. **SQL Editor** → вставте вміст `supabase/migrations/0001_init.sql` → **Run**, потім так само `0002_payroll_roles.sql`, `0003_problems_checkin.sql`, `0004_stock.sql` і `0005_parts.sql`.
+2. **SQL Editor** → вставте весь вміст `supabase/setup.sql` → **Run** (це всі міграції 0001–0007 одним файлом).
 3. **Authentication → Users → Add user**: створіть акаунти для себе і батька.
    В **Authentication → Sign In / Providers** вимкніть реєстрацію нових користувачів.
 4. Скопіюйте `.env.example` у `.env.local` і заповніть ключі з **Project Settings → API**.
@@ -115,7 +115,7 @@ npm run dev
 
 1. [@BotFather](https://t.me/BotFather) → `/newbot` → токен у `TELEGRAM_BOT_TOKEN`.
 2. `APP_URL` — адреса програми з `https://`, і `SUPABASE_SERVICE_ROLE_KEY` (бот пише в базу від свого імені).
-3. Застосуйте міграції `0006_tire_requests.sql` і `0007_telegram_bot.sql`.
+3. Якщо база створена раніше, застосуйте міграції `0006_tire_requests.sql` і `0007_telegram_bot.sql` (у новій базі вони вже є в `setup.sql`).
 4. У програмі: **Telegram** → «Під’єднати бота». Кожен адмін натискає «Код для входу» і надсилає боту `/start КОД`.
 5. Водії відкривають бота, `/start` → «Поділитися номером». Номер має збігатися з карткою водія.
    Звільнений водій вимикається там же кнопкою «Вимкнути».

@@ -51,6 +51,7 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
         <Card title="Підключення">
           <ol className="space-y-2 text-sm">
             {step(status.token, <>Створити бота в <b>@BotFather</b> і вставити токен у налаштування хостингу як <code className="rounded bg-zinc-100 px-1">TELEGRAM_BOT_TOKEN</code> (не в чат).</>)}
+            {!demo && step(Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY), <>Сервісний ключ бази в <code className="rounded bg-zinc-100 px-1">SUPABASE_SERVICE_ROLE_KEY</code>: бот пише в базу від свого імені.</>)}
             {step(Boolean(status.appUrl), <>Адреса програми в <code className="rounded bg-zinc-100 px-1">APP_URL</code>{status.appUrl ? `: ${status.appUrl}` : ""}.</>)}
             {step(Boolean(status.webhook), <>Під’єднати бота до програми{status.webhook ? <> · <span className="text-zinc-500">{status.webhook}</span></> : null}.</>)}
             {step(links.some((l) => l.role === "admin" && l.chat_id), <>Кожен адмін прив’язує свій Telegram кодом нижче.</>)}

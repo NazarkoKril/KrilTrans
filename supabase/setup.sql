@@ -1,0 +1,665 @@
+-- Уся база KrilTrans одним файлом: вставте в Supabase → SQL Editor → Run.
+-- Те саме, що supabase/migrations/0001…0007 по черзі.
+
+-- ===== 0001_init.sql =====
+-- KrilTrans: початкова схема бази даних (етап 1)
+-- Запуск: Supabase Dashboard → SQL Editor → вставити цей файл → Run.
+
+-- Напрямки роботи: Нова пошта, Європа. Кожна фура, рейс, витрата й дохід
+-- належать рівно одному напрямку, тому дані не змішуються.
+create table directions (
+  id text primary key,                -- 'np', 'eu'
+  name text not null,
+  currency text not null default 'UAH',
+  color text not null default '#dc2626',
+  sort int not null default 0
+);
+
+insert into directions (id, name, currency, color, sort) values
+  ('np', 'Нова пошта', 'UAH', '#dc2626', 1),
+  ('eu', 'Європа', 'EUR', '#2563eb', 2);
+
+create type vehicle_kind as enum ('truck', 'trailer');
+create type vehicle_status as enum ('on_trip', 'rest', 'waiting', 'repair', 'inactive');
+create type driver_status as enum ('working', 'rest', 'vacation', 'sick', 'inactive');
+
+create table drivers (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null,
+  phone text,
+  telegram_chat_id text,
+  direction_id text references directions(id),
+  status driver_status not null default 'working',
+  pay_note text,                      -- як рахується зарплата (у кожного по-різному)
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create type coupling_type as enum ('turntable', 'drawbar', 'other');
+
+-- Фури (БДФ) і причепи (БДФ-причепи) в одній таблиці: у них спільні документи,
+-- ремонти, фото й історія. Поля, що стосуються лише одного виду, можуть бути порожні.
+create table vehicles (
+  id uuid primary key default gen_random_uuid(),
+  plate text not null unique,         -- держномер, напр. 'BC 3031 HI'
+  alias text,                         -- псевдонім, напр. '3031' або 'Біла'
+  kind vehicle_kind not null default 'truck',
+  make text,
+  model text,
+  year int,
+  vin text,
+  color text,
+  direction_id text not null references directions(id),
+  status vehicle_status not null default 'waiting',
+  photo_path text,                    -- головне фото
+  photos text[] not null default '{}', -- галерея
+  notes text,
+  -- лише для фур
+  power_hp int,                       -- 480, 460, 440 ...
+  adblue boolean,
+  tank1_l int,
+  tank2_l int,                        -- null = другого бака немає
+  current_driver_id uuid references drivers(id) on delete set null,
+  second_driver_id uuid references drivers(id) on delete set null,
+  trailer_id uuid references vehicles(id) on delete set null,
+  odometer_km int,
+  next_service_km int,
+  gps_source text,                    -- 'freetrack' | 'wialon'
+  -- лише для причепів
+  axles int,
+  coupling coupling_type,
+  created_at timestamptz not null default now()
+);
+create unique index vehicles_one_truck_per_trailer on vehicles (trailer_id) where trailer_id is not null;
+
+-- Історія переходу фури між напрямками: стара історія лишається у старому напрямку.
+create table vehicle_direction_history (
+  id uuid primary key default gen_random_uuid(),
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  direction_id text not null references directions(id),
+  from_date date,                     -- може бути невідомо для машин, доданих до запуску програми
+  to_date date
+);
+
+create type document_owner as enum ('vehicle', 'driver');
+
+create table documents (
+  id uuid primary key default gen_random_uuid(),
+  owner_type document_owner not null,
+  vehicle_id uuid references vehicles(id) on delete cascade,
+  driver_id uuid references drivers(id) on delete cascade,
+  doc_type text not null,             -- 'ОСЦПВ', 'Техогляд', 'Посвідчення водія' ...
+  number text,
+  issued_on date,
+  expires_on date,
+  file_path text,                     -- шлях у Supabase Storage (bucket 'documents')
+  notes text,
+  archived_at timestamptz,            -- заповнюється, коли документ замінили новим
+  replaced_by uuid references documents(id),
+  created_at timestamptz not null default now(),
+  check (
+    (owner_type = 'vehicle' and vehicle_id is not null and driver_id is null) or
+    (owner_type = 'driver' and driver_id is not null and vehicle_id is null)
+  )
+);
+create index documents_expires_idx on documents (expires_on) where archived_at is null;
+
+create type expense_category as enum
+  ('fuel', 'repair', 'parts', 'tires', 'fines', 'insurance', 'salary', 'tolls', 'other');
+
+create table expenses (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text not null references directions(id),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  driver_id uuid references drivers(id) on delete set null,
+  category expense_category not null,
+  amount numeric(12,2) not null check (amount >= 0),
+  currency text not null default 'UAH',
+  spent_on date not null default current_date,
+  description text,
+  receipt_path text,
+  deduct_from_driver boolean not null default false,  -- вирахувати з зарплати водія
+  source text not null default 'manual',  -- 'manual' | 'email'
+  inbox_id uuid,                          -- лист, з якого ШІ взяв витрату
+  no_document boolean not null default false, -- свідомо без чека
+  wallet text,                            -- звідки платили: «Готівка батька», «Картка Назара»…
+  supplier text,                          -- постачальник чи СТО
+  unpaid boolean not null default false,  -- рахунок ще не оплачений (в борг)
+  dup_ok boolean not null default false,  -- перевірено: це не дубль
+  created_at timestamptz not null default now()
+);
+
+-- Ставка за км. vehicle_id = null означає спільну ставку для напрямку.
+create table km_rates (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text not null references directions(id),
+  vehicle_id uuid references vehicles(id) on delete cascade,
+  rate_per_km numeric(10,2) not null,
+  currency text not null default 'UAH',
+  valid_from date not null
+);
+
+-- Дохід: закриті Новою поштою км і сума за період (з тижневого звіту).
+-- Якщо суму не вказано, вона рахується як км × ставка, що діяла на кінець періоду.
+create table income (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text not null references directions(id),
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  period_from date not null,
+  period_to date not null,
+  km numeric(10,2) not null default 0 check (km >= 0),
+  amount numeric(12,2),
+  source text not null default 'manual',  -- 'manual' | 'np_report' | 'act'
+  note text,
+  act_id uuid,  -- посилання на акт, див. нижче
+  created_at timestamptz not null default now()
+);
+
+-- Акти наданих послуг від замовника (приходять листом, скрипт Gmail пересилає їх у програму).
+-- status: ok — зараховано автоматично; review — треба перевірити; confirmed — підтверджено вручну; rejected — відхилено.
+create table acts (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text references directions(id),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  plate text,
+  car text,
+  customer text,
+  contract text,
+  period_from date,
+  period_to date,
+  km numeric(10,2) not null default 0,
+  total numeric(12,2),
+  status text not null default 'review' check (status in ('ok','review','confirmed','rejected')),
+  issues text[] not null default '{}',
+  source text not null default 'upload',
+  source_ref text unique,
+  email_subject text,
+  file_name text,
+  file_path text,
+  received_at timestamptz not null default now()
+);
+
+create table act_lines (
+  id uuid primary key default gen_random_uuid(),
+  act_id uuid not null references acts(id) on delete cascade,
+  n int not null,
+  route text not null,
+  qty numeric(10,2) not null,
+  price numeric(10,2) not null,
+  amount numeric(12,2) not null,
+  kind text not null default 'km' check (kind in ('km','service')),
+  date_from date,
+  date_to date
+);
+create index act_lines_act on act_lines(act_id);
+
+-- Вхідні: листи з пошти, які прочитав ШІ (чеки, таблиці). items — знайдені витрати по машинах.
+create table inbox (
+  id uuid primary key default gen_random_uuid(),
+  source_ref text not null unique,  -- id листа Gmail
+  from_addr text,
+  subject text,
+  received_at timestamptz not null default now(),
+  kind text not null default 'unknown',
+  supplier text,
+  summary text,
+  total numeric(12,2),
+  status text not null default 'review' check (status in ('done','review','ignored')),
+  items jsonb not null default '[]',
+  files jsonb not null default '[]',
+  act_ids uuid[] not null default '{}',
+  note text
+);
+alter table expenses add constraint expenses_inbox_fk foreign key (inbox_id) references inbox(id) on delete set null;
+
+alter table income add constraint income_act_fk foreign key (act_id) references acts(id) on delete cascade;
+
+-- Передача машини між водіями: чек-лист, пробіг, фото й відео пошкоджень.
+create table handovers (
+  id uuid primary key default gen_random_uuid(),
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  trailer_id uuid references vehicles(id) on delete set null,
+  handed_on date not null default current_date,
+  from_driver_ids uuid[] not null default '{}',
+  to_driver_ids uuid[] not null default '{}',
+  odometer_km int,
+  checklist jsonb not null default '{}',   -- {"tires": true, "lights": false, ...}
+  notes text,
+  media jsonb not null default '[]',       -- [{"path": "...", "kind": "photo"|"video"}]
+  created_at timestamptz not null default now()
+);
+
+-- Історія змін: хто, що і коли змінив (екіпаж, причіп, статус, ставка, дані).
+create table change_log (
+  id uuid primary key default gen_random_uuid(),
+  entity text not null,               -- 'vehicle' | 'driver' | 'rate'
+  entity_id text not null,
+  field text not null,
+  old_value text,
+  new_value text,
+  changed_by text,
+  at timestamptz not null default now()
+);
+create index change_log_entity_idx on change_log (entity, entity_id, at desc);
+
+create type event_kind as enum ('repair', 'service', 'shift', 'vacation', 'other');
+
+create table calendar_events (
+  id uuid primary key default gen_random_uuid(),
+  kind event_kind not null,
+  title text not null,
+  vehicle_id uuid references vehicles(id) on delete cascade,
+  driver_id uuid references drivers(id) on delete cascade,
+  starts_on date not null,
+  ends_on date,
+  original_starts_on date,            -- якщо перенесли: на коли було заплановано
+  done boolean not null default false,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+-- Щоб не надсилати те саме нагадування двічі.
+create table reminder_log (
+  document_id uuid not null references documents(id) on delete cascade,
+  stage int not null,                 -- 14, 7 або 0 (прострочено)
+  sent_at timestamptz not null default now(),
+  primary key (document_id, stage)
+);
+
+-- Доступ: поки що програмою користуються лише власники, тому будь-який
+-- залогінений користувач має повний доступ. Нових користувачів додаєте
+-- вручну в Supabase → Authentication (реєстрацію вимкніть).
+do $$
+declare t text;
+begin
+  foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
+    'documents','expenses','km_rates','income','acts','act_lines','inbox','handovers','change_log','calendar_events','reminder_log']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('create policy "owners_all" on %I for all to authenticated using (true) with check (true)', t);
+  end loop;
+end $$;
+
+-- Сховище файлів документів (приватне).
+insert into storage.buckets (id, name, public) values ('documents', 'documents', false)
+  on conflict (id) do nothing;
+create policy "owners_documents" on storage.objects for all to authenticated
+  using (bucket_id = 'documents') with check (bucket_id = 'documents');
+
+-- ===== 0002_payroll_roles.sql =====
+-- Рахунки водіїв, розрахункові листи, закриття місяця і кабінет водія.
+
+alter table drivers add column if not exists km_rate numeric(8,3);   -- ставка водія, ₴ за км з акту
+alter table drivers add column if not exists email text unique;      -- пошта для входу в кабінет водія
+
+create table driver_ledger (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references drivers(id) on delete cascade,
+  vehicle_id uuid references vehicles(id) on delete set null,
+  on_date date not null default current_date,
+  kind text not null check (kind in ('km_pay','reimburse','bonus','advance','deduction','payout','correction')),
+  amount numeric(12,2) not null,       -- > 0 фірма винна водію, < 0 водій отримав чи винен
+  currency text not null default 'UAH',
+  description text,
+  status text not null default 'approved' check (status in ('pending','approved','rejected')),
+  payer text check (payer in ('company','driver')),
+  receipt_path text,
+  expense_id uuid references expenses(id) on delete set null,
+  source text not null default 'admin' check (source in ('admin','driver','telegram','auto')),
+  created_by text,
+  created_at timestamptz not null default now(),
+  decided_by text,
+  decided_at timestamptz,
+  reject_reason text
+);
+create index driver_ledger_driver_idx on driver_ledger (driver_id, on_date);
+
+create table payslips (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references drivers(id) on delete cascade,
+  month text not null,                 -- '2026-12'
+  currency text not null default 'UAH',
+  km numeric(12,2) not null default 0,
+  km_rate numeric(8,3),
+  km_pay numeric(12,2) not null default 0,
+  opening numeric(12,2) not null default 0,
+  plus numeric(12,2) not null default 0,
+  minus numeric(12,2) not null default 0,
+  closing numeric(12,2) not null default 0,
+  lines jsonb not null default '[]',
+  closed_at timestamptz not null default now(),
+  closed_by text,
+  unique (driver_id, month)
+);
+
+create table month_closes (
+  id uuid primary key default gen_random_uuid(),
+  month text not null unique,
+  closed_at timestamptz not null default now(),
+  closed_by text,
+  summary jsonb not null default '{}'
+);
+
+-- Наряди Carbook та інші зовнішні записи: щоб не завантажити двічі.
+alter table expenses add column if not exists external_id text;
+create index if not exists expenses_external_idx on expenses (external_id) where external_id is not null;
+
+-- Шини: що де стоїть і що з кожним колесом було.
+alter table vehicles add column if not exists tire_layout int[];   -- колеса з боку по осях, напр. {1,2,1}
+
+create table tires (
+  id uuid primary key default gen_random_uuid(),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  position text,                       -- '2LO' = 2-га вісь, ліворуч, зовнішнє
+  brand text,
+  size text,
+  serial text,
+  status text not null default 'stock' check (status in ('on','stock','repair','scrapped')),
+  installed_on date,
+  installed_km int,
+  km_before int default 0,
+  tread_mm numeric(4,1),
+  notes text
+);
+create unique index tires_one_per_position on tires (vehicle_id, position) where status = 'on';
+
+create table tire_events (
+  id uuid primary key default gen_random_uuid(),
+  tire_id uuid references tires(id) on delete set null,
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  position text not null,
+  date date not null default current_date,
+  kind text not null check (kind in ('install','remove','puncture','damage','repair','rotate','tread','scrap')),
+  odometer_km int,
+  note text,
+  photo_path text,
+  by text,
+  source text not null default 'admin',
+  created_at timestamptz not null default now()
+);
+
+-- Європа: рейси з CMR.
+create table trips (
+  id uuid primary key default gen_random_uuid(),
+  direction_id text not null default 'eu' references directions(id),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  trailer_id uuid references vehicles(id) on delete set null,
+  driver_ids uuid[] not null default '{}',
+  client text,
+  cmr_number text,
+  cmr_path text,
+  load_place text,
+  unload_place text,
+  countries text[] not null default '{}',
+  load_date date,
+  unload_date date,
+  km numeric(10,1),
+  freight numeric(12,2),
+  currency text not null default 'EUR',
+  permit text,
+  invoice_number text,
+  status text not null default 'planned' check (status in ('planned','on_way','delivered','invoiced','paid')),
+  notes text,
+  created_at timestamptz not null default now()
+);
+alter table income add column if not exists trip_id uuid references trips(id) on delete set null;
+
+-- Ролі: водій — той, чия пошта вписана в drivers.email. Усі інші облікові
+-- записи (їх створюєте ви) — адміни з повним доступом.
+create or replace function is_driver() returns boolean language sql stable security definer as $$
+  select exists (select 1 from drivers where lower(email) = lower(auth.jwt() ->> 'email'));
+$$;
+create or replace function my_driver_id() returns uuid language sql stable security definer as $$
+  select id from drivers where lower(email) = lower(auth.jwt() ->> 'email') limit 1;
+$$;
+
+-- Старе правило «усім залогіненим усе» замінюємо: повний доступ лише адмінам.
+do $$
+declare t text;
+begin
+  foreach t in array array['directions','drivers','vehicles','vehicle_direction_history',
+    'documents','expenses','km_rates','income','acts','act_lines','inbox','handovers','change_log','calendar_events','reminder_log',
+    'driver_ledger','payslips','month_closes','tires','tire_events','trips']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists "owners_all" on %I', t);
+    execute format('create policy "admins_all" on %I for all to authenticated using (not is_driver()) with check (not is_driver())', t);
+  end loop;
+end $$;
+
+-- Водій бачить фури (щоб вибрати свою), себе, свої документи, свій рахунок і листи.
+create policy "driver_read_vehicles" on vehicles for select to authenticated using (is_driver());
+create policy "driver_update_odometer" on vehicles for update to authenticated
+  using (is_driver() and my_driver_id() in (current_driver_id, second_driver_id));
+create policy "driver_read_self" on drivers for select to authenticated using (id = my_driver_id());
+create policy "driver_read_directions" on directions for select to authenticated using (is_driver());
+create policy "driver_read_docs" on documents for select to authenticated using (
+  is_driver() and (driver_id = my_driver_id() or vehicle_id in (
+    select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)
+    union select trailer_id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)))
+);
+create policy "driver_read_ledger" on driver_ledger for select to authenticated using (driver_id = my_driver_id());
+create policy "driver_report" on driver_ledger for insert to authenticated
+  with check (driver_id = my_driver_id() and status = 'pending' and kind = 'reimburse');
+create policy "driver_read_payslips" on payslips for select to authenticated using (driver_id = my_driver_id());
+-- Для розрахунку км водію потрібні акти й передачі його фур (без сум інших водіїв).
+create policy "driver_read_acts" on acts for select to authenticated using (is_driver());
+create policy "driver_read_act_lines" on act_lines for select to authenticated using (is_driver());
+create policy "driver_read_handovers" on handovers for select to authenticated using (is_driver());
+create policy "driver_log" on change_log for insert to authenticated with check (is_driver());
+create policy "driver_read_tires" on tires for select to authenticated using (is_driver());
+create policy "driver_read_tire_events" on tire_events for select to authenticated using (is_driver());
+create policy "driver_report_tire" on tire_events for insert to authenticated with check (
+  is_driver() and source = 'driver' and kind in ('puncture','damage','tread') and vehicle_id in (
+    select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)
+    union select trailer_id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)))
+;
+
+-- ===== 0003_problems_checkin.sql =====
+-- Проблеми з машинами, км водіїв зі скрінів, компенсація, чек «пізніше», перший вхід водія.
+
+alter table drivers add column if not exists checked_in_at timestamptz;
+alter table drivers add column if not exists requested_vehicle_id uuid references vehicles(id) on delete set null;
+
+alter table driver_ledger add column if not exists compensated_at timestamptz;
+alter table driver_ledger add column if not exists no_receipt text check (no_receipt in ('later', 'not_given'));
+
+create table if not exists problems (
+  id uuid primary key default gen_random_uuid(),
+  scope text not null check (scope in ('truck', 'trailer', 'set')),
+  vehicle_id uuid references vehicles(id) on delete set null,
+  trailer_id uuid references vehicles(id) on delete set null,
+  driver_id uuid references drivers(id) on delete set null,
+  text text not null,
+  photos text[] not null default '{}',
+  can_drive boolean,
+  status text not null default 'open' check (status in ('open', 'resolved')),
+  source text not null default 'admin',
+  created_by text,
+  created_at timestamptz not null default now(),
+  resolved_by text,
+  resolved_at timestamptz,
+  resolution text
+);
+create index if not exists problems_open on problems (status) where status = 'open';
+
+create table if not exists km_reports (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references drivers(id) on delete cascade,
+  vehicle_id uuid references vehicles(id) on delete set null,
+  month text not null,
+  km numeric not null,
+  screenshot_path text,
+  note text,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now(),
+  decided_by text,
+  decided_at timestamptz
+);
+
+alter table problems enable row level security;
+alter table km_reports enable row level security;
+
+create policy "admins_all" on problems for all to authenticated using (not is_driver()) with check (not is_driver());
+create policy "admins_all" on km_reports for all to authenticated using (not is_driver()) with check (not is_driver());
+
+-- Водій: свої дані при першому вході.
+create policy "driver_update_self" on drivers for update to authenticated using (id = my_driver_id()) with check (id = my_driver_id());
+-- Водій: дослати чек до свого запису.
+create policy "driver_attach_receipt" on driver_ledger for update to authenticated
+  using (driver_id = my_driver_id() and no_receipt = 'later') with check (driver_id = my_driver_id());
+create policy "driver_attach_receipt_expense" on expenses for update to authenticated
+  using (is_driver() and id in (select expense_id from driver_ledger where driver_id = my_driver_id()));
+-- Водій: прийом машини.
+create policy "driver_checkin" on handovers for insert to authenticated
+  with check (is_driver() and vehicle_id in (select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)));
+-- Водій: проблеми своєї зчепки.
+create policy "driver_read_problems" on problems for select to authenticated using (is_driver());
+create policy "driver_report_problem" on problems for insert to authenticated with check (driver_id = my_driver_id());
+create policy "driver_resolve_problem" on problems for update to authenticated using (driver_id = my_driver_id());
+-- Водій: свої км зі скріну.
+create policy "driver_read_km" on km_reports for select to authenticated using (driver_id = my_driver_id());
+create policy "driver_send_km" on km_reports for insert to authenticated with check (driver_id = my_driver_id() and status = 'pending');
+
+-- Водій може змінити в своєму записі лише телефон і позначки першого входу, не ставку чи ПІБ.
+create or replace function driver_self_guard() returns trigger language plpgsql as $$
+begin
+  if is_driver() and (new.full_name is distinct from old.full_name or new.km_rate is distinct from old.km_rate
+      or new.email is distinct from old.email or new.status is distinct from old.status
+      or new.telegram_chat_id is distinct from old.telegram_chat_id) then
+    raise exception 'Водій не може змінювати ці поля';
+  end if;
+  return new;
+end $$;
+drop trigger if exists driver_self_guard on drivers;
+create trigger driver_self_guard before update on drivers for each row execute function driver_self_guard();
+
+-- ===== 0004_stock.sql =====
+-- Склад шин і дисків: вид, рік, ціна, постачальник, дата надходження.
+alter table tires add column if not exists kind text not null default 'tire' check (kind in ('tire', 'rim', 'wheel'));
+alter table tires add column if not exists year int;
+alter table tires add column if not exists price numeric(12,2);
+alter table tires add column if not exists supplier text;
+alter table tires add column if not exists added_on date;
+
+-- На одному колесі може стояти шина і диск: унікальність окремо для дисків і для шин.
+drop index if exists tires_one_per_position;
+create unique index tires_one_per_position on tires (vehicle_id, position, (kind = 'rim')) where status = 'on';
+
+-- ===== 0005_parts.sql =====
+-- Склад запчастин (фари, патрубки, фільтри…) і зв'язок складу з рахунками.
+create table if not exists parts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text,
+  qty numeric not null default 0 check (qty >= 0),
+  unit text default 'шт',
+  price numeric(12,2),
+  supplier text,
+  notes text,
+  added_on date not null default current_date,
+  inbox_id uuid references inbox(id) on delete set null
+);
+alter table parts enable row level security;
+create policy "admins_all" on parts for all to authenticated using (not is_driver()) with check (not is_driver());
+
+-- Шина зі складу: витрата на машину пишеться при першому встановленні, не при покупці.
+alter table tires add column if not exists expense_id uuid references expenses(id) on delete set null;
+alter table tires add column if not exists inbox_id uuid references inbox(id) on delete set null;
+
+-- Запчастина: що це, який, фірма — окремо, щоб картки читались однаково.
+alter table parts add column if not exists spec text;
+alter table parts add column if not exists brand text;
+
+-- Км водія: період «з — по» і як видати зарплату.
+alter table km_reports add column if not exists period_from date;
+alter table km_reports add column if not exists period_to date;
+alter table km_reports add column if not exists pay_method text check (pay_method in ('cash', 'card'));
+alter table km_reports add column if not exists card_number text;
+alter table km_reports add column if not exists card_holder text;
+alter table drivers add column if not exists pay_method text check (pay_method in ('cash', 'card'));
+alter table drivers add column if not exists card_number text;
+alter table drivers add column if not exists card_holder text;
+
+-- Водій просить відпустку і передає машину: адмін підтверджує.
+alter table calendar_events add column if not exists status text check (status in ('pending', 'approved', 'rejected'));
+alter table handovers add column if not exists status text check (status in ('pending', 'done', 'rejected'));
+alter table handovers add column if not exists requested_by uuid references drivers(id) on delete set null;
+create policy "driver_ask_vacation" on calendar_events for insert to authenticated
+  with check (is_driver() and kind = 'vacation' and driver_id = my_driver_id() and status = 'pending');
+create policy "driver_read_own_events" on calendar_events for select to authenticated using (is_driver() and driver_id = my_driver_id());
+create policy "driver_handover_request" on handovers for insert to authenticated
+  with check (is_driver() and status = 'pending' and requested_by = my_driver_id()
+    and vehicle_id in (select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)));
+
+-- ===== 0006_tire_requests.sql =====
+-- Заміна кількох коліс: водій надсилає, адмін погоджує — тоді шини стають на машину.
+create table if not exists tire_requests (
+  id uuid primary key default gen_random_uuid(),
+  vehicle_id uuid not null references vehicles(id) on delete cascade,
+  positions text[] not null,
+  brand text,
+  size text,
+  year int,
+  is_new boolean not null default true,
+  km_before int,
+  tread_mm numeric,
+  old_to text not null default 'stock' check (old_to in ('stock', 'repair', 'scrapped')),
+  odometer_km int,
+  date date not null default current_date,
+  note text,
+  photo_path text,
+  driver_id uuid references drivers(id) on delete set null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+alter table tire_requests enable row level security;
+create policy "admins_all" on tire_requests for all to authenticated using (not is_driver()) with check (not is_driver());
+create policy "driver_read_tire_requests" on tire_requests for select to authenticated using (driver_id = my_driver_id());
+create policy "driver_send_tire_request" on tire_requests for insert to authenticated
+  with check (is_driver() and driver_id = my_driver_id() and status = 'pending'
+    and vehicle_id in (select id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)
+      union select trailer_id from vehicles where my_driver_id() in (current_driver_id, second_driver_id)));
+
+-- ===== 0007_telegram_bot.sql =====
+-- Telegram-бот: хто прив'язаний, де людина в розмові, повідомлення з кнопками для адмінів.
+-- Бот працює з сервісним ключем (SUPABASE_SERVICE_ROLE_KEY), тож водіям доступу до цих таблиць не треба.
+create table if not exists tg_links (
+  id uuid primary key default gen_random_uuid(),
+  role text not null check (role in ('admin', 'driver')),
+  code text unique,
+  chat_id text,
+  tg_user_id text,
+  tg_username text,
+  driver_id uuid references drivers(id) on delete cascade,
+  name text not null,
+  email text,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  linked_at timestamptz
+);
+create index if not exists tg_links_chat on tg_links (chat_id);
+
+create table if not exists tg_sessions (
+  id text primary key,
+  state jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists tg_notices (
+  id uuid primary key default gen_random_uuid(),
+  key text not null,
+  chat_id text not null,
+  message_id bigint not null,
+  photo boolean not null default false,
+  text text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists tg_notices_key on tg_notices (key);
+
+alter table tg_links enable row level security;
+alter table tg_sessions enable row level security;
+alter table tg_notices enable row level security;
+create policy "admins_all" on tg_links for all to authenticated using (not is_driver()) with check (not is_driver());
+create policy "admins_all" on tg_sessions for all to authenticated using (not is_driver()) with check (not is_driver());
+create policy "admins_all" on tg_notices for all to authenticated using (not is_driver()) with check (not is_driver());

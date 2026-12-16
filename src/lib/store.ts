@@ -205,7 +205,10 @@ export async function createSupabaseServerClient() {
 export async function getStore(): Promise<Store> {
   const bot = botContext();
   if (bot?.store) return bot.store as Store;
-  if (bot) return getServiceStore();
+  if (bot) {
+    if (supabaseConfigured() && !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("Для бота потрібен SUPABASE_SERVICE_ROLE_KEY");
+    return getServiceStore();
+  }
   if (!supabaseConfigured()) return demoStore;
   return supabaseStore(await createSupabaseServerClient());
 }
