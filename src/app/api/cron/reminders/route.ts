@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { todayKyiv } from "@/lib/domain";
 import { buildReminderMessage } from "@/lib/reminders";
 import { getServiceStore } from "@/lib/store";
-import { ownerChatIds, sendTelegram } from "@/lib/telegram";
+import { sendTelegram } from "@/lib/telegram";
+import { adminChats } from "@/lib/bot/notify";
 
 /**
  * Щоденне нагадування про документи (запускає Vercel Cron, див. vercel.json).
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   const { due, text } = buildReminderMessage(documents, sent, vehicles, drivers, today, process.env.APP_URL);
   if (!text || dry) return NextResponse.json({ today, due: due.length, text });
 
-  const chats = ownerChatIds();
+  const chats = await adminChats(store);
   const results = await Promise.all(chats.map((id) => sendTelegram(id, text)));
   if (chats.length > 0 && results.some(Boolean)) {
     for (const r of due) await store.insert("reminder_log", { document_id: r.document.id, stage: r.stage });

@@ -533,3 +533,41 @@ export interface KmReport {
   decided_by: string | null;
   decided_at: string | null;
 }
+
+// ---------- Telegram-бот ----------
+
+/** Хто прив'язаний до бота: адмін (за кодом) чи водій (за номером телефону). */
+export interface TgLink {
+  id: string;
+  role: "admin" | "driver";
+  /** Одноразовий код для адміна, поки не прив'язався. */
+  code: string | null;
+  chat_id: string | null;
+  tg_user_id: string | null;
+  tg_username: string | null;
+  driver_id: string | null;
+  name: string;
+  email: string | null;
+  active: boolean;
+  created_at: string;
+  linked_at: string | null;
+}
+
+/** Де людина зараз у розмові з ботом (крок і вже введене). id — chat_id. */
+export interface TgSession {
+  id: string;
+  state: Record<string, unknown> | null;
+  updated_at: string;
+}
+
+/** Повідомлення з кнопками, надіслані адмінам: коли хтось вирішив — кнопки зникають у всіх. */
+export interface TgNotice {
+  id: string;
+  /** Що вирішується: «ledger:<id>», «km:<id>», «problem:<id>»… */
+  key: string;
+  chat_id: string;
+  message_id: number;
+  photo: boolean;
+  text: string;
+  created_at: string;
+}

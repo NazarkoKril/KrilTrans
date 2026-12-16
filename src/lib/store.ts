@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { buildDemoData } from "./demo-data";
+import { botContext } from "./bot/context";
 import type {
   Act,
   ActLineRow,
@@ -24,6 +25,9 @@ import type {
   Tire,
   TireEvent,
   TireRequest,
+  TgLink,
+  TgNotice,
+  TgSession,
   Trip,
   Vehicle,
   VehicleProblem,
@@ -55,6 +59,9 @@ export interface Tables {
   km_reports: KmReport;
   parts: Part;
   tire_requests: TireRequest;
+  tg_links: TgLink;
+  tg_sessions: TgSession;
+  tg_notices: TgNotice;
 }
 export type TableName = keyof Tables;
 
@@ -98,23 +105,25 @@ function demoDb(): DemoDb {
   return globalForDemo.__kriltransDemo;
 }
 
-const demoStore: Store = {
+/** Сховище в пам'яті: демо-режим або пісочниця бота (копія демо-даних). */
+function memoryStore(db: () => DemoDb): Store {
+  return {
   mode: "demo",
   async all(table) {
-    return (demoDb()[table] as Tables[typeof table][]).map((r) => ({ ...r }));
+    return ((db()[table] ?? []) as Tables[typeof table][]).map((r) => ({ ...r }));
   },
   async insert(table, row) {
     const full = { id: crypto.randomUUID(), ...row } as Tables[typeof table];
-    (demoDb()[table] as unknown[]).push(full);
+    ((db()[table] ??= [] as never) as unknown[]).push(full);
     return full;
   },
   async update(table, id, patch) {
-    const rows = demoDb()[table] as unknown as { id: string }[];
+    const rows = (db()[table] ?? []) as unknown as { id: string }[];
     const row = rows.find((r) => r.id === id);
     if (row) Object.assign(row, patch);
   },
   async remove(table, id) {
-    const rows = demoDb()[table] as unknown as { id: string }[];
+    const rows = (db()[table] ?? []) as unknown as { id: string }[];
     const i = rows.findIndex((r) => r.id === id);
     if (i >= 0) rows.splice(i, 1);
   },
@@ -126,7 +135,16 @@ const demoStore: Store = {
   async fileUrl() {
     return null;
   },
-};
+  };
+}
+
+const demoStore = memoryStore(demoDb);
+
+/** Пісочниця: окрема копія демо-даних, щоб приклади розмов з ботом нічого не міняли. */
+export function sandboxStore(): Store {
+  const copy = structuredClone(demoDb());
+  return memoryStore(() => copy);
+}
 
 // ---------- Supabase ----------
 
@@ -185,6 +203,9 @@ export async function createSupabaseServerClient() {
 
 /** Сховище для поточного користувача (або демо, якщо Supabase не налаштовано). */
 export async function getStore(): Promise<Store> {
+  const bot = botContext();
+  if (bot?.store) return bot.store as Store;
+  if (bot) return getServiceStore();
   if (!supabaseConfigured()) return demoStore;
   return supabaseStore(await createSupabaseServerClient());
 }

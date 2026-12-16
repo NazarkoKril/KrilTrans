@@ -7,11 +7,13 @@ import { applySplit, bookItems, processMail } from "./mail-import";
 import { guessGroup } from "./parts";
 import { inboxStatus, itemDone, splitItem, stockQty, type SplitRow } from "./inbox";
 import { wheelPositions } from "./tires";
+import { BotDone, BotError, botContext } from "./bot/context";
+import { closeNotice, deciderName, notifyDriver, postNotice } from "./bot/notify";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { draftPayslip, isClosed, LEDGER_KIND, monthOf, signedAmount } from "./payroll";
 import { applyNote, parseUploadNote, PROBLEM_SCOPE, unitsOfDriver } from "./problems";
-import { notifyAdmins, sendTelegram, tgEscape } from "./telegram";
+import { notifyAdmins, tgEscape } from "./telegram";
 import { getRole, requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
 import { createSupabaseServerClient, getStore, supabaseConfigured } from "./store";
 import type {
@@ -50,10 +52,19 @@ const req = (f: FormData, k: string) => {
 
 /** Зрозуміле повідомлення про помилку замість «щось пішло не так». */
 function fail(message: string): never {
+  if (botContext()) throw new BotError(message);
   redirect(`/oops?m=${encodeURIComponent(message)}`);
 }
 
 function done(path?: string) {
+  if (botContext()) {
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // поза запитом (пісочниця бота) оновлювати нічого
+    }
+    throw new BotDone();
+  }
   revalidatePath("/", "layout");
   if (path) redirect(path);
 }
@@ -1049,7 +1060,7 @@ export async function driverReportPayment(form: FormData) {
   if (mode === "not_given" && !receipt) fail("Чека не дали — сфотографуйте покупку, роботу чи місце");
   const reason = mode === "not_given" ? str(form, "no_receipt_reason") ?? "чека не дали" : null;
   const description = [str(form, "description"), reason ? `без чека: ${reason}` : null].filter(Boolean).join(" · ");
-  await store.insert("driver_ledger", ledgerRow({
+  const entry = await store.insert("driver_ledger", ledgerRow({
     driver_id: me.driverId,
     vehicle_id: vehicleId,
     on_date: todayKyiv(),
@@ -1064,8 +1075,7 @@ export async function driverReportPayment(form: FormData) {
     decided_by: null,
     decided_at: null,
   }, me.email));
-  const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
-  await notifyAdmins(`💸 <b>${tgEscape(driver?.full_name ?? "Водій")}</b> заплатив ${amount} ₴: ${tgEscape(description)}${mode === "later" ? "\nЧек дошле пізніше" : mode === "not_given" ? "\nЧека не дали, є фото" : ""}\nЧекає на затвердження.`);
+  await postNotice(`ledger:${entry.id}`);
   done("/me?sent=1");
 }
 
@@ -1124,7 +1134,11 @@ export async function decideLedger(form: FormData) {
     }
     await store.update("driver_ledger", id, { status: "approved", payer, amount, vehicle_id: vehicleId, on_date: date, expense_id: expenseId, compensated_at: compensated, ...stamp });
   }
-  await log("ledger", entry.driver_id, "decision", `${entry.amount} ₴ ${entry.description ?? ""}`.trim(), decision === "reject" ? "відхилено" : decision === "driver" ? "за рахунок водія" : `за рахунок фірми, ${amount} ₴${decision === "company_paid" ? ", компенсовано одразу" : ""}`);
+  const verdict = decision === "reject" ? "відхилено" : decision === "driver" ? "за рахунок водія" : `за рахунок фірми, ${amount} ₴${decision === "company_paid" ? ", компенсовано одразу" : ", до зарплати"}`;
+  await log("ledger", entry.driver_id, "decision", `${entry.amount} ₴ ${entry.description ?? ""}`.trim(), verdict);
+  const by = await deciderName(admin.email);
+  await closeNotice(`ledger:${id}`, `${decision === "reject" ? "✕" : "✓"} ${by}: ${verdict}`);
+  await notifyDriver(entry.driver_id, `${decision === "reject" ? "✕" : "✓"} ${entry.amount} ₴ ${tgEscape(entry.description ?? "")}: ${verdict}${decision === "reject" && str(form, "reason") ? `\nПричина: ${tgEscape(str(form, "reason")!)}` : ""}`);
   done(str(form, "back") ?? "/approvals");
 }
 
@@ -1430,20 +1444,20 @@ export async function driverReplaceWheels(form: FormData) {
   let total = 0;
   for (const [vid, positions] of picked) {
     total += positions.length;
-    await store.insert("tire_requests", {
+    const tr = await store.insert("tire_requests", {
       vehicle_id: vid, positions, brand: f.brand, size: f.size, year: f.year, is_new: f.is_new, km_before: f.km_before, tread_mm: f.tread_mm, old_to: f.old_to,
       odometer_km: vehicles.find((x) => x.id === vid)?.kind === "truck" ? odo : null, date: str(form, "date") ?? todayKyiv(), note: str(form, "note"), photo_path: photo,
       driver_id: me.driverId, status: "pending", created_at: now,
     });
+    await postNotice(`tires:${tr.id}`);
   }
-  const name = (await store.all("drivers")).find((x) => x.id === me.driverId)?.full_name ?? "Водій";
-  await notifyAdmins(`🛞 ${tgEscape(name)} замінив ${total} ${total === 1 ? "колесо" : total < 5 ? "колеса" : "коліс"}: ${tgEscape(f.brand ?? "")}${f.is_new ? ", нові" : ""}. Підтвердіть у програмі.`);
+  void total;
   done("/me?sent=wheels");
 }
 
 /** Адмін погоджує чи відхиляє заміну коліс від водія. Погоджено — шини стають на машину. */
 export async function decideTireRequest(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const r = (await store.all("tire_requests")).find((x) => x.id === id);
@@ -1452,7 +1466,9 @@ export async function decideTireRequest(form: FormData) {
   const back = str(form, "back") ?? "/payroll#approvals";
   if (str(form, "decision") !== "approve") {
     await store.update("tire_requests", id, { status: "rejected" });
-    done(back);
+    await closeNotice(`tires:${id}`, `✕ ${await deciderName(admin.email)}: відхилено`);
+    await notifyDriver(r.driver_id, `✕ Заміну ${r.positions.length} кол. відхилено. Уточніть в адміна.`);
+    return done(back);
   }
   const v = (await store.all("vehicles")).find((x) => x.id === r.vehicle_id);
   if (!v) fail("Машину не знайдено");
@@ -1462,6 +1478,8 @@ export async function decideTireRequest(form: FormData) {
   });
   if (r.odometer_km && v.kind === "truck" && (!v.odometer_km || r.odometer_km > v.odometer_km)) await store.update("vehicles", v.id, { odometer_km: r.odometer_km });
   await store.update("tire_requests", id, { status: "approved" });
+  await closeNotice(`tires:${id}`, `✓ ${await deciderName(admin.email)}: погоджено, шини на схемі`);
+  await notifyDriver(r.driver_id, `✓ Заміну ${r.positions.length} кол. погоджено, нові шини вже на схемі.`);
   done(back);
 }
 
@@ -1701,18 +1719,7 @@ export async function reportProblem(form: FormData) {
     resolved_at: null,
     resolution: null,
   });
-  const drivers = await store.all("drivers");
-  const driver = drivers.find((x) => x.id === driverId);
-  const trailer = vehicles.find((v) => v.id === trailerId);
-  await notifyAdmins(
-    [
-      `🔴 <b>Проблема: ${PROBLEM_SCOPE[scope]}</b>`,
-      `Фура: ${tgEscape(vehicleName(truck))}${trailer ? ` · причіп ${tgEscape(vehicleName(trailer))}` : ""}`,
-      driver ? `Водій: ${tgEscape(driver.full_name)}${driver.phone ? `, ${tgEscape(driver.phone)}` : ""}` : null,
-      tgEscape(text),
-      p.can_drive === false ? "Стоїть" : p.can_drive ? "Їде далі" : null,
-    ].filter(Boolean).join("\n"),
-  );
+  await postNotice(`problem:${p.id}`);
   await log("vehicle", truckId ?? trailerId ?? "", "problem", null, `${PROBLEM_SCOPE[scope]}: ${text}`);
   done(str(form, "back") ?? (role.role === "driver" ? "/me?sent=problem" : `/fleet/${truckId ?? trailerId}#problems`));
 }
@@ -1732,8 +1739,8 @@ export async function resolveProblem(form: FormData) {
   const name = vehicleName(vehicles.find((v) => v.id === (p.scope === "trailer" ? p.trailer_id : p.vehicle_id)));
   const msg = `✅ Проблема вирішена: ${tgEscape(name)} — ${tgEscape(p.text)}${resolution ? `\n${tgEscape(resolution)}` : ""}`;
   const driver = (await store.all("drivers")).find((x) => x.id === p.driver_id);
-  if (driver?.telegram_chat_id) await sendTelegram(driver.telegram_chat_id, msg).catch(() => false);
-  await notifyAdmins(msg);
+  if (role.role !== "driver") await notifyDriver(driver?.id, msg);
+  await closeNotice(`problem:${id}`, `✓ Вирішено (${role.role === "driver" ? "водій" : await deciderName(role.email)})${resolution ? `: ${resolution}` : ""}`);
   await log("vehicle", p.vehicle_id ?? p.trailer_id ?? "", "problem", p.text, `вирішено${resolution ? `: ${resolution}` : ""}`);
   done(str(form, "back") ?? (role.role === "driver" ? "/me" : `/fleet/${p.vehicle_id ?? p.trailer_id}#problems`));
 }
@@ -1759,7 +1766,7 @@ export async function driverKmReport(form: FormData) {
   if (pay === "card" && (!card || card.length < 16)) fail("Вкажіть номер карти: 16 цифр");
   if (pay === "card" && !holder) fail("Вкажіть ПІБ власника карти");
   const mine = unitsOfDriver(await store.all("vehicles"), me.driverId);
-  await store.insert("km_reports", {
+  const report = await store.insert("km_reports", {
     driver_id: me.driverId,
     vehicle_id: mine.truck?.id ?? null,
     month,
@@ -1777,8 +1784,7 @@ export async function driverKmReport(form: FormData) {
     decided_at: null,
   });
   await store.update("drivers", me.driverId, { pay_method: pay, card_number: card, card_holder: holder });
-  const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
-  await notifyAdmins(`📸 ${tgEscape(driver?.full_name ?? "Водій")} надіслав км${from && to ? ` за ${formatDate(from)}–${formatDate(to)}` : ` за ${month}`}: ${Math.round(km)} км, ЗП — ${pay === "card" ? "на карту" : "готівкою"}. Чекає на затвердження.`);
+  await postNotice(`km:${report.id}`);
   done("/me?sent=kmreport");
 }
 
@@ -1794,6 +1800,8 @@ export async function decideKmReport(form: FormData) {
   const km = num(form, "km") ?? r.km;
   await store.update("km_reports", id, { status: ok ? "approved" : "rejected", km, decided_by: admin.email, decided_at: new Date().toISOString() });
   await log("ledger", r.driver_id, "km_report", `${r.km} км`, ok ? `затверджено ${km} км за ${r.month}` : "відхилено");
+  await closeNotice(`km:${id}`, `${ok ? "✓" : "✕"} ${await deciderName(admin.email)}: ${ok ? `затверджено ${km} км` : "відхилено"}`);
+  await notifyDriver(r.driver_id, ok ? `✓ Ваші ${km.toLocaleString("uk-UA")} км затверджено, підуть у зарплату.` : `✕ Км (${r.km}) відхилено. Уточніть в адміна.`);
   done(str(form, "back") ?? "/payroll#approvals");
 }
 
@@ -1877,23 +1885,26 @@ export async function driverVacationRequest(form: FormData) {
   if (to < from) fail("Дата «по» раніша за «з»");
   if (from < todayKyiv()) fail("Відпустку можна попросити лише наперед");
   const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
-  await store.insert("calendar_events", {
+  const vac = await store.insert("calendar_events", {
     kind: "vacation", title: "Відпустка", vehicle_id: null, driver_id: me.driverId, starts_on: from, ends_on: to,
     original_starts_on: null, done: false, notes: str(form, "reason"), status: "pending",
   });
-  await notifyAdmins(`🏖 ${tgEscape(driver?.full_name ?? "Водій")} просить відпустку ${formatDate(from)} – ${formatDate(to)}.`);
+  void driver;
+  await postNotice(`vacation:${vac.id}`);
   done("/me?sent=vacation");
 }
 
 /** Адмін погоджує чи відмовляє у відпустці. */
 export async function decideVacation(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const ok = str(form, "decision") === "approve";
   await store.update("calendar_events", id, { status: ok ? "approved" : "rejected" });
   const e = (await store.all("calendar_events")).find((x) => x.id === id);
   if (e?.driver_id) await log("driver", e.driver_id, "vacation", null, `${ok ? "погоджено" : "відмовлено"}: ${formatDate(e.starts_on)} – ${formatDate(e.ends_on)}`);
+  await closeNotice(`vacation:${id}`, `${ok ? "✓" : "✕"} ${await deciderName(admin.email)}: ${ok ? "погоджено" : "відмовлено"}`);
+  if (e) await notifyDriver(e.driver_id, `${ok ? "✓ Відпустку погоджено" : "✕ У відпустці відмовлено"}: ${formatDate(e.starts_on)} – ${formatDate(e.ends_on)}`);
   done(str(form, "back") ?? "/calendar");
 }
 
@@ -1912,7 +1923,7 @@ export async function driverHandover(form: FormData) {
   if (truck.odometer_km && km < truck.odometer_km - 50) fail("Перевірте пробіг: він менший за попередній");
   const to = str(form, "to_driver_id");
   const checklist = Object.fromEntries(Object.keys(HANDOVER_CHECKS).map((k) => [k, form.get(`check_${k}`) === "on"]));
-  await store.insert("handovers", {
+  const ho = await store.insert("handovers", {
     vehicle_id: truck.id,
     trailer_id: truck.trailer_id,
     handed_on: str(form, "date") ?? todayKyiv(),
@@ -1927,22 +1938,27 @@ export async function driverHandover(form: FormData) {
   });
   const drivers = await store.all("drivers");
   const name = (id: string | null) => drivers.find((x) => x.id === id)?.full_name;
-  await notifyAdmins(`🔁 ${tgEscape(name(me.driverId) ?? "Водій")} передає ${tgEscape(truck.plate)}${to ? ` водію ${tgEscape(name(to) ?? "")}` : ""}. Пробіг ${Math.round(km)} км. Підтвердіть у програмі.`);
+  void name;
+  await postNotice(`handover:${ho.id}`);
   done("/me?sent=handover");
 }
 
 /** Адмін підтверджує передачу від водія: міняється екіпаж і пробіг. */
 export async function decideHandover(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const h = (await store.all("handovers")).find((x) => x.id === id);
   if (!h) fail("Передачу не знайдено");
   if (str(form, "decision") !== "approve") {
     await store.update("handovers", id, { status: "rejected" });
-    done(str(form, "back") ?? "/alerts");
+    await closeNotice(`handover:${id}`, `✕ ${await deciderName(admin.email)}: відхилено`);
+    for (const x of h.from_driver_ids) await notifyDriver(x, "✕ Передачу машини відхилено. Уточніть в адміна.");
+    return done(str(form, "back") ?? "/alerts");
   }
   await store.update("handovers", id, { status: "done" });
+  await closeNotice(`handover:${id}`, `✓ ${await deciderName(admin.email)}: передачу підтверджено`);
+  for (const x of [...h.from_driver_ids, ...h.to_driver_ids]) await notifyDriver(x, `✓ Передачу машини підтверджено.`);
   const v = (await store.all("vehicles")).find((x) => x.id === h.vehicle_id);
   if (!v) fail("Машину не знайдено");
   const leaving = new Set(h.from_driver_ids);

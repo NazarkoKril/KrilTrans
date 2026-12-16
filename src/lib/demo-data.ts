@@ -3,6 +3,9 @@ import { actKm, parseAct } from "./act";
 import { wheelPositions } from "./tires";
 import { ACT_ROWS } from "./__fixtures__/act-sample";
 import type {
+  TgLink,
+  TgNotice,
+  TgSession,
   TireRequest,
   Act,
   ActLineRow,
@@ -530,5 +533,11 @@ export function buildDemoData() {
     km_reports: kmReports,
     parts,
     tire_requests: tireRequests,
+    tg_links: [
+      { id: "tg-1", role: "admin", code: null, chat_id: "100001", tg_user_id: "100001", tg_username: "nazar", driver_id: null, name: "Назар", email: "nazar@kriltrans.ua", active: true, created_at: at(-3), linked_at: at(-3) },
+      ...(t2.current_driver_id ? [{ id: "tg-2", role: "driver" as const, code: null, chat_id: "200002", tg_user_id: "200002", tg_username: null, driver_id: t2.current_driver_id, name: drivers.find((x) => x.id === t2.current_driver_id)?.full_name ?? "Водій", email: null, active: true, created_at: at(-2), linked_at: at(-2) }] : []),
+    ] as TgLink[],
+    tg_sessions: [] as TgSession[],
+    tg_notices: [] as TgNotice[],
   };
 }

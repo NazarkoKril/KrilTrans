@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { DirectionFilter } from "./types";
 import { createSupabaseServerClient, supabaseConfigured } from "./store";
+import { botContext } from "./bot/context";
 
 const DIRECTION_COOKIE = "kt_direction";
 
 export async function getDirection(): Promise<DirectionFilter> {
+  if (botContext()) return "all";
   const value = (await cookies()).get(DIRECTION_COOKIE)?.value;
   return value === "np" || value === "eu" ? value : "all";
 }
@@ -24,6 +26,11 @@ export async function saveDirection(value: DirectionFilter) {
  * прямим POST-запитом, а не лише з інтерфейсу.
  */
 export async function requireUser(): Promise<{ email: string | null }> {
+  const bot = botContext();
+  if (bot) {
+    if (!bot.actor) redirect("/login");
+    return { email: bot.actor.email ?? bot.actor.name };
+  }
   if (!supabaseConfigured()) return { email: null }; // демо-режим
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getUser();
@@ -41,6 +48,8 @@ const AS_DRIVER_COOKIE = "kt_as_driver";
  * У демо можна подивитися програму очима водія (перемикач у кабінеті).
  */
 export async function getRole(): Promise<Role> {
+  const bot = botContext()?.actor;
+  if (bot) return bot.role === "driver" ? { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId } : { role: "admin", email: bot.email ?? bot.name };
   const user = await requireUser();
   const { getStore } = await import("./store");
   const drivers = await (await getStore()).all("drivers");
