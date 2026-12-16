@@ -1,9 +1,10 @@
 import { RigCard } from "@/components/rig-card";
-import { ArrowRightLeft, Banknote, CircleAlert, Palmtree, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
+import { ArrowRightLeft, Banknote, CircleAlert, Clock, Palmtree, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { ExpiryBadge } from "@/components/ui";
 import { LedgerList, PayslipTable, uah } from "@/components/ledger";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
+import { ReplaceWheelsForm } from "@/components/replace-wheels";
 import { ProblemForm, ProblemItem } from "@/components/problems";
 import { WheelInfo } from "@/components/wheel-info";
 import { CheckIn } from "./check-in";
@@ -26,6 +27,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
   // Перший вхід (або «прийняти машину»): ПІБ і телефон → машина → огляд → пробіг.
   const step = typeof sp.step === "string" ? sp.step : !x.checked_in_at ? (x.requested_vehicle_id ? "wait" : "data") : null;
   if (step) return <CheckIn step={step} driver={x} truck={truck} trailer={trailer} d={d} ok={typeof sp.ok === "string" ? sp.ok : ""} />;
+  const myTireReqs = d.tireRequests.filter((r) => r.status === "pending" && r.driver_id === x.id);
   const myProblems = d.problems.filter((p) => p.status === "open" && (p.driver_id === x.id || (truck && p.vehicle_id === truck.id)));
   const waitingReceipt = d.ledger.filter((e) => e.driver_id === x.id && e.no_receipt === "later" && !e.receipt_path && e.status !== "rejected");
   const myVacations = d.allEvents.filter((e) => e.kind === "vacation" && e.driver_id === x.id && e.ends_on && e.ends_on >= d.today).slice(0, 4);
@@ -60,6 +62,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
             kmreport: "✓ Км надіслано. Чекає на затвердження адміна.",
             checkin: "✓ Машину прийнято. Гарної дороги!",
             vacation: "✓ Запит на відпустку надіслано. Відповідь побачите тут.",
+            wheels: "✓ Заміну коліс надіслано адміну. Після погодження нові шини з'являться на схемі.",
             handover: "✓ Передачу надіслано адміну. Екіпаж зміниться, коли він підтвердить.",
           }[String(sp.sent)] ?? "✓ Надіслано. Чекає на затвердження адміна, відповідь побачите тут."}
         </p>
@@ -254,8 +257,8 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
         <div className="grid grid-cols-2 gap-3">
           {[truck, trailer].filter((u): u is NonNullable<typeof u> => Boolean(u)).map((u) => (
             <div key={u.id} className="text-center">
+              <div className="mb-1 text-xs font-medium text-zinc-500">{u.kind === "truck" ? "Фура" : "Причіп"}</div>
               <TireScheme vehicle={u} tires={d.tires} events={d.tireEvents} href={(p) => `#dw-${u.id}-${p}`} compact />
-              <div className="mt-1 text-xs text-zinc-500">{u.kind === "truck" ? "Фура" : "Причіп"}</div>
             </div>
           ))}
         </div>
@@ -293,6 +296,18 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
           )),
         )}
         <div className="mt-2"><TireLegend /></div>
+        {myTireReqs.map((r) => (
+          <div key={r.id} className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900">
+            <Clock className="mt-0.5 size-4 shrink-0" />
+            <span>Заміна {r.positions.length} кол. ({r.brand ?? "шини"}) чекає погодження адміна</span>
+          </div>
+        ))}
+        {truck && <details className="mt-3 rounded-2xl border border-zinc-200 p-3">
+          <summary className="cursor-pointer text-sm font-medium">Замінили колеса? Надіслати на погодження</summary>
+          <div className="pt-3">
+            <ReplaceWheelsForm units={[truck, trailer].filter((u): u is NonNullable<typeof u> => Boolean(u))} tires={d.tires} events={d.tireEvents} mode="driver" />
+          </div>
+        </details>}
       </section>
 
       <section className="tile p-4">

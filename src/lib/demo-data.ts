@@ -3,6 +3,7 @@ import { actKm, parseAct } from "./act";
 import { wheelPositions } from "./tires";
 import { ACT_ROWS } from "./__fixtures__/act-sample";
 import type {
+  TireRequest,
   Act,
   ActLineRow,
   InboxMail,
@@ -434,6 +435,10 @@ export function buildDemoData() {
   const kmReports: KmReport[] = t2.current_driver_id ? [
     { id: "km-1", driver_id: t2.current_driver_id, vehicle_id: t2.id, month: today.slice(0, 7), km: 7_840, screenshot_path: null, note: null, period_from: `${today.slice(0, 7)}-01`, period_to: `${today.slice(0, 7)}-15`, pay_method: "card", card_number: "5375411234567890", card_holder: "Савчук Ігор", status: "pending", created_at: now, decided_by: null, decided_at: null },
   ] : [];
+  // Водій замінив два задні колеса і чекає погодження.
+  const tireRequests: TireRequest[] = t2.current_driver_id ? [
+    { id: "tr-1", vehicle_id: t2.id, positions: ["2LO", "2LI"], brand: "Michelin X Multi D", size: "315/70 R22.5", year: 2025, is_new: true, km_before: 0, tread_mm: null, old_to: "scrapped", odometer_km: t2.odometer_km, date: today, note: "Порізи на обох, міняли в Житомирі", photo_path: null, driver_id: t2.current_driver_id, status: "pending", created_at: now },
+  ] : [];
   // Один водій ще не проходив перший вхід — видно, як працює «перевірте машину».
   for (const x of drivers) x.checked_in_at = x.id === t1.current_driver_id ? null : at(-30);
 
@@ -524,5 +529,6 @@ export function buildDemoData() {
     problems,
     km_reports: kmReports,
     parts,
+    tire_requests: tireRequests,
   };
 }

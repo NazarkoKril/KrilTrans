@@ -7,6 +7,7 @@ import type {
   Expense,
   InboxMail,
   Handover,
+  TireRequest,
   KmReport,
   LedgerEntry,
   Tire,
@@ -120,6 +121,7 @@ export interface AlertInput {
   problems?: VehicleProblem[];
   kmReports?: KmReport[];
   handovers?: Handover[];
+  tireRequests?: TireRequest[];
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
@@ -190,6 +192,16 @@ export function buildAlerts(d: AlertInput): Alert[] {
       group: "Погодження",
       title: `${drById.get(e.driver_id ?? "")?.full_name ?? "Водій"} просить відпустку`,
       detail: `${formatDate(e.starts_on)} – ${formatDate(e.ends_on)}${e.notes ? ` · ${e.notes}` : ""}`,
+      href: "/payroll#approvals",
+    });
+  }
+  for (const r of (d.tireRequests ?? []).filter((x) => x.status === "pending")) {
+    out.push({
+      id: `tr-${r.id}`,
+      level: "warn",
+      group: "Погодження",
+      title: `${drById.get(r.driver_id ?? "")?.full_name ?? "Водій"} замінив ${r.positions.length} кол. на ${vehicleName(vById.get(r.vehicle_id))}`,
+      detail: `${[r.brand, r.size, r.year].filter(Boolean).join(" ")}${r.is_new ? " · нові" : ""}`,
       href: "/payroll#approvals",
     });
   }

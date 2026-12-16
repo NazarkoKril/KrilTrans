@@ -37,6 +37,9 @@ export default async function RoutesPage() {
                 <Empty>У цьому напрямку ще немає фур. Перевести фуру можна в її картці.</Empty>
               ) : (
                 <div className="space-y-2">
+                  <div className="hidden grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.35fr)_8rem_7.5rem] gap-3 px-4 text-xs font-medium text-zinc-500 sm:grid">
+                    <span>Фура</span><span>Причіп</span><span>Водії</span><span>Статус</span><span className="text-right">Цей місяць</span>
+                  </div>
                   {trucks.map((v) => {
                     const trailer = v.trailer_id ? d.vehicleById.get(v.trailer_id) : undefined;
                     const crew = [v.current_driver_id, v.second_driver_id].filter(Boolean).map((x) => d.driverById.get(x!)!);
@@ -45,24 +48,24 @@ export default async function RoutesPage() {
                     const failed = h ? Object.entries(h.checklist).filter(([, ok]) => !ok).map(([k]) => HANDOVER_CHECKS[k] ?? k) : [];
                     return (
                       <details key={v.id} className="tile group overflow-hidden">
-                        <summary className="grid cursor-pointer list-none grid-cols-[1fr_auto] items-center gap-3 p-4 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_auto_auto]">
+                        <summary className="grid cursor-pointer list-none grid-cols-[1fr_auto] items-center gap-3 p-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.35fr)_8rem_7.5rem]">
                           <div className="min-w-0">
                             <Plate vehicle={v} href={false} />
                             <div className="text-xs text-zinc-500">{v.make} {v.model} {v.power_hp}</div>
                           </div>
                           <div className="hidden min-w-0 text-sm sm:block">
-                            {trailer ? <Plate vehicle={trailer} href={false} /> : <span className="text-amber-700">без причепа</span>}
+                            {trailer ? <Plate vehicle={trailer} href={false} /> : <span className="font-medium text-amber-700">без причепа</span>}
                             <div className="text-xs text-zinc-500">причіп</div>
                           </div>
-                          <div className="col-span-2 flex min-w-0 items-center gap-2 sm:col-span-1">
+                          <div className="order-last col-span-2 flex min-w-0 items-center gap-2 sm:order-none sm:col-span-1">
                             {crew.length ? (
                               <>
-                                <span className="flex -space-x-2">{crew.map((c) => <Avatar key={c.id} name={c.full_name} size="size-7" />)}</span>
-                                <span className="truncate text-sm">{crew.map((c) => c.full_name.split(" ")[0]).join(", ")}</span>
+                                <span className="flex shrink-0 gap-1">{crew.map((c) => <Avatar key={c.id} name={c.full_name} size="size-7" />)}</span>
+                                <span className="min-w-0 truncate text-sm">{crew.map((c) => c.full_name.split(" ")[0]).join(", ")}</span>
                               </>
-                            ) : <span className="text-sm text-rose-600">немає водія</span>}
+                            ) : <span className="flex items-center gap-2 text-sm text-rose-600"><span className="grid size-7 shrink-0 place-items-center rounded-full border border-dashed border-rose-300">?</span>немає водія</span>}
                           </div>
-                          <Badge tone={VEHICLE_STATUS[v.status].tone}>{VEHICLE_STATUS[v.status].label}</Badge>
+                          <span className="justify-self-end sm:justify-self-start"><Badge tone={VEHICLE_STATUS[v.status].tone}>{VEHICLE_STATUS[v.status].label}</Badge></span>
                           <span className="hidden text-right text-sm tabular-nums sm:block">
                             {vi.reduce((s, x) => s + x.km, 0).toLocaleString("uk-UA")} км
                             <span className="block text-xs text-zinc-500">{formatMoney(revenueFor(vi, d.kmRates), dir.currency)}</span>

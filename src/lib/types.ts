@@ -362,6 +362,31 @@ export interface MonthClose {
 
 export type TireStatus = "on" | "stock" | "repair" | "scrapped";
 
+/** Заміна кількох коліс: адмін робить одразу, водій — надсилає на погодження. */
+export interface TireRequest {
+  id: string;
+  vehicle_id: string;
+  /** Позиції коліс, напр. ["2LO", "2LI"]. */
+  positions: string[];
+  brand: string | null;
+  size: string | null;
+  year: number | null;
+  /** true — нові шини, пробіг 0. */
+  is_new: boolean;
+  /** Скільки вже пройшли, якщо не нові. */
+  km_before: number | null;
+  tread_mm: number | null;
+  /** Куди старі: на склад, у ремонт, списати. */
+  old_to: "stock" | "repair" | "scrapped";
+  odometer_km: number | null;
+  date: string;
+  note: string | null;
+  photo_path: string | null;
+  driver_id: string | null;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+}
+
 export interface Tire {
   id: string;
   /** Машина, на якій стоїть; null — на складі чи списана. */

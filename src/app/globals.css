@@ -199,3 +199,8 @@ summary:not(.list-none)::after {
 details[open] > summary:not(.list-none)::after {
   transform: translateY(1px) rotate(-135deg);
 }
+
+/* Заміна кількох коліс: лічильник вибраних без JavaScript. */
+.wheel-form { counter-reset: wheels; }
+.wheel-form input[name="wheel"]:checked { counter-increment: wheels; }
+.wheel-count::after { content: counter(wheels); font-weight: 600; }

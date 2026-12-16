@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DecideCard, KmReportCard, uah } from "@/components/ledger";
-import { HandoverRequestCard, VacationCard } from "@/components/requests";
+import { HandoverRequestCard, TireRequestCard, VacationCard } from "@/components/requests";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { closeMonth, reopenMonth } from "@/lib/actions";
 import { debtsBySupplier, findDuplicates, noDocumentSummary } from "@/lib/alerts";
@@ -26,7 +26,8 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const pendingKm = d.kmReports.filter((r) => r.status === "pending");
   const vacations = d.events.filter((e) => e.status === "pending");
   const handoverReqs = d.handovers.filter((h) => h.status === "pending");
-  const waiting = pending.length + pendingKm.length + vacations.length + handoverReqs.length;
+  const tireReqs = d.tireRequests.filter((r) => r.status === "pending");
+  const waiting = pending.length + pendingKm.length + vacations.length + handoverReqs.length + tireReqs.length;
   const back = `/payroll?month=${month}`;
   const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports };
 
@@ -72,6 +73,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
             {pendingKm.map((r) => <KmReportCard key={r.id} r={r} driver={d.driverById.get(r.driver_id)} back={`${back}#approvals`} />)}
             {handoverReqs.map((h) => <HandoverRequestCard key={h.id} h={h} d={d} back={`${back}#approvals`} />)}
             {vacations.map((e) => <VacationCard key={e.id} e={e} d={d} back={`${back}#approvals`} />)}
+            {tireReqs.map((r) => <TireRequestCard key={r.id} r={r} d={d} back={`${back}#approvals`} />)}
           </div>
         )}
       </section>

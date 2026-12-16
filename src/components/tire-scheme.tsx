@@ -29,21 +29,27 @@ export function TireScheme({
 }) {
   const axles = axlesOf(vehicle);
   const truck = vehicle.kind === "truck";
+  // Однакова геометрія для фури й причепа: схеми стоять поруч і мають збігатися по висоті.
   const W = 220;
   const wheelW = 20;
   const wheelH = 44;
-  const top = truck ? 96 : 56;
-  const gap = 78;
-  const H = top + gap * (axles.length - 1) + 70;
-  const bodyX = 62;
-  const bodyW = W - bodyX * 2;
+  const pair = 3; // щілина між спареними колесами
+  const top = 100; // перша вісь
+  const gap = 80;
+  const H = top + gap * (axles.length - 1) + 64;
+  const bodyW = 84;
+  const bodyX = (W - bodyW) / 2;
+  const hub = 5; // від кузова до колеса
   const byPos = new Map(tires.filter((t) => t.vehicle_id === vehicle.id && t.status === "on" && t.kind !== "rim").map((t) => [t.position, t]));
   const positions = wheelPositions(vehicle);
+  const hasDual = axles.some((n) => n === 2);
+  const reach = wheelW * (hasDual ? 2 : 1) + (hasDual ? pair : 0);
 
+  /** Ближнє до кузова колесо — внутрішнє (або одинарне), зовнішнє — далі. */
   const xOf = (side: "L" | "R", slot: "O" | "I" | "") => {
-    const outer = side === "L" ? bodyX - wheelW - 6 : bodyX + bodyW + 6;
-    if (slot !== "I") return outer;
-    return side === "L" ? outer + wheelW + 3 : outer - wheelW - 3;
+    const inner = side === "L" ? bodyX - hub - wheelW : bodyX + bodyW + hub;
+    if (slot !== "O") return inner;
+    return side === "L" ? inner - wheelW - pair : inner + wheelW + pair;
   };
 
   return (
@@ -51,22 +57,23 @@ export function TireScheme({
       {/* кузов */}
       {truck ? (
         <>
-          <rect x={bodyX - 8} y={10} width={bodyW + 16} height={58} rx={14} fill="#a1a1aa" opacity={0.35} />
-          <text x={W / 2} y={44} textAnchor="middle" fontSize={11} fill="#52525b">кабіна</text>
-          <rect x={bodyX} y={74} width={bodyW} height={H - 84} rx={8} fill="#a1a1aa" opacity={0.18} />
+          <rect x={bodyX - 10} y={8} width={bodyW + 20} height={56} rx={14} fill="#a1a1aa" opacity={0.35} />
+          <text x={W / 2} y={40} textAnchor="middle" fontSize={11} fill="#52525b">кабіна</text>
         </>
       ) : (
         <>
-          <line x1={W / 2} y1={4} x2={W / 2} y2={30} stroke="#a1a1aa" strokeWidth={4} strokeLinecap="round" />
-          <rect x={bodyX} y={30} width={bodyW} height={H - 40} rx={8} fill="#a1a1aa" opacity={0.18} />
+          <line x1={W / 2} y1={20} x2={W / 2} y2={70} stroke="#a1a1aa" strokeWidth={4} strokeLinecap="round" />
+          <circle cx={W / 2} cy={20} r={5} fill="#a1a1aa" />
         </>
       )}
+      <rect x={bodyX} y={70} width={bodyW} height={H - 82} rx={8} fill="#a1a1aa" opacity={0.18} />
       {axles.map((_, i) => {
         const y = top + gap * i;
         return (
           <g key={i}>
-            <line x1={bodyX - 4} y1={y} x2={bodyX + bodyW + 4} y2={y} stroke="#71717a" strokeWidth={3} />
-            <text x={W / 2} y={y - 6} textAnchor="middle" fontSize={10} fill="#71717a">{i + 1}</text>
+            <line x1={bodyX - hub - reach + wheelW / 2} y1={y} x2={bodyX + bodyW + hub + reach - wheelW / 2} y2={y} stroke="#71717a" strokeWidth={3} strokeLinecap="round" />
+            <circle cx={W / 2} cy={y} r={9} fill="#fff" stroke="#a1a1aa" />
+            <text x={W / 2} y={y + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="#52525b">{i + 1}</text>
           </g>
         );
       })}
@@ -100,11 +107,10 @@ export function TireScheme({
 
 export function TireLegend() {
   return (
-    <div className="flex flex-wrap justify-center gap-3 text-xs text-zinc-500">
-      <span className="flex items-center gap-1"><span className="size-2.5 rounded-sm bg-zinc-800" /> в нормі</span>
-      <span className="flex items-center gap-1"><span className="size-2.5 rounded-sm bg-amber-600" /> протектор &lt; 5 мм</span>
-      <span className="flex items-center gap-1"><span className="size-2.5 rounded-sm bg-rose-600" /> пробито / пошкоджено</span>
-      <span className="flex items-center gap-1"><span className="size-2.5 rounded-sm bg-zinc-200" /> немає шини</span>
+    <div className="mx-auto grid max-w-md grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-zinc-500 sm:grid-cols-4">
+      {[["bg-zinc-800", "в нормі"], ["bg-amber-600", "протектор < 5 мм"], ["bg-rose-600", "пробито"], ["bg-zinc-200 ring-1 ring-zinc-300", "немає шини"]].map(([c, t]) => (
+        <span key={t} className="flex items-center gap-1.5 whitespace-nowrap"><span className={`h-3.5 w-2 shrink-0 rounded-sm ${c}`} />{t}</span>
+      ))}
     </div>
   );
 }

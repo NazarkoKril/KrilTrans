@@ -23,6 +23,7 @@ import type {
   Payslip,
   Tire,
   TireEvent,
+  TireRequest,
   Trip,
   Vehicle,
   VehicleProblem,
@@ -53,6 +54,7 @@ export interface Tables {
   problems: VehicleProblem;
   km_reports: KmReport;
   parts: Part;
+  tire_requests: TireRequest;
 }
 export type TableName = keyof Tables;
 

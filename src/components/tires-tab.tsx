@@ -8,6 +8,7 @@ import type { AppData } from "@/lib/data";
 import { formatDate, vehicleName } from "@/lib/domain";
 import { axlesOf, MIN_TREAD_MM, openProblem, TIRE_EVENT, TIRE_KIND, tireKm, tireTitle, wheelPositions } from "@/lib/tires";
 import { WheelInfo } from "@/components/wheel-info";
+import { ReplaceWheelsForm } from "@/components/replace-wheels";
 import type { Vehicle } from "@/lib/types";
 
 /** Вкладка «Шини»: схема коліс, що де стоїть, скільки пройшло, історія кожного колеса. */
@@ -43,6 +44,11 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
           </Card>
         )}
         {trailer && !sel && <WheelCards v={trailer} d={d} base={`/fleet/${trailer.id}?tab=tires`} />}
+        {!sel && (
+          <Disclosure label="Замінити кілька коліс одразу">
+            <ReplaceWheelsForm units={[v, trailer].filter((u): u is Vehicle => Boolean(u))} tires={d.tires} events={d.tireEvents} mode="admin" back={base} />
+          </Disclosure>
+        )}
         <Disclosure label="Схема осей">
           <form action={setTireLayout} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="vehicle_id" value={v.id} />
