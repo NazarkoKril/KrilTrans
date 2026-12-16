@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { useState, type ReactNode } from "react";
 
 export const NAV = [
   { href: "/", label: "Сьогодні", icon: "M3 12l9-8 9 8M5 10v10h14V10" },
@@ -33,60 +34,90 @@ function isActive(path: string, href: string) {
   return href === "/" ? path === "/" : path.startsWith(href);
 }
 
-export function SideNav() {
+// Головні розділи браузер вантажить наперед, тож клік відкриває їх миттєво.
+const PRELOAD = new Set(["/", "/routes", "/fleet", "/stock", "/drivers", "/payroll", "/documents", "/calendar"]);
+
+/** Пункт меню підсвічується одразу після кліку, не чекаючи сервера. */
+function useNavPath() {
   const path = usePathname();
+  // Пам'ятаємо, звідки клікнули: щойно адреса зміниться, підсвітка знову йде за нею.
+  const [clicked, setClicked] = useState<{ from: string; to: string } | null>(null);
+  if (clicked && clicked.from !== path) setClicked(null);
+  return { path: clicked?.from === path ? clicked.to : path, click: (to: string) => setClicked({ from: path, to }) };
+}
+
+/** Тонка смужка зверху, поки сторінка ще вантажиться. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? <span aria-hidden className="nav-progress" /> : null;
+}
+
+function NavLink({ href, className, onClick, children }: { href: string; className: string; onClick: (href: string) => void; children: ReactNode }) {
+  return (
+    <Link href={href} prefetch={PRELOAD.has(href) ? true : null} className={className} onClick={() => onClick(href)}>
+      {children}
+      <Pending />
+    </Link>
+  );
+}
+
+export function SideNav() {
+  const { path, click } = useNavPath();
   return (
     <nav className="flex flex-col gap-0.5">
       {NAV.map((item) => (
-        <Link
+        <NavLink
           key={item.href}
           href={item.href}
+          onClick={click}
           className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
             isActive(path, item.href) ? "bg-zinc-900 text-white shadow-sm" : "text-zinc-600 hover:bg-zinc-100"
           }`}
         >
           <Icon d={item.icon} />
           {item.label}
-        </Link>
+        </NavLink>
       ))}
     </nav>
   );
 }
 
 export function BottomNav() {
-  const path = usePathname();
+  const { path, click } = useNavPath();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       {NAV.filter((n) => MOBILE.includes(n.href)).map((item) => (
-        <Link
+        <NavLink
           key={item.href}
           href={item.href}
+          onClick={click}
           className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
             isActive(path, item.href) ? "text-zinc-900" : "text-zinc-400"
           }`}
         >
           <Icon d={item.icon} />
           {item.label}
-        </Link>
+        </NavLink>
       ))}
     </nav>
   );
 }
 
 export function MobileExtraNav() {
-  const path = usePathname();
+  const { path, click } = useNavPath();
   return (
     <div className="flex gap-1 overflow-x-auto lg:hidden">
       {NAV.filter((n) => !MOBILE.includes(n.href)).map((item) => (
-        <Link
+        <NavLink
           key={item.href}
           href={item.href}
+          onClick={click}
           className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
             isActive(path, item.href) ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
           }`}
         >
           {item.label}
-        </Link>
+        </NavLink>
       ))}
     </div>
   );

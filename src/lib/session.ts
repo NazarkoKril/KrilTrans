@@ -63,7 +63,11 @@ export async function getRole(): Promise<Role> {
 const currentRole = cache(async (): Promise<Role> => {
   const user = await requireUser();
   const { getStore } = await import("./store");
-  const drivers = await (await getStore()).all("drivers");
+  // Водіїв і список адмінів питаємо одночасно — на один обмін з базою менше.
+  const [drivers, admins] = await Promise.all([
+    (await getStore()).all("drivers"),
+    supabaseConfigured() ? createSupabaseServerClient().then((c) => c.from("app_admins").select("email").limit(1)) : null,
+  ]);
   if (!supabaseConfigured()) {
     const as = (await cookies()).get(AS_DRIVER_COOKIE)?.value;
     const d = as ? drivers.find((x) => x.id === as) : undefined;
@@ -73,8 +77,7 @@ const currentRole = cache(async (): Promise<Role> => {
   const d = email ? drivers.find((x) => x.email?.toLowerCase() === email) : undefined;
   if (d) return { role: "driver", email: user.email, driverId: d.id };
   // Адмін — лише той, чия пошта в списку app_admins (див. міграцію 0008). Чужий акаунт нічого не бачить.
-  const { data } = await (await createSupabaseServerClient()).from("app_admins").select("email").limit(1);
-  if (!data?.length) redirect("/login?denied=1");
+  if (!admins?.data?.length) redirect("/login?denied=1");
   return { role: "admin", email: user.email };
 });
 

@@ -204,3 +204,22 @@ details[open] > summary:not(.list-none)::after {
 .wheel-form { counter-reset: wheels; }
 .wheel-form input[name="wheel"]:checked { counter-increment: wheels; }
 .wheel-count::after { content: counter(wheels); font-weight: 600; }
+
+/* Смужка завантаження під час переходу між сторінками */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, #0ea5e9, transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: kt-progress 0.9s linear infinite;
+  pointer-events: none;
+}
+@keyframes kt-progress {
+  from { background-position: -50% 0; }
+  to { background-position: 150% 0; }
+}
