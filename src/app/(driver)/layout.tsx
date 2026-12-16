@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/brand";
 import { ViewTransition } from "react";
 import { previewAsDriver, logout } from "@/lib/actions";
 import { supabaseConfigured } from "@/lib/store";
@@ -21,7 +22,7 @@ export default async function DriverLayout({ children }: { children: React.React
         <span className="flex items-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" className="size-8 rounded-xl" />
-          <span className="text-lg font-semibold tracking-tight">KrilTrans</span>
+          <Wordmark className="h-5 w-auto" />
         </span>
         <span className="flex items-center gap-2">
           <ThemeToggle initial={theme} />

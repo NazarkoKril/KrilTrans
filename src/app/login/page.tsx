@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/brand";
 import { logout } from "@/lib/actions";
 import { LoginForm } from "./login-form";
 
@@ -9,7 +10,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <div className="mb-6 flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" className="size-9" />
-          <h1 className="text-xl font-semibold">KrilTrans</h1>
+          <h1><Wordmark className="h-6 w-auto" /></h1>
         </div>
         {denied ? (
           <div className="space-y-3 text-sm">

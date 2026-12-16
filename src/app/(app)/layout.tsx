@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/brand";
 import { ViewTransition } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -16,7 +17,7 @@ function Logo() {
     <span className="flex items-center gap-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/icon.svg" alt="" className="size-8 rounded-xl shadow-sm" />
-      <span className="text-lg font-semibold tracking-tight">KrilTrans</span>
+      <Wordmark className="h-5 w-auto" />
     </span>
   );
 }
