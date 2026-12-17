@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { cookies } from "next/headers";
+import { Splash } from "@/components/brand";
 import "./globals.css";
 import "./dark.css";
 
@@ -26,7 +27,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const themeClass = theme === "dark" ? "dark" : theme === "light" ? "light" : "theme-system";
   return (
     <html lang="uk" className={`${geist.variable} ${themeClass} h-full antialiased`}>
-      <body className="min-h-full bg-zinc-50 text-zinc-900">{children}</body>
+      <body className="min-h-full bg-zinc-50 text-zinc-900">
+        <Splash />
+        {children}
+      </body>
     </html>
   );
 }
