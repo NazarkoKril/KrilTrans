@@ -554,8 +554,8 @@ export async function freetrackDay(deviceId: number, date = kyivToday()): Promis
   const { from, to } = kyivDay(date);
   // Сайт FreeTrack разом із галочками звітів шле налаштування пального (поріг заправки/зливу тощо).
   // Без них звіт падає з onGraphicalReportError — беремо їх так само, зі сторінки.
-  const requestData: Record<string, unknown> = { dateFrom: from, dateTo: to, id: deviceId, groupByParking: true, ...reportSettings(html), "report-info2": "on", "report-info12": "on" };
-  const body = new URLSearchParams({ component: "GraphicalReport/Tab", method: "runGraphicalReport", requestData: JSON.stringify(requestData), timeZone: "Europe/Kyiv" });
+  const requestData: Record<string, unknown> = { dateFrom: from, dateTo: to, id: deviceId, groupByParking: true, refererURL: "main-page", ...reportSettings(html), "report-info2": "on", "report-info12": "on" };
+  const body = new URLSearchParams({ component: "GraphicalReport/Tab", method: "runGraphicalReport", requestData: JSON.stringify(requestData), timeZone: "Europe/Kiev" }); // так шле браузер; старі бази часових поясів не знають «Kyiv»
   const res = await s.get("/backend-dispatcher", {
     method: "POST",
     body,
