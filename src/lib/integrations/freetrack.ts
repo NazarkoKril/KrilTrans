@@ -350,9 +350,15 @@ export type FtDay = {
   fuelEnd: string | null;
   used: string | null;
   consumption: string | null;
+  /** Маршрут за день: [широта, довгота, час unix-мс]. Не більше ~600 точок. */
+  route?: [number, number, number][];
+  /** Стоянки: де, коли почалась і скільки тривала (с). */
+  parkings?: { lat: number; lng: number; at: number; sec: number | null }[];
+  /** Заправки й зливи на маршруті. */
+  fuelEvents?: { lat: number; lng: number; at: number; kind: "refuel" | "drain"; liters: number | null }[];
 };
 
-type DayKey = Exclude<keyof FtDay, "raw" | "debug" | "date">;
+type DayKey = Exclude<keyof FtDay, "raw" | "debug" | "date" | "route" | "parkings" | "fuelEvents">;
 const DAY_FIELDS: [DayKey, RegExp][] = [
   ["distance", /^(відстань|distance|расстояние|пробіг|пробег)/i],
   ["moving", /^(рухався|в русі|moving|движение|двигался)/i],
@@ -427,6 +433,55 @@ function shape(x: unknown, depth = 0): string {
     .join(", ")}}`;
 }
 
+function findKey(x: unknown, key: string, depth = 0): unknown {
+  if (depth > 8 || !x || typeof x !== "object") return undefined;
+  if (!Array.isArray(x) && key in (x as Record<string, unknown>)) return (x as Record<string, unknown>)[key];
+  for (const v of Object.values(x as Record<string, unknown>)) {
+    if (v && typeof v === "object") {
+      const r = findKey(v, key, depth + 1);
+      if (r !== undefined) return r;
+    }
+  }
+  return undefined;
+}
+
+/** Маршрут, стоянки й заправки зі звіту FreeTrack (gridData: b — час, d — широта, c — довгота). */
+export function routeFromReport(json: unknown): Pick<FtDay, "route" | "parkings" | "fuelEvents"> {
+  const grid = findKey(json, "gridData");
+  const rows = (Array.isArray(grid) ? grid : grid && typeof grid === "object" ? Object.values(grid) : []) as Record<string, unknown>[];
+  const all = rows
+    .map((r) => [Number(r?.d), Number(r?.c), Number(r?.b)] as [number, number, number])
+    .filter(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) > 0.1 && Math.abs(ln) > 0.1);
+  if (!all.length) return {};
+  const step = Math.max(1, Math.ceil(all.length / 600));
+  const route = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+  const near = (t: number) => {
+    let best = all[0];
+    for (const p of all) if (Math.abs(p[2] - t) < Math.abs(best[2] - t)) best = p;
+    return best;
+  };
+  const list = (v: unknown) => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : []) as Record<string, unknown>[];
+  const parkings = list(findKey(json, "parking"))
+    .filter((p) => p?.start != null)
+    .map((p) => {
+      const at = Number(p.start) * 1000;
+      const pt = near(at);
+      const end = Number(p.end ?? p.finish);
+      return { lat: pt[0], lng: pt[1], at, sec: Number.isFinite(end) && end > 0 ? end - Number(p.start) : Number.isFinite(Number(p.duration)) ? Number(p.duration) : null };
+    });
+  const vi = findKey(json, "visualInfo") as Record<string, unknown> | undefined;
+  const ev = (kind: "refuel" | "drain") =>
+    list(vi?.[kind])
+      .filter((p) => p?.start != null)
+      .map((p) => {
+        const at = Number(p.start) * 1000;
+        const pt = near(at);
+        const l = Number(p.value ?? p.ammount);
+        return { lat: pt[0], lng: pt[1], at, kind, liters: Number.isFinite(l) ? l : null };
+      });
+  return { route, parkings, fuelEvents: [...ev("refuel"), ...ev("drain")] };
+}
+
 /** Межі доби за Києвом у unix-секундах. */
 function kyivDay(date: string) {
   const [y, m, d] = date.split("-").map(Number);
@@ -475,6 +530,7 @@ export async function freetrackDay(deviceId: number, date = kyivToday()): Promis
     const f = DAY_FIELDS.find(([k, re]) => day[k] == null && re.test(label));
     if (f) day[f[0]] = value;
   }
+  Object.assign(day, routeFromReport(json));
   if (!raw.length) day.debug = shape(json).slice(0, 3000);
   else g.__ktDay.set(key, { at: Date.now(), day });
   return day;

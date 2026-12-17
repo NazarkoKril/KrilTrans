@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { ExportLinks } from "@/components/print-button";
@@ -81,7 +82,11 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
             return (
               <div key={v.id} className={`tile group overflow-hidden transition hover:-translate-y-0.5 ${probs.length ? "ring-2 ring-rose-500" : ""}`}>
                 <Link href={`/fleet/${v.id}`} className="relative block">
-                  <VehiclePhoto vehicle={v} className="h-36 w-full" />
+                  <ViewTransition name={`vphoto-${v.id}`} share="morph">
+                    <div className="h-36 w-full overflow-hidden">
+                      <VehiclePhoto vehicle={v} className="h-36 w-full transition-transform duration-500 group-hover:scale-[1.04]" />
+                    </div>
+                  </ViewTransition>
                   <div className="absolute top-3 left-3"><Badge tone={`${VEHICLE_STATUS[v.status].tone} shadow-sm`}>{VEHICLE_STATUS[v.status].label}</Badge></div>
                   <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
                     {probs.length > 0 && <Badge tone="bg-rose-600 text-white shadow-sm"><CircleAlert className="size-3" /> проблема{probs.length > 1 ? `: ${probs.length}` : ""}</Badge>}

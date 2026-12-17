@@ -3,6 +3,8 @@ import { ActItem, ActUpload } from "@/components/acts";
 import { ExpenseForm, IncomeForm, RateForm } from "@/components/forms";
 import { History } from "@/components/history";
 import { Card, Disclosure, Empty, PageHeader } from "@/components/ui";
+import { Bars } from "@/components/charts";
+import { weekly } from "@/lib/weekly";
 import { ExpenseRow } from "@/components/expenses";
 import { ExportLinks } from "@/components/print-button";
 import { Plate } from "@/components/vehicle";
@@ -56,6 +58,10 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           </span>
         }
       />
+
+      <Card title="Витрати по тижнях" className="mb-6">
+        <Bars data={weekly(scoped.filter((e) => (e.currency ?? "UAH") === "UAH"), (e) => e.spent_on, (e) => e.amount, d.today, 12)} unit="₴" height={160} />
+      </Card>
 
       <div className="mb-6 grid gap-3 md:grid-cols-2">
         <Disclosure label="＋ Внести дохід вручну (якщо акту немає)">

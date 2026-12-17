@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Badge, Card, Empty, ExpiryBadge, Stat } from "@/components/ui";
+import { Bars, Line } from "@/components/charts";
+import { weekly } from "@/lib/weekly";
 import { Plate } from "@/components/vehicle";
 import { buildAlerts, debtsBySupplier, findDuplicates } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
@@ -15,6 +17,7 @@ export default async function TodayPage() {
   const trailers = inDirection(d.trailers, d.direction);
   const unitIds = new Set([...trucks, ...trailers].map((v) => v.id));
   const drivers = d.direction === "all" ? d.drivers : d.drivers.filter((x) => x.direction_id === d.direction);
+  const inDir = (dir: string | null) => d.direction === "all" || dir === d.direction;
   const driverIds = new Set(drivers.map((x) => x.id));
 
   // Документи, що потребують уваги: прострочені або закінчуються за 14 днів.
@@ -72,6 +75,15 @@ export default async function TodayPage() {
           ))}
         </div>
       </section>
+
+      <div className="stagger mb-6 grid gap-4 lg:grid-cols-2">
+        <Card title="Витрати по тижнях" action={<Link href="/expenses" className="text-xs text-zinc-500 underline">усі витрати</Link>}>
+          <Bars data={weekly(d.expenses.filter((e) => inDir(e.direction_id) && (e.currency ?? "UAH") === "UAH"), (e) => e.spent_on, (e) => e.amount, d.today)} unit="₴" />
+        </Card>
+        <Card title="Кілометри по тижнях" action={<Link href="/fleet" className="text-xs text-zinc-500 underline">автопарк</Link>}>
+          <Line data={weekly(d.income.filter((x) => inDir(x.direction_id)), (x) => x.period_to, (x) => x.km, d.today)} unit="км" />
+        </Card>
+      </div>
 
       {alerts.length > 0 && (
         <div className="mb-6 flex flex-wrap gap-2">

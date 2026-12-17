@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import { ActItem } from "@/components/acts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -118,7 +119,11 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
       {/* Шапка з фото */}
       <section className="tile mb-5 overflow-hidden">
         <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-          <VehiclePhoto vehicle={v} className="h-48 w-full md:h-full md:min-h-56" />
+          <ViewTransition name={`vphoto-${v.id}`} share="morph">
+            <div className="h-48 w-full overflow-hidden md:h-full md:min-h-56">
+              <VehiclePhoto vehicle={v} className="h-full w-full" />
+            </div>
+          </ViewTransition>
           <div className="p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={VEHICLE_STATUS[v.status].tone}>{VEHICLE_STATUS[v.status].label}</Badge>

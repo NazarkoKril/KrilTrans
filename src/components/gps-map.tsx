@@ -111,7 +111,15 @@ const kyivDate = (offsetDays = 0) =>
   });
 
 /** Звіт за день по вибраній фурі: сьогодні, вчора або будь-яка дата. */
-function DayReport({ id }: { id: number }) {
+type DayRoute = Pick<FtDay, "route" | "parkings" | "fuelEvents">;
+
+function DayReport({
+  id,
+  onRoute,
+}: {
+  id: number;
+  onRoute: (r: DayRoute | null) => void;
+}) {
   const today = kyivDate();
   const [date, setDate] = useState(today);
   const [r, setR] = useState<{ key: string; resp: DayResp } | null>(null);
@@ -120,12 +128,17 @@ function DayReport({ id }: { id: number }) {
     let stop = false;
     fetch(`/api/gps/day?id=${id}&date=${date}`, { cache: "no-store" })
       .then((x) => x.json() as Promise<DayResp>)
-      .catch(() => ({ ok: false, error: "Немає зв'язку з сервером" }))
-      .then((resp) => !stop && setR({ key: `${id}:${date}`, resp }));
+      .catch((): DayResp => ({ ok: false, error: "Немає зв'язку з сервером" }))
+      .then((resp) => {
+        if (stop) return;
+        setR({ key: `${id}:${date}`, resp });
+        onRoute(resp.ok && resp.day?.route?.length ? resp.day : null);
+      });
     return () => {
       stop = true;
+      onRoute(null);
     };
-  }, [id, date]);
+  }, [id, date, onRoute]);
 
   const yesterday = kyivDate(1);
   const chip = (d: string, label: string) => (
@@ -309,6 +322,109 @@ export function GpsMap() {
   const fromCache = !fresh?.ok && Boolean(cached);
   const markers = useRef(new Map<number, import("leaflet").Marker>());
   const [active, setActive] = useState<number | null>(null);
+  const [route, setRoute] = useState<DayRoute | null>(null);
+  const routeLayer = useRef<LayerGroup | null>(null);
+
+  // Маршрут за день: лінія малюється, фура «їде» по ній, стоянки і заправки — значками.
+  useEffect(() => {
+    let raf = 0;
+    let cancelled = false;
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (cancelled || !map.current) return;
+      if (!routeLayer.current) {
+        map.current.createPane("route").style.zIndex = "420";
+        routeLayer.current = L.layerGroup().addTo(map.current);
+      }
+      const g = routeLayer.current;
+      g.clearLayers();
+      const pts = route?.route ?? [];
+      if (pts.length < 2) return;
+      const ll = pts.map(([a, b]) => [a, b] as [number, number]);
+      L.polyline(ll, { pane: "route", color: "#18181b", weight: 7, opacity: 0.12, lineCap: "round" }).addTo(g);
+      const line = L.polyline(ll, {
+        pane: "route",
+        color: "#2563eb",
+        weight: 4,
+        lineCap: "round",
+        lineJoin: "round",
+        className: "route-draw",
+      }).addTo(g);
+      const path = line.getElement() as SVGPathElement | undefined;
+      if (path) {
+        const len = path.getTotalLength();
+        path.style.setProperty("--len", String(len));
+      }
+      const time = (ms: number) =>
+        new Date(ms).toLocaleTimeString("uk-UA", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit" });
+      const tip = () => ({ direction: "top" as const, offset: [0, -10] as [number, number] });
+      const secDur = (sec: number) => {
+        const h = Math.floor(sec / 3600);
+        const m = Math.round((sec % 3600) / 60);
+        return h ? `${h} год ${m} хв` : `${m} хв`;
+      };
+      L.circleMarker(ll[0], { pane: "route", radius: 6, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 })
+        .bindTooltip(`Старт · ${time(pts[0][2])}`, tip())
+        .addTo(g);
+      L.circleMarker(ll[ll.length - 1], { pane: "route", radius: 6, color: "#fff", weight: 2, fillColor: "#18181b", fillOpacity: 1 })
+        .bindTooltip(`Кінець · ${time(pts[pts.length - 1][2])}`, tip())
+        .addTo(g);
+      for (const p of route?.parkings ?? [])
+        L.marker([p.lat, p.lng], {
+          pane: "route",
+          icon: L.divIcon({ className: "", iconSize: [0, 0], html: '<div class="route-ico route-p">P</div>' }),
+        })
+          .bindTooltip(`Стоянка з ${time(p.at)}${p.sec ? ` · ${secDur(p.sec)}` : ""}`, tip())
+          .addTo(g);
+      for (const f of route?.fuelEvents ?? [])
+        L.marker([f.lat, f.lng], {
+          pane: "route",
+          icon: L.divIcon({
+            className: "",
+            iconSize: [0, 0],
+            html: `<div class="route-ico ${f.kind === "drain" ? "route-drain" : "route-fuel"}">${f.kind === "drain" ? "!" : "⛽"}</div>`,
+          }),
+        })
+          .bindTooltip(
+            `${f.kind === "drain" ? "Злив" : "Заправка"} · ${time(f.at)}${f.liters ? ` · ${Math.round(f.liters)} л` : ""}`,
+            tip(),
+          )
+          .addTo(g);
+      const truck = L.marker(ll[0], {
+        pane: "route",
+        interactive: false,
+        icon: L.divIcon({ className: "", iconSize: [0, 0], html: '<div class="route-truck"><span></span></div>' }),
+      }).addTo(g);
+      // Картка фури зліва внизу закриває частину карти — відступаємо від неї.
+      const wide = (box.current?.clientWidth ?? 0) > 700;
+      map.current.fitBounds(line.getBounds(), {
+        paddingTopLeft: [wide ? 440 : 30, 60],
+        paddingBottomRight: [40, wide ? 40 : Math.round((box.current?.clientHeight ?? 0) * 0.55)],
+        maxZoom: 13,
+      });
+      // Фура проходить увесь маршрут за ~6 с і лишається в кінці.
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const total = reduce ? 1 : 6000;
+      const start = performance.now() + 500;
+      const step = (t: number) => {
+        const k = Math.max(0, Math.min(1, (t - start) / total));
+        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        const f = e * (ll.length - 1);
+        const i = Math.min(ll.length - 2, Math.floor(f));
+        const r = f - i;
+        truck.setLatLng([
+          ll[i][0] + (ll[i + 1][0] - ll[i][0]) * r,
+          ll[i][1] + (ll[i + 1][1] - ll[i][1]) * r,
+        ]);
+        if (k < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    })();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [route]);
   const [resolved, setResolved] = useState<AlarmArea[]>([]);
   const showAlarms = useSyncExternalStore(
     alarmPref.subscribe,
@@ -622,7 +738,7 @@ export function GpsMap() {
                   Дані від трекера: {sel.updated}
                 </div>
               )}
-              <DayReport id={sel.id} />
+              <DayReport id={sel.id} onRoute={setRoute} />
               <div className="mt-3 flex gap-2 text-sm">
                 <a
                   className="btn-ghost"

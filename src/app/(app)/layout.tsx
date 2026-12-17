@@ -7,6 +7,8 @@ import { getRole } from "@/lib/session";
 import { BottomNav, MobileExtraNav, TopNav } from "@/components/nav";
 import { logout, setDirection } from "@/lib/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { CommandPalette, PaletteButton, type PaletteItem } from "@/components/command-palette";
+import { vehicleName } from "@/lib/domain";
 import { buildAlerts } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
 
@@ -31,6 +33,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const options = [{ id: "all", name: "Усі", color: "#71717a" }, ...directions];
 
   const themeButton = <ThemeToggle initial={theme} />;
+  const paletteItems: PaletteItem[] = [
+    ...data.vehicles.map((v) => ({ label: vehicleName(v), sub: [v.make, v.model].filter(Boolean).join(" ") || undefined, href: `/fleet/${v.id}`, kind: "truck" as const, keys: v.plate.replace(/\D/g, "") })),
+    ...data.trailers.map((v) => ({ label: vehicleName(v), sub: "причіп", href: `/fleet/${v.id}`, kind: "trailer" as const, keys: v.plate.replace(/\D/g, "") })),
+    ...data.drivers.map((x) => ({ label: x.full_name, sub: x.phone ?? undefined, href: `/drivers/${x.id}`, kind: "driver" as const, keys: x.phone ?? "" })),
+  ];
 
   const directionSwitch = (
     <form action={setDirection} className="flex w-full shrink-0 rounded-full bg-black/[0.06] p-1 text-xs sm:text-sm lg:w-auto">
@@ -66,12 +73,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </Link>
           <div className="order-3 w-full lg:order-2 lg:w-auto">{directionSwitch}</div>
           <div className="order-2 flex items-center gap-1 lg:order-3">
-            <form action="/search" className="hidden md:block">
-              <input name="q" placeholder="Пошук: 3031, прізвище…" className="field w-56 rounded-full border-transparent py-1.5 text-sm shadow-none" />
-            </form>
-            <Link href="/search" title="Пошук" className={`${iconBtn} md:hidden`}>
+            <PaletteButton className="hidden w-60 items-center gap-2 rounded-full bg-white px-3.5 py-2 text-left text-sm text-zinc-400 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.04] transition hover:text-zinc-600 md:flex">
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
+              <span className="flex-1">Пошук: 3031, прізвище…</span>
+              <kbd className="rounded-md bg-zinc-100 px-1.5 text-[11px] text-zinc-500">⌘K</kbd>
+            </PaletteButton>
+            <PaletteButton className={`${iconBtn} md:hidden`}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
-            </Link>
+            </PaletteButton>
             <Link href="/alerts" title="Сповіщення" className={iconBtn}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" /></svg>
               {urgent > 0 && (
@@ -102,6 +111,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         ＋
       </Link>
       <BottomNav />
+      <CommandPalette items={paletteItems} />
     </div>
   );
 }

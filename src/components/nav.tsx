@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export const NAV = [
   { href: "/", label: "Сьогодні", icon: "M3 12l9-8 9 8M5 10v10h14V10" },
@@ -30,6 +30,15 @@ function Icon({ d }: { d: string }) {
   );
 }
 
+/** Легкий відгук на дотик (Android; на iPhone браузер цього не дає). */
+export function haptic(ms = 8) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* не підтримується */
+  }
+}
+
 function isActive(path: string, href: string) {
   return href === "/" ? path === "/" : path.startsWith(href);
 }
@@ -52,9 +61,18 @@ function Pending() {
   return pending ? <span aria-hidden className="nav-progress" /> : null;
 }
 
-function NavLink({ href, className, onClick, children }: { href: string; className: string; onClick: (href: string) => void; children: ReactNode }) {
+function NavLink({ href, className, onClick, children, dataHref }: { href: string; className: string; onClick: (href: string) => void; children: ReactNode; dataHref?: string }) {
   return (
-    <Link href={href} prefetch={PRELOAD.has(href) ? true : null} className={className} onClick={() => onClick(href)}>
+    <Link
+      href={href}
+      prefetch={PRELOAD.has(href) ? true : null}
+      className={className}
+      data-href={dataHref}
+      onClick={() => {
+        onClick(href);
+        haptic();
+      }}
+    >
       {children}
       <Pending />
     </Link>
@@ -82,18 +100,51 @@ export function SideNav() {
   );
 }
 
-/** Верхнє меню на комп'ютері: білі «таблетки», активний пункт — чорний. */
+/** Верхнє меню на комп'ютері: білі «таблетки», а чорна підкладка активного пункту плавно перекочується. */
 export function TopNav() {
   const { path, click } = useNavPath();
+  const box = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const first = useRef(true);
+  const activeHref = NAV.find((n) => isActive(path, n.href))?.href;
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = box.current?.querySelector<HTMLElement>(`[data-href="${activeHref}"]`);
+      const p = pill.current;
+      if (!p) return;
+      if (!el) {
+        p.style.opacity = "0";
+        return;
+      }
+      p.style.transition = first.current ? "none" : "";
+      p.style.opacity = "1";
+      p.style.width = `${el.offsetWidth}px`;
+      p.style.transform = `translateX(${el.offsetLeft}px)`;
+      first.current = false;
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    if (box.current) ro.observe(box.current);
+    return () => ro.disconnect();
+  }, [activeHref]);
+
   return (
-    <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto rounded-full bg-white p-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.04]">
+    <nav ref={box} className="no-scrollbar relative -mx-1 flex gap-1 overflow-x-auto rounded-full bg-white p-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.04]">
+      <span
+        ref={pill}
+        aria-hidden
+        className="absolute top-1 bottom-1 left-0 rounded-full bg-zinc-900 shadow-sm opacity-0 transition-[transform,width] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)]"
+      />
       {NAV.map((item) => (
         <NavLink
           key={item.href}
           href={item.href}
           onClick={click}
-          className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap ${
-            isActive(path, item.href) ? "bg-zinc-900 text-white shadow-sm" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+          dataHref={item.href}
+          className={`relative z-[1] flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-300 ${
+            activeHref === item.href ? "text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
           }`}
         >
           <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
@@ -106,8 +157,16 @@ export function TopNav() {
 
 export function BottomNav() {
   const { path, click } = useNavPath();
+  const idx = MOBILE.findIndex((h) => isActive(path, h));
   return (
     <nav className="vt-bottom fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-black/[0.05] bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-0 left-0 h-[3px] w-[20%] transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)]"
+        style={{ transform: `translateX(${Math.max(0, idx) * 100}%)`, opacity: idx < 0 || MOBILE[idx] === "/gps" ? 0 : 1 }}
+      >
+        <span className="mx-auto block h-full w-8 rounded-b-full bg-zinc-900" />
+      </span>
       {MOBILE.map((href) => NAV.find((n) => n.href === href)!).map((item) =>
         item.href === "/gps" ? (
           <NavLink key={item.href} href={item.href} onClick={click} className="flex flex-col items-center gap-0.5 pb-2 text-[11px] font-semibold text-zinc-900">
