@@ -512,43 +512,52 @@ nav a {
 /* «Жива фура» на головній: дорога їде під фурою, колеса крутяться. Лише CSS. */
 .lt-scene {
   position: relative;
+  contain: layout paint;
   height: clamp(110px, 22vw, 190px);
   margin: 0.75rem -1.5rem 0.75rem;
   overflow: hidden;
 }
 .lt-road {
   position: absolute;
-  inset: auto 0 10px 0;
+  inset: auto -70px 10px 0;
+  will-change: transform;
   height: 3px;
   background: repeating-linear-gradient(90deg, currentColor 0 34px, transparent 34px 70px);
   opacity: 0.25;
 }
 .lt-truck {
   position: absolute;
+  will-change: transform;
   left: 50%;
   bottom: 4px;
   width: min(760px, 96%);
   transform: translateX(-50%);
-  animation: lt-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation:
+    lt-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both,
+    lt-bump 0.6s ease-in-out 0.7s infinite alternate;
+  animation-play-state: running, paused;
+}
+/* Анімації не перемикаються, а лише ставляться на паузу — тому ніколи не стрибають і не починаються спочатку. */
+.lt-road {
+  animation: lt-road 0.9s linear infinite paused;
 }
 .lt-scene.is-go .lt-road {
-  animation: lt-road var(--spd, 0.8s) linear infinite;
+  animation-play-state: running;
 }
 .lt-scene .wh {
   transform-box: fill-box;
   transform-origin: center;
+  animation: lt-spin 0.9s linear infinite paused;
 }
 .lt-scene.is-go .wh {
-  animation: lt-spin var(--spd, 0.8s) linear infinite;
+  animation-play-state: running;
 }
 .lt-scene.is-go .lt-truck {
-  animation:
-    lt-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both,
-    lt-bump 0.6s ease-in-out 0.7s infinite alternate;
+  animation-play-state: running, running;
 }
 @keyframes lt-road {
   to {
-    background-position: -70px 0;
+    transform: translateX(-70px);
   }
 }
 @keyframes lt-spin {

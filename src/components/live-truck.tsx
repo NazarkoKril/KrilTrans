@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RIG_SVG, RIG_VIEWBOX } from "@/components/rig-svg";
 import type { GpsPoint } from "@/app/api/gps/positions/route";
 
@@ -21,6 +21,17 @@ export function LiveTruck() {
   const [points, setPoints] = useState<GpsPoint[] | null>(null);
   const [i, setI] = useState(0);
   const [failed, setFailed] = useState(false);
+  const scene = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
+
+  // Коли картку прокрутили з екрана — анімацію зупиняємо, щоб не вантажити процесор.
+  useEffect(() => {
+    const el = scene.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [points]);
 
   useEffect(() => {
     let stop = false;
@@ -82,9 +93,10 @@ export function LiveTruck() {
         </span>
       </div>
 
-      <div className={`lt-scene ${go ? "is-go" : ""}`} style={{ "--spd": `${Math.max(0.35, 1.6 - speed / 70)}s` } as React.CSSProperties}>
+      {/* Сцена не залежить від того, яку фуру показуємо: анімація йде безперервно, без перезапуску. */}
+      <div ref={scene} className={`lt-scene ${moving.length && visible ? "is-go" : ""}`}>
         <div className="lt-road" />
-        <svg key={p?.id} viewBox={RIG_VIEWBOX} className="lt-truck" aria-hidden dangerouslySetInnerHTML={{ __html: RIG_SVG }} />
+        <svg viewBox={RIG_VIEWBOX} className="lt-truck" aria-hidden dangerouslySetInnerHTML={{ __html: RIG_SVG }} />
       </div>
 
       <div key={`t${p?.id}`} className="pop flex items-end justify-between gap-3">
