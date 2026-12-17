@@ -3,7 +3,6 @@ import { Crew, Plate, VehicleArt } from "@/components/vehicle";
 import { loadAll } from "@/lib/data";
 import { VEHICLE_STATUS } from "@/lib/labels";
 
-import Link from "next/link";
 import { GpsMap } from "@/components/gps-map";
 import { GPS_SOURCES as SOURCES } from "@/lib/gps-sources";
 
