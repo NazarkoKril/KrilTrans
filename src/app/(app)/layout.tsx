@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getRole } from "@/lib/session";
-import { BottomNav, MobileExtraNav, SideNav } from "@/components/nav";
+import { BottomNav, MobileExtraNav, TopNav } from "@/components/nav";
 import { logout, setDirection } from "@/lib/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { buildAlerts } from "@/lib/alerts";
@@ -32,67 +32,68 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const themeButton = <ThemeToggle initial={theme} />;
 
-  return (
-    <div className="lg:grid lg:min-h-screen lg:grid-cols-[248px_1fr]">
-      <aside className="sticky top-0 hidden h-screen border-r border-zinc-200 bg-white/70 p-4 backdrop-blur lg:flex lg:flex-col">
-        <Link href="/" className="mb-8 px-2 pt-1"><Logo /></Link>
-        <SideNav />
-        <div className="mt-auto space-y-2 px-2 text-xs text-zinc-500">
-          {user.email && <div className="truncate">{user.email}</div>}
-          {mode === "supabase" && (
-            <form action={logout}>
-              <button className="underline">Вийти</button>
-            </form>
-          )}
-        </div>
-      </aside>
+  const directionSwitch = (
+    <form action={setDirection} className="flex w-full shrink-0 rounded-full bg-black/[0.06] p-1 text-xs sm:text-sm lg:w-auto">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          name="direction"
+          value={o.id}
+          className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-medium transition sm:px-3.5 lg:flex-none ${
+            direction === o.id ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600 hover:text-zinc-900"
+          }`}
+        >
+          <span className="size-2 rounded-full" style={{ background: o.color }} />
+          {o.name}
+        </button>
+      ))}
+    </form>
+  );
+  const iconBtn = "relative flex size-9 items-center justify-center rounded-full text-zinc-500 hover:bg-white hover:text-zinc-900";
 
-      <div className="min-w-0">
-        {mode === "demo" && (
-          <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
-            Демо-режим: дані вигадані, зміни зникнуть після перезапуску. Інструкція з підключення бази — у README.
-          </div>
-        )}
-        <header className="z-10 space-y-2.5 lg:sticky lg:top-0 lg:space-y-2 border-b border-zinc-200/70 bg-zinc-50/80 px-4 py-3 backdrop-blur-xl lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link href="/" className="order-1 lg:hidden" aria-label="KrilTrans — на головну">
-              <Wordmark className="h-5 w-auto" />
-            </Link>
-            <form action={setDirection} className="order-3 flex w-full shrink-0 rounded-2xl bg-zinc-200/70 p-1 text-xs sm:text-sm lg:order-2 lg:w-auto">
-              {options.map((o) => (
-                <button
-                  key={o.id}
-                  name="direction"
-                  value={o.id}
-                  className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 lg:flex-none font-medium transition sm:px-3.5 ${
-                    direction === o.id ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600 hover:text-zinc-900"
-                  }`}
-                >
-                  <span className="size-2 rounded-full" style={{ background: o.color }} />
-                  {o.name}
-                </button>
-              ))}
+  return (
+    <div className="min-h-screen">
+      {mode === "demo" && (
+        <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
+          Демо-режим: дані вигадані, зміни зникнуть після перезапуску. Інструкція з підключення бази — у README.
+        </div>
+      )}
+      <header className="z-10 space-y-2.5 bg-[color-mix(in_oklab,var(--paper)_82%,transparent)] px-4 py-3 backdrop-blur-xl lg:sticky lg:top-0 lg:space-y-3 lg:px-8 lg:pt-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <Link href="/" className="order-1" aria-label="KrilTrans — на головну">
+            <span className="lg:hidden"><Wordmark className="h-5 w-auto" /></span>
+            <span className="hidden lg:block"><Logo /></span>
+          </Link>
+          <div className="order-3 w-full lg:order-2 lg:w-auto">{directionSwitch}</div>
+          <div className="order-2 flex items-center gap-1 lg:order-3">
+            <form action="/search" className="hidden md:block">
+              <input name="q" placeholder="Пошук: 3031, прізвище…" className="field w-56 rounded-full border-transparent py-1.5 text-sm shadow-none" />
             </form>
-            <div className="order-2 flex items-center gap-1 lg:order-3">
-              <form action="/search" className="hidden md:block">
-                <input name="q" placeholder="Пошук: 3031, прізвище…" className="field w-56 py-1.5 text-sm" />
+            <Link href="/search" title="Пошук" className={`${iconBtn} md:hidden`}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
+            </Link>
+            <Link href="/alerts" title="Сповіщення" className={iconBtn}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" /></svg>
+              {urgent > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-4.5 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4.5 font-semibold text-white">{urgent > 99 ? "99+" : urgent}</span>
+              )}
+            </Link>
+            {themeButton}
+            {mode === "supabase" && (
+              <form action={logout} className="hidden lg:block">
+                <button title={user.email ? `Вийти (${user.email})` : "Вийти"} className={iconBtn}>
+                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg>
+                </button>
               </form>
-              <Link href="/search" title="Пошук" className="flex size-9 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 md:hidden">
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
-              </Link>
-              <Link href="/alerts" title="Сповіщення" className="relative flex size-9 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900">
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" /></svg>
-                {urgent > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-4.5 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4.5 font-semibold text-white">{urgent > 99 ? "99+" : urgent}</span>
-                )}
-              </Link>
-              {themeButton}
-            </div>
+            )}
           </div>
-          <MobileExtraNav />
-        </header>
-        <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:px-8 lg:pb-12"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap">{children}</ViewTransition></main>
-      </div>
+        </div>
+        <div className="mx-auto hidden max-w-7xl lg:block">
+          <TopNav />
+        </div>
+        <MobileExtraNav />
+      </header>
+      <main className="px-4 pt-4 pb-28 lg:px-8 lg:pt-8 lg:pb-12"><div className="mx-auto max-w-7xl"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap">{children}</ViewTransition></div></main>
       <Link
         href="/quick"
         title="Швидко внести: витрата, пробіг, фото"

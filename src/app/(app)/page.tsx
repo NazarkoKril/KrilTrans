@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, Card, Empty, ExpiryBadge } from "@/components/ui";
+import { Badge, Card, Empty, ExpiryBadge, Stat } from "@/components/ui";
 import { Plate } from "@/components/vehicle";
 import { buildAlerts, debtsBySupplier, findDuplicates } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
@@ -56,28 +56,20 @@ export default async function TodayPage() {
 
   return (
     <>
-      <section className="relative mb-6 overflow-hidden rounded-[2rem] bg-[#111113] p-6 text-[#fafafa] ring-1 ring-[#ffffff14] sm:p-8">
-        <div className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-gradient-to-br from-red-500/50 to-orange-400/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-gradient-to-tr from-blue-500/40 to-transparent blur-2xl" />
-        <div className="relative">
-          <p className="text-sm text-[#a1a1aa] first-letter:uppercase">{WEEKDAY.format(new Date(`${d.today}T00:00:00Z`))}</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">
-            {total === 0 ? "Усе під контролем" : <Link href="/alerts" className="hover:underline">{`${total} речей потребують уваги`}</Link>}
-          </h1>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: "Фур", value: trucks.length, hint: `${byStatus.get("on_trip") ?? 0} в рейсі` },
-              { label: "Причепів", value: trailers.length, hint: `${trailers.filter((t) => !d.truckByTrailer.has(t.id)).length} вільних` },
-              { label: "Водіїв", value: drivers.length, hint: `${drivers.filter((x) => x.status === "vacation").length} у відпустці` },
-              { label: "Подій за тиждень", value: events.length, hint: "ремонти, ТО, зміни" },
-            ].map((s) => (
-              <div key={s.label} className="rounded-2xl bg-[#ffffff12] p-4 ring-1 ring-[#ffffff1a]">
-                <div className="text-3xl font-semibold tabular-nums">{s.value}</div>
-                <div className="text-sm text-[#d4d4d8]">{s.label}</div>
-                <div className="text-xs text-[#8b8b94]">{s.hint}</div>
-              </div>
-            ))}
-          </div>
+      <section className="mb-6">
+        <p className="text-sm text-zinc-500 first-letter:uppercase">{WEEKDAY.format(new Date(`${d.today}T00:00:00Z`))}</p>
+        <h1 className="mt-1 text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">
+          {total === 0 ? "Усе під контролем" : <Link href="/alerts" className="hover:underline">{`${total} речей потребують уваги`}</Link>}
+        </h1>
+        <div className="stagger mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { label: "Фур", value: trucks.length, hint: `${byStatus.get("on_trip") ?? 0} в рейсі`, href: "/fleet" },
+            { label: "Причепів", value: trailers.length, hint: `${trailers.filter((t) => !d.truckByTrailer.has(t.id)).length} вільних`, href: "/fleet" },
+            { label: "Водіїв", value: drivers.length, hint: `${drivers.filter((x) => x.status === "vacation").length} у відпустці`, href: "/drivers" },
+            { label: "Подій за тиждень", value: events.length, hint: "ремонти, ТО, зміни", href: "/calendar" },
+          ].map((s, i) => (
+            <Stat key={s.label} label={s.label} value={s.value} hint={s.hint} href={s.href} dark={i === 0} />
+          ))}
         </div>
       </section>
 

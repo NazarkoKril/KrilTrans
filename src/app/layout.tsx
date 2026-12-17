@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+    { media: "(prefers-color-scheme: light)", color: "#ecebe6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -27,7 +27,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const themeClass = theme === "dark" ? "dark" : theme === "light" ? "light" : "theme-system";
   return (
     <html lang="uk" className={`${geist.variable} ${themeClass} h-full antialiased`}>
-      <body className="min-h-full bg-zinc-50 text-zinc-900">
+      <body className="min-h-full text-zinc-900">
         <Splash />
         {children}
       </body>

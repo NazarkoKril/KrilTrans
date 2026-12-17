@@ -59,22 +59,22 @@ export function Card({
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-zinc-500">{subtitle}</p>}
+        <h1 className="text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">{title}</h1>
+        {subtitle && <p className="mt-1.5 text-sm text-zinc-500">{subtitle}</p>}
       </div>
       {action}
     </div>
   );
 }
 
-export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
+export function Stat({ label, value, hint, href, dark }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; dark?: boolean }) {
   const body = (
-    <div className="tile p-4 transition hover:-translate-y-0.5">
-      <div className="text-xs font-medium text-zinc-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-zinc-500">{hint}</div>}
+    <div className={`${dark ? "tile-dark" : "tile"} flex h-full flex-col p-4 transition hover:-translate-y-0.5 sm:p-5`}>
+      <div className={`text-xs font-medium ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}>{label}</div>
+      <div className="num mt-3 text-3xl sm:text-4xl">{value}</div>
+      {hint && <div className={`mt-1 text-xs ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}>{hint}</div>}
     </div>
   );
   return href ? <Link href={href}>{body}</Link> : body;

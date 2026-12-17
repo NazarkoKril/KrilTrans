@@ -4,8 +4,22 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Тло — теплий «папір», як у сучасних дашбордах; картки — білі. */
+:root {
+  --paper: #ecebe6;
+}
+html.dark {
+  --paper: #0b0b0c;
+}
+@media (prefers-color-scheme: dark) {
+  html.theme-system {
+    --paper: #0b0b0c;
+  }
+}
+
 body {
   font-family: var(--font-sans);
+  background: var(--paper);
 }
 
 @layer components {
@@ -29,7 +43,14 @@ body {
     @apply inline-flex items-center gap-1 rounded-lg bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600;
   }
   .tile {
-    @apply rounded-3xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.08)];
+    @apply rounded-[1.75rem] border border-black/[0.04] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.03)];
+  }
+  /* Головна картка ряду — чорна, як акцент. */
+  .tile-dark {
+    @apply rounded-[1.75rem] bg-[#141414] text-[#fafafa] shadow-[0_10px_30px_-12px_rgb(0_0_0/0.45)];
+  }
+  .num {
+    @apply font-semibold tracking-[-0.03em] tabular-nums;
   }
 }
 
@@ -273,3 +294,28 @@ details[open] > summary:not(.list-none)::after {
 .gps-short { display: none; }
 .gps-far .gps-full { display: none; }
 .gps-far .gps-short { display: block; padding: 2px 4px; font-size: 10px; }
+
+/* Зміна теми: нова тема розходиться колом від кнопки. */
+html.kt-theme-vt * {
+  view-transition-name: none !important;
+}
+html.kt-theme-vt::view-transition-old(root),
+html.kt-theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.kt-theme-vt::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* У темній темі акцентна картка навпаки — світла. */
+html.dark .tile-dark {
+  background: #f4f4f0;
+  color: #111;
+}
+@media (prefers-color-scheme: dark) {
+  html.theme-system .tile-dark {
+    background: #f4f4f0;
+    color: #111;
+  }
+}

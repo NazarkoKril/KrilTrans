@@ -18,10 +18,29 @@ export function ThemeToggle({ initial }: { initial: string }) {
   const current = THEMES.find((t) => t.id === theme)!;
   const next = THEMES[(THEMES.findIndex((t) => t.id === theme) + 1) % THEMES.length];
 
-  function apply() {
+  function apply(e: React.MouseEvent<HTMLButtonElement>) {
     const root = document.documentElement;
-    root.classList.remove("light", "dark", "theme-system");
-    root.classList.add(next.id === "system" ? "theme-system" : next.id);
+    const swap = () => {
+      root.classList.remove("light", "dark", "theme-system");
+      root.classList.add(next.id === "system" ? "theme-system" : next.id);
+    };
+    // Нова тема розходиться колом від кнопки (де браузер це вміє).
+    const vt = (document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } }).startViewTransition;
+    if (vt && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const r = e.currentTarget.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      root.classList.add("kt-theme-vt");
+      const t = vt.call(document, swap);
+      t.ready.then(() =>
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 650, easing: "cubic-bezier(0.65, 0, 0.35, 1)", pseudoElement: "::view-transition-new(root)" },
+        ),
+      );
+      t.finished.finally(() => root.classList.remove("kt-theme-vt"));
+    } else swap();
     set(next.id);
     const form = new FormData();
     form.set("theme", next.id);
@@ -35,7 +54,7 @@ export function ThemeToggle({ initial }: { initial: string }) {
       data-theme-toggle
       title={`Тема: ${current.label}. Натисніть — буде «${next.label}»`}
       aria-label={`Тема: ${current.label}`}
-      className="flex size-9 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-900"
+      className="flex size-9 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white hover:text-zinc-900"
     >
       <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
         <path d={current.icon} />

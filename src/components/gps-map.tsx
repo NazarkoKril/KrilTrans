@@ -2,11 +2,24 @@
 
 import "leaflet/dist/leaflet.css";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Map as LMap, LayerGroup } from "leaflet";
 import type { GpsPoint } from "@/app/api/gps/positions/route";
 import type { FtDay } from "@/lib/integrations/freetrack";
-import { ALARM_TYPES, alarmStyle, inArea, resolveAlarms, type Alarm, type AlarmArea } from "@/lib/air-alarms";
+import {
+  ALARM_TYPES,
+  alarmStyle,
+  inArea,
+  resolveAlarms,
+  type Alarm,
+  type AlarmArea,
+} from "@/lib/air-alarms";
 
 /** 1 год 20 хв / 3 дн 4 год / 12 хв */
 function dur(sec: number | null) {
@@ -21,18 +34,36 @@ function dur(sec: number | null) {
 
 /** «їде · 74 км/год» або «стоянка 3 год 10 хв» */
 function state(p: GpsPoint) {
-  if (p.moving) return `їде${p.speed ? ` · ${Math.round(p.speed)} км/год` : ""}`;
+  if (p.moving)
+    return `їде${p.speed ? ` · ${Math.round(p.speed)} км/год` : ""}`;
   const what = p.motion === 0 ? "коротка зупинка" : "стоянка";
   const t = dur(p.stopSec);
   return t ? `${what} ${t}` : what;
 }
 
-const fmt = (n: number | null, digits = 0) => (n == null ? "—" : n.toLocaleString("uk-UA", { maximumFractionDigits: digits }));
+const fmt = (n: number | null, digits = 0) =>
+  n == null
+    ? "—"
+    : n.toLocaleString("uk-UA", { maximumFractionDigits: digits });
 
 /** Напруга бортової мережі фури: 24-вольтова система, нижче ~23 В — варто глянути акумулятор. */
-const powerTone = (v: number | null) => (v == null ? "" : v < 23 ? "text-rose-600" : v < 24.5 ? "text-amber-600" : "text-emerald-700");
+const powerTone = (v: number | null) =>
+  v == null
+    ? ""
+    : v < 23
+      ? "text-rose-600"
+      : v < 24.5
+        ? "text-amber-600"
+        : "text-emerald-700";
 
-type Resp = { ok: boolean; demo?: boolean; at?: string; points?: GpsPoint[]; alarms?: Alarm[] | null; error?: string };
+type Resp = {
+  ok: boolean;
+  demo?: boolean;
+  at?: string;
+  points?: GpsPoint[];
+  alarms?: Alarm[] | null;
+  error?: string;
+};
 type DayResp = { ok: boolean; demo?: boolean; day?: FtDay; error?: string };
 
 /** «10год, 7хв, 55с.» → «10 год 7 хв» */
@@ -41,7 +72,9 @@ const shortDur = (s: string | null) => {
   const h = s.match(/(\d+)\s*(год|h)/i)?.[1];
   const m = s.match(/(\d+)\s*(хв|min|m\b)/i)?.[1];
   const d = s.match(/(\d+)\s*(дн|d\b|day)/i)?.[1];
-  const parts = [d && `${d} дн`, h && `${h} год`, m && `${m} хв`].filter(Boolean);
+  const parts = [d && `${d} дн`, h && `${h} год`, m && `${m} хв`].filter(
+    Boolean,
+  );
   return parts.length ? parts.join(" ") : s;
 };
 const n1 = (s: string | null) => {
@@ -71,7 +104,10 @@ const alarmPref = {
   },
 };
 
-const kyivDate = (offsetDays = 0) => new Date(Date.now() - offsetDays * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" });
+const kyivDate = (offsetDays = 0) =>
+  new Date(Date.now() - offsetDays * 86_400_000).toLocaleDateString("en-CA", {
+    timeZone: "Europe/Kyiv",
+  });
 
 /** Звіт за день по вибраній фурі: сьогодні, вчора або будь-яка дата. */
 function DayReport({ id }: { id: number }) {
@@ -92,7 +128,10 @@ function DayReport({ id }: { id: number }) {
 
   const yesterday = kyivDate(1);
   const chip = (d: string, label: string) => (
-    <button onClick={() => setDate(d)} className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${date === d ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"}`}>
+    <button
+      onClick={() => setDate(d)}
+      className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${date === d ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"}`}
+    >
       {label}
     </button>
   );
@@ -100,24 +139,47 @@ function DayReport({ id }: { id: number }) {
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
       {chip(today, "Сьогодні")}
       {chip(yesterday, "Вчора")}
-      <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700" />
+      <input
+        type="date"
+        value={date}
+        max={today}
+        onChange={(e) => e.target.value && setDate(e.target.value)}
+        className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700"
+      />
     </div>
   );
 
   let body: React.ReactNode;
-  if (!r || r.key !== key) body = <div className="text-xs text-zinc-500">Рахую звіт…</div>;
-  else if (!r.resp.ok || !r.resp.day) body = <div className="rounded-lg bg-rose-50 p-2 text-xs break-words text-rose-800">{r.resp.error}</div>;
+  if (!r || r.key !== key)
+    body = <div className="text-xs text-zinc-500">Рахую звіт…</div>;
+  else if (!r.resp.ok || !r.resp.day)
+    body = (
+      <div className="rounded-lg bg-rose-50 p-2 text-xs break-words text-rose-800">
+        {r.resp.error}
+      </div>
+    );
   else {
     const d = r.resp.day;
     if (![d.distance, d.moving, d.fuelStart, d.used].some(Boolean))
       body = (
         <div className="text-xs text-zinc-500">
           FreeTrack не дав звіту за цей день.
-          {d.raw.length > 0 && <div className="mt-1">{d.raw.slice(0, 12).map(([k, v]) => `${k}: ${v}`).join(" · ")}</div>}
+          {d.raw.length > 0 && (
+            <div className="mt-1">
+              {d.raw
+                .slice(0, 12)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(" · ")}
+            </div>
+          )}
           {d.debug && (
             <details className="mt-1">
-              <summary className="cursor-pointer">Технічні подробиці (для виправлення)</summary>
-              <pre className="mt-1 max-h-40 overflow-auto rounded bg-zinc-50 p-2 text-[10px] whitespace-pre-wrap">{d.debug}</pre>
+              <summary className="cursor-pointer">
+                Технічні подробиці (для виправлення)
+              </summary>
+              <pre className="mt-1 max-h-40 overflow-auto rounded bg-zinc-50 p-2 text-[10px] whitespace-pre-wrap">
+                {d.debug}
+              </pre>
             </details>
           )}
         </div>
@@ -128,14 +190,31 @@ function DayReport({ id }: { id: number }) {
       const l = (v: string | null) => (v ? `${Math.round(n1(v) ?? 0)} л` : "—");
       body = (
         <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
-          <Row k="Проїхала" v={d.distance ? `${Math.round(n1(d.distance) ?? 0)} км` : "—"} />
+          <Row
+            k="Проїхала"
+            v={d.distance ? `${Math.round(n1(d.distance) ?? 0)} км` : "—"}
+          />
           <Row k="В русі" v={shortDur(d.moving)} />
-          <Row k={`Стояла${d.stops ? ` (${d.stops})` : ""}`} v={shortDur(d.parking)} />
+          <Row
+            k={`Стояла${d.stops ? ` (${d.stops})` : ""}`}
+            v={shortDur(d.parking)}
+          />
           <Row k="Пального на початку" v={l(d.fuelStart)} />
           <Row k="Заправлено" v={l(d.refueled)} />
-          <Row k="Злито" v={drained ? `${Math.round(drained)} л` : "0"} tone={drained ? "text-rose-600" : ""} />
+          <Row
+            k="Злито"
+            v={drained ? `${Math.round(drained)} л` : "0"}
+            tone={drained ? "text-rose-600" : ""}
+          />
           <Row k="Витрачено" v={l(d.used)} />
-          <Row k="На 100 км" v={per100 != null ? `${per100.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} л` : "—"} />
+          <Row
+            k="На 100 км"
+            v={
+              per100 != null
+                ? `${per100.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} л`
+                : "—"
+            }
+          />
           <Row k="В кінці" v={l(d.fuelEnd)} />
         </dl>
       );
@@ -144,7 +223,9 @@ function DayReport({ id }: { id: number }) {
   return (
     <div className="mt-3 border-t border-zinc-100 pt-3">
       {head}
-      {r?.resp.demo && <div className="mb-1 text-[11px] text-zinc-400">демо</div>}
+      {r?.resp.demo && (
+        <div className="mb-1 text-[11px] text-zinc-400">демо</div>
+      )}
       {body}
     </div>
   );
@@ -159,10 +240,17 @@ export function GpsMap() {
   const [data, setData] = useState<Resp | null>(null);
   const [active, setActive] = useState<number | null>(null);
   const [resolved, setResolved] = useState<AlarmArea[]>([]);
-  const showAlarms = useSyncExternalStore(alarmPref.subscribe, alarmPref.get, () => true);
+  const showAlarms = useSyncExternalStore(
+    alarmPref.subscribe,
+    alarmPref.get,
+    () => true,
+  );
   const alarmSig = JSON.stringify(data?.alarms ?? null);
   const hasAlarms = Boolean(data?.alarms?.length);
-  const areas = useMemo(() => (hasAlarms ? resolved : []), [hasAlarms, resolved]);
+  const areas = useMemo(
+    () => (hasAlarms ? resolved : []),
+    [hasAlarms, resolved],
+  );
 
   // Межі тривог підвантажуємо лише коли список тривог змінився.
   useEffect(() => {
@@ -184,7 +272,11 @@ export function GpsMap() {
         alarmLayer.current = L.layerGroup().addTo(map.current);
       }
       alarmLayer.current.clearLayers();
-      if (showAlarms) for (const a of areas) L.geoJSON(a.feature, { ...alarmStyle(a), pane: "alarms" }).addTo(alarmLayer.current);
+      if (showAlarms)
+        for (const a of areas)
+          L.geoJSON(a.feature, { ...alarmStyle(a), pane: "alarms" }).addTo(
+            alarmLayer.current,
+          );
     })();
   }, [areas, showAlarms, data]);
 
@@ -192,7 +284,9 @@ export function GpsMap() {
     let stop = false;
     const load = async () => {
       try {
-        const r = (await (await fetch("/api/gps/positions", { cache: "no-store" })).json()) as Resp;
+        const r = (await (
+          await fetch("/api/gps/positions", { cache: "no-store" })
+        ).json()) as Resp;
         if (!stop) setData(r);
       } catch {
         if (!stop) setData({ ok: false, error: "Немає зв'язку з сервером" });
@@ -212,11 +306,18 @@ export function GpsMap() {
       const L = (await import("leaflet")).default;
       if (cancelled || !box.current) return;
       if (!map.current) {
-        map.current = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([49.0, 31.4], 6);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map.current);
+        map.current = L.map(box.current, {
+          zoomControl: true,
+          attributionControl: true,
+        }).setView([49.0, 31.4], 6);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 18,
+          attribution: "© OpenStreetMap",
+        }).addTo(map.current);
         layer.current = L.layerGroup().addTo(map.current);
         // Здалеку — лише 4 цифри номера, щоб підписи не налазили; ближче — повний номер і швидкість.
-        const zoomClass = () => box.current?.classList.toggle("gps-far", map.current!.getZoom() < 9);
+        const zoomClass = () =>
+          box.current?.classList.toggle("gps-far", map.current!.getZoom() < 9);
         map.current.on("zoomend", zoomClass);
         zoomClass();
       }
@@ -228,10 +329,15 @@ export function GpsMap() {
           iconSize: [0, 0],
           html: `<div class="gps-pin ${p.moving ? "is-moving" : ""}"><span class="gps-arrow" style="transform:rotate(${p.angle ?? 0}deg)"></span><span class="gps-label gps-full">${p.title.replace(/</g, "")}${p.moving && p.speed ? ` · ${Math.round(p.speed)}` : ""}</span><span class="gps-label gps-short">${(p.title.match(/\d{4}/)?.[0] ?? p.title.slice(0, 6)).replace(/</g, "")}</span></div>`,
         });
-        L.marker([p.lat, p.lng], { icon }).on("click", () => setActive(p.id)).addTo(layer.current!);
+        L.marker([p.lat, p.lng], { icon })
+          .on("click", () => setActive(p.id))
+          .addTo(layer.current!);
       }
       if (pts.length && !fitted.current) {
-        map.current.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 9 });
+        map.current.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), {
+          padding: [40, 40],
+          maxZoom: 9,
+        });
         fitted.current = true;
       }
     })();
@@ -247,97 +353,291 @@ export function GpsMap() {
     map.current?.setView([p.lat, p.lng], 12);
   };
 
-  const pts = [...(data?.points ?? [])].sort((a, b) => Number(b.moving) - Number(a.moving) || a.title.localeCompare(b.title));
+  const pts = [...(data?.points ?? [])].sort(
+    (a, b) =>
+      Number(b.moving) - Number(a.moving) || a.title.localeCompare(b.title),
+  );
   const sel = pts.find((p) => p.id === active);
   const alarmAt = (p: GpsPoint) => areas.find((a) => inArea(p.lat, p.lng, a));
   const selAlarm = sel ? alarmAt(sel) : undefined;
   const toggleAlarms = () => alarmPref.set(!showAlarms);
-  const alarmLabel = (a: AlarmArea) => `${ALARM_TYPES[a.alerts[0].type].label} · ${a.name}`;
+  const alarmLabel = (a: AlarmArea) =>
+    `${ALARM_TYPES[a.alerts[0].type].label} · ${a.name}`;
+
+  const moving = pts.filter((p) => p.moving).length;
+  const fuelTotal = pts.reduce((a, p) => a + (p.fuel ?? 0), 0);
+  const inAlarm = pts.filter((p) => alarmAt(p)).length;
+  const lowPower = pts.filter((p) => p.power != null && p.power < 24.5).length;
+  const kpi = (
+    label: string,
+    value: React.ReactNode,
+    hint: string,
+    dark = false,
+  ) => (
+    <div className={`${dark ? "tile-dark" : "tile"} p-4 sm:p-5`}>
+      <div
+        className={`text-xs font-medium ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}
+      >
+        {label}
+      </div>
+      <div className="num mt-3 text-3xl sm:text-4xl">{value}</div>
+      <div
+        className={`mt-1 text-xs ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}
+      >
+        {hint}
+      </div>
+    </div>
+  );
+  const fuelMax = Math.max(1, ...pts.map((p) => p.fuelCap ?? p.fuel ?? 0));
+  const byFuel = [...pts]
+    .filter((p) => p.fuel != null)
+    .sort((a, b) => (b.fuel ?? 0) - (a.fuel ?? 0));
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-      <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100">
-        <div ref={box} className="h-[55vh] min-h-72 w-full lg:h-[70vh]" />
-        <button onClick={toggleAlarms} className={`absolute top-12 right-3 z-[500] rounded-full px-3 py-1 text-xs shadow ${showAlarms ? "bg-rose-600 text-white" : "bg-white/90 text-zinc-600"}`}>
-          Тривоги{data?.alarms ? `: ${areas.length}` : ""}
-        </button>
-        <div className="pointer-events-none absolute top-3 right-3 z-[500] rounded-full bg-white/90 px-3 py-1 text-xs text-zinc-600 shadow">
-          {data == null ? "Завантажую…" : data.ok ? `${data.demo ? "Демо · " : ""}оновлено ${new Date(data.at!).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}` : "Помилка"}
+    <div className="space-y-4">
+      {data?.ok && pts.length > 0 && (
+        <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {kpi(
+            "В русі",
+            <>
+              {moving}
+              <span className="text-lg text-[#71717a]"> з {pts.length}</span>
+            </>,
+            `${pts.length - moving} стоять`,
+            true,
+          )}
+          {kpi(
+            "Пального в баках",
+            <>
+              {fmt(fuelTotal)}
+              <span className="text-lg text-zinc-400"> л</span>
+            </>,
+            `у середньому ${fmt(fuelTotal / Math.max(1, byFuel.length))} л на фуру`,
+          )}
+          {kpi(
+            "У зоні тривоги",
+            inAlarm,
+            inAlarm ? "фур зараз під тривогою" : "усі фури поза тривогами",
+          )}
+          {kpi(
+            "Слабкий акумулятор",
+            lowPower,
+            lowPower ? "напруга нижче 24,5 В" : "живлення в нормі",
+          )}
         </div>
-        {data && !data.ok && (
-          <div className="absolute inset-x-3 bottom-3 z-[500] rounded-xl bg-rose-50 p-3 text-sm text-rose-800 shadow">{data.error}</div>
-        )}
-        {sel && (
-          <div className="absolute inset-x-3 bottom-3 z-[500] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:right-auto sm:w-96">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-lg font-semibold">{sel.title}</div>
-                <div className="text-sm text-zinc-500">{sel.driver ?? "водій не вказаний"}</div>
-              </div>
-              <button onClick={() => setActive(null)} className="btn-ghost px-2 py-0.5 text-xs">✕</button>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2 text-sm">
-              <span className={`rounded-full px-2 py-0.5 ${sel.moving ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-700"}`}>{state(sel)}</span>
-              {sel.ignition != null && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-700">запалювання {sel.ignition ? "увімк." : "вимк."}</span>}
-              {selAlarm && <span className="rounded-full bg-rose-600 px-2 py-0.5 text-white">⚠ {alarmLabel(selAlarm)}</span>}
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-              <div>
-                <dt className="text-xs text-zinc-500">Пальне</dt>
-                <dd className="font-medium">{sel.fuel == null ? "—" : `${fmt(sel.fuel)} л${sel.fuelCap ? ` з ${fmt(sel.fuelCap)}` : ""}`}</dd>
-                {sel.fuel != null && sel.fuelCap ? (
-                  <div className="mt-1 h-1.5 rounded-full bg-zinc-100">
-                    <div className={`h-full rounded-full ${sel.fuel / sel.fuelCap < 0.2 ? "bg-rose-500" : sel.fuel / sel.fuelCap < 0.5 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.min(100, (sel.fuel / sel.fuelCap) * 100)}%` }} />
-                  </div>
-                ) : null}
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Живлення</dt>
-                <dd className={`font-medium ${powerTone(sel.power)}`}>{sel.power == null ? "—" : `${fmt(sel.power, 1)} В`}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Пробіг</dt>
-                <dd className="font-medium">{sel.odometer == null ? "—" : `${fmt(sel.odometer)} км`}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Оберти</dt>
-                <dd className="font-medium">{sel.rpm == null ? "—" : fmt(sel.rpm)}</dd>
-              </div>
-            </dl>
-            {sel.updated && <div className="mt-2 text-xs text-zinc-500">Дані від трекера: {sel.updated}</div>}
-            <DayReport id={sel.id} />
-            <div className="mt-3 flex gap-2 text-sm">
-              <a className="btn-ghost" href={`https://www.google.com/maps?q=${sel.lat},${sel.lng}`} target="_blank" rel="noreferrer">Google Maps ↗</a>
-              {sel.vehicleId && <Link className="btn-ghost" href={`/fleet/${sel.vehicleId}`}>Картка фури</Link>}
-            </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+        <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100">
+          <div ref={box} className="h-[55vh] min-h-72 w-full lg:h-[70vh]" />
+          <button
+            onClick={toggleAlarms}
+            className={`absolute top-12 right-3 z-[500] rounded-full px-3 py-1 text-xs shadow ${showAlarms ? "bg-rose-600 text-white" : "bg-white/90 text-zinc-600"}`}
+          >
+            Тривоги{data?.alarms ? `: ${areas.length}` : ""}
+          </button>
+          <div className="pointer-events-none absolute top-3 right-3 z-[500] rounded-full bg-white/90 px-3 py-1 text-xs text-zinc-600 shadow">
+            {data == null
+              ? "Завантажую…"
+              : data.ok
+                ? `${data.demo ? "Демо · " : ""}оновлено ${new Date(data.at!).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}`
+                : "Помилка"}
           </div>
-        )}
+          {data && !data.ok && (
+            <div className="absolute inset-x-3 bottom-3 z-[500] rounded-xl bg-rose-50 p-3 text-sm text-rose-800 shadow">
+              {data.error}
+            </div>
+          )}
+          {sel && (
+            <div className="absolute inset-x-3 bottom-3 z-[500] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:right-auto sm:w-96">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-lg font-semibold">{sel.title}</div>
+                  <div className="text-sm text-zinc-500">
+                    {sel.driver ?? "водій не вказаний"}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActive(null)}
+                  className="btn-ghost px-2 py-0.5 text-xs"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2 text-sm">
+                <span
+                  className={`rounded-full px-2 py-0.5 ${sel.moving ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-700"}`}
+                >
+                  {state(sel)}
+                </span>
+                {sel.ignition != null && (
+                  <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-700">
+                    запалювання {sel.ignition ? "увімк." : "вимк."}
+                  </span>
+                )}
+                {selAlarm && (
+                  <span className="rounded-full bg-rose-600 px-2 py-0.5 text-white">
+                    ⚠ {alarmLabel(selAlarm)}
+                  </span>
+                )}
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                <div>
+                  <dt className="text-xs text-zinc-500">Пальне</dt>
+                  <dd className="font-medium">
+                    {sel.fuel == null
+                      ? "—"
+                      : `${fmt(sel.fuel)} л${sel.fuelCap ? ` з ${fmt(sel.fuelCap)}` : ""}`}
+                  </dd>
+                  {sel.fuel != null && sel.fuelCap ? (
+                    <div className="mt-1 h-1.5 rounded-full bg-zinc-100">
+                      <div
+                        className={`h-full rounded-full ${sel.fuel / sel.fuelCap < 0.2 ? "bg-rose-500" : sel.fuel / sel.fuelCap < 0.5 ? "bg-amber-500" : "bg-emerald-500"}`}
+                        style={{
+                          width: `${Math.min(100, (sel.fuel / sel.fuelCap) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+                <div>
+                  <dt className="text-xs text-zinc-500">Живлення</dt>
+                  <dd className={`font-medium ${powerTone(sel.power)}`}>
+                    {sel.power == null ? "—" : `${fmt(sel.power, 1)} В`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-zinc-500">Пробіг</dt>
+                  <dd className="font-medium">
+                    {sel.odometer == null ? "—" : `${fmt(sel.odometer)} км`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-zinc-500">Оберти</dt>
+                  <dd className="font-medium">
+                    {sel.rpm == null ? "—" : fmt(sel.rpm)}
+                  </dd>
+                </div>
+              </dl>
+              {sel.updated && (
+                <div className="mt-2 text-xs text-zinc-500">
+                  Дані від трекера: {sel.updated}
+                </div>
+              )}
+              <DayReport id={sel.id} />
+              <div className="mt-3 flex gap-2 text-sm">
+                <a
+                  className="btn-ghost"
+                  href={`https://www.google.com/maps?q=${sel.lat},${sel.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google Maps ↗
+                </a>
+                {sel.vehicleId && (
+                  <Link className="btn-ghost" href={`/fleet/${sel.vehicleId}`}>
+                    Картка фури
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+        <ul className="space-y-1.5 lg:max-h-[70vh] lg:overflow-y-auto">
+          {data?.ok && pts.length === 0 && (
+            <li className="rounded-xl bg-white p-4 text-sm text-zinc-500 ring-1 ring-zinc-200">
+              FreeTrack не повернув жодної машини.
+            </li>
+          )}
+          {pts.map((p) => (
+            <li key={p.id}>
+              <button
+                onClick={() => focus(p)}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 transition ${active === p.id ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white ring-zinc-200 hover:ring-zinc-300"}`}
+              >
+                <span
+                  className={`size-2.5 shrink-0 rounded-full ${p.moving ? "bg-emerald-500" : "bg-zinc-400"}`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{p.title}</span>
+                  <span
+                    className={`block truncate text-xs ${active === p.id ? "text-white/70" : "text-zinc-500"}`}
+                  >
+                    {alarmAt(p) ? (
+                      <span
+                        className={
+                          active === p.id
+                            ? "text-rose-300"
+                            : "font-medium text-rose-600"
+                        }
+                      >
+                        ⚠ тривога ·{" "}
+                      </span>
+                    ) : null}
+                    {p.driver ?? "—"}
+                  </span>
+                </span>
+                <span
+                  className={`shrink-0 text-right text-xs ${active === p.id ? "text-white/80" : "text-zinc-500"}`}
+                >
+                  <span className="block">
+                    {p.moving
+                      ? `${p.speed ? Math.round(p.speed) : "—"} км/г`
+                      : `стоїть${p.stopSec ? ` ${dur(p.stopSec)}` : ""}`}
+                  </span>
+                  <span className="block">
+                    {p.fuel != null && `⛽ ${fmt(p.fuel)} л`}
+                    {p.fuel != null && p.power != null && " · "}
+                    {p.power != null && (
+                      <span
+                        className={active === p.id ? "" : powerTone(p.power)}
+                      >
+                        {fmt(p.power, 1)} В
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="space-y-1.5 lg:max-h-[70vh] lg:overflow-y-auto">
-        {data?.ok && pts.length === 0 && <li className="rounded-xl bg-white p-4 text-sm text-zinc-500 ring-1 ring-zinc-200">FreeTrack не повернув жодної машини.</li>}
-        {pts.map((p) => (
-          <li key={p.id}>
-            <button onClick={() => focus(p)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 transition ${active === p.id ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white ring-zinc-200 hover:ring-zinc-300"}`}>
-              <span className={`size-2.5 shrink-0 rounded-full ${p.moving ? "bg-emerald-500" : "bg-zinc-400"}`} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{p.title}</span>
-                <span className={`block truncate text-xs ${active === p.id ? "text-white/70" : "text-zinc-500"}`}>
-                  {alarmAt(p) ? <span className={active === p.id ? "text-rose-300" : "font-medium text-rose-600"}>⚠ тривога · </span> : null}
-                  {p.driver ?? "—"}
-                </span>
-              </span>
-              <span className={`shrink-0 text-right text-xs ${active === p.id ? "text-white/80" : "text-zinc-500"}`}>
-                <span className="block">{p.moving ? `${p.speed ? Math.round(p.speed) : "—"} км/г` : `стоїть${p.stopSec ? ` ${dur(p.stopSec)}` : ""}`}</span>
-                <span className="block">
-                  {p.fuel != null && `⛽ ${fmt(p.fuel)} л`}
-                  {p.fuel != null && p.power != null && " · "}
-                  {p.power != null && <span className={active === p.id ? "" : powerTone(p.power)}>{fmt(p.power, 1)} В</span>}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {byFuel.length > 1 && (
+        <section className="tile p-4 sm:p-5">
+          <div className="mb-4 flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold">Пальне по фурах</h2>
+            <span className="text-xs text-zinc-500">
+              літрів зараз · червоним — менше 20% бака
+            </span>
+          </div>
+          <div className="flex h-48 items-end gap-2 sm:gap-3">
+            {byFuel.map((p) => {
+              const share = p.fuelCap ? (p.fuel ?? 0) / p.fuelCap : null;
+              const low = share != null && share < 0.2;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => focus(p)}
+                  title={`${p.title}: ${fmt(p.fuel)} л`}
+                  className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+                >
+                  <span className="num text-[11px] text-zinc-500 sm:text-xs">
+                    {fmt(p.fuel)}
+                  </span>
+                  <span
+                    className={`w-full max-w-12 rounded-xl transition group-hover:opacity-80 ${low ? "bg-rose-500" : active === p.id ? "bg-zinc-900" : "bg-zinc-300"}`}
+                    style={{
+                      height: `${Math.max(4, ((p.fuel ?? 0) / fuelMax) * 100)}%`,
+                    }}
+                  />
+                  <span className="text-[11px] font-medium text-zinc-600">
+                    {p.title.match(/\d{4}/)?.[0] ?? p.title.slice(0, 5)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

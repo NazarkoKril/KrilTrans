@@ -82,10 +82,32 @@ export function SideNav() {
   );
 }
 
+/** Верхнє меню на комп'ютері: білі «таблетки», активний пункт — чорний. */
+export function TopNav() {
+  const { path, click } = useNavPath();
+  return (
+    <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto rounded-full bg-white p-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.04]">
+      {NAV.map((item) => (
+        <NavLink
+          key={item.href}
+          href={item.href}
+          onClick={click}
+          className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap ${
+            isActive(path, item.href) ? "bg-zinc-900 text-white shadow-sm" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
+          {item.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export function BottomNav() {
   const { path, click } = useNavPath();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-black/[0.05] bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
       {MOBILE.map((href) => NAV.find((n) => n.href === href)!).map((item) =>
         item.href === "/gps" ? (
           <NavLink key={item.href} href={item.href} onClick={click} className="flex flex-col items-center gap-0.5 pb-2 text-[11px] font-semibold text-zinc-900">
@@ -129,7 +151,7 @@ export function MobileExtraNav() {
           href={item.href}
           onClick={click}
           className={`flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[12px] font-medium leading-none ${
-            isActive(path, item.href) ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 shadow-sm ring-1 ring-zinc-200/70"
+            isActive(path, item.href) ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.04]"
           }`}
         >
           <Icon d={item.icon} />
