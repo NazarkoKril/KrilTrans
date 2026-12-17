@@ -158,6 +158,7 @@ export function GpsMap() {
         )}
       </div>
       <ul className="space-y-1.5 lg:max-h-[70vh] lg:overflow-y-auto">
+        {data?.ok && pts.length === 0 && <li className="rounded-xl bg-white p-4 text-sm text-zinc-500 ring-1 ring-zinc-200">FreeTrack не повернув жодної машини.</li>}
         {pts.map((p) => (
           <li key={p.id}>
             <button onClick={() => focus(p)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 transition ${active === p.id ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white ring-zinc-200 hover:ring-zinc-300"}`}>
