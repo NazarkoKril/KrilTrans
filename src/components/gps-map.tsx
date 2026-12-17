@@ -32,7 +32,7 @@ const powerTone = (v: number | null) => (v == null ? "" : v < 23 ? "text-rose-60
 
 type Resp = { ok: boolean; demo?: boolean; at?: string; points?: GpsPoint[]; error?: string };
 
-/** Карта з фурами: дані з FreeTrack через наш сервер, оновлення кожні 30 секунд. */
+/** Карта з фурами: дані з FreeTrack через наш сервер, оновлення кожні 20 секунд. */
 export function GpsMap() {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LMap | null>(null);
@@ -52,7 +52,7 @@ export function GpsMap() {
       }
     };
     load();
-    const t = setInterval(load, 30_000);
+    const t = setInterval(load, 20_000);
     return () => {
       stop = true;
       clearInterval(t);

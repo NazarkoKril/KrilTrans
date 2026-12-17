@@ -6,7 +6,7 @@ import { GPS_SOURCES as SOURCES } from "@/lib/gps-sources";
 export default function GpsPage() {
   return (
     <>
-      <PageHeader title="GPS" subtitle="Де зараз фури: дані з FreeTrack, оновлюються кожні 30 секунд." />
+      <PageHeader title="GPS" subtitle="Де зараз фури: дані з FreeTrack, оновлюються кожні 20 секунд." />
 
       <div className="mb-6">
         <GpsMap />

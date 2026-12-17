@@ -195,9 +195,9 @@ async function readSocket(url: string, token: string, companyId: number | null, 
 
 const g = globalThis as unknown as { __ktFt?: { at: number; units: FtUnit[] } };
 
-/** Останні позиції всіх машин з FreeTrack. Кешується на 30 секунд, щоб не смикати їхній сервер. */
+/** Останні позиції всіх машин з FreeTrack. Кешується на 15 секунд, щоб не смикати їхній сервер. */
 export async function freetrackUnits(): Promise<FtUnit[]> {
-  if (g.__ktFt && Date.now() - g.__ktFt.at < 30_000) return g.__ktFt.units;
+  if (g.__ktFt && Date.now() - g.__ktFt.at < 15_000) return g.__ktFt.units;
   const s = await freetrackLogin();
   const html = await (await s.get("/")).text();
   const pd = pageData(html);
