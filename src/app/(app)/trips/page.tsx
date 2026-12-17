@@ -13,8 +13,6 @@ const STATUS: Record<TripStatus, { label: string; tone: string }> = {
   paid: { label: "Оплачено", tone: "bg-emerald-100 text-emerald-800" },
 };
 
-const EU_DOCS = ["Дозвіл CEMT", "Разовий дозвіл (країна)", "Зелена карта", "Картка водія для тахографа", "Біометричний паспорт", "Віза / дозвіл на роботу", "Посвідчення про відрядження / A1"];
-
 /** Європа: рейси з CMR, фрахт у євро, дозволи. Поки на паузі, але все готово до першого рейсу. */
 export default async function TripsPage() {
   const d = await loadAll();
@@ -108,7 +106,6 @@ export default async function TripsPage() {
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-xs text-zinc-500">Документи для Європи вже є у списках типів: {EU_DOCS.join(", ")}. Нагадування працюють так само, як для інших документів.</p>
           </Card>
         </div>
       </div>

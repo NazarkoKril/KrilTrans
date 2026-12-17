@@ -3,6 +3,7 @@ import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
 import { freetrackConfigured, freetrackSnapshotFast, plateDigits, type FtAlarm, type FtUnit } from "@/lib/integrations/freetrack";
 import { vehicleName } from "@/lib/domain";
+import { wialonConfigured, wialonUnits } from "@/lib/integrations/wialon";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -41,25 +42,32 @@ function demoUnits(plates: string[]): FtUnit[] {
 export async function GET() {
   await requireAdmin();
   const d = await loadAll();
-  const demo = !freetrackConfigured();
-  let units: FtUnit[];
+  const ft = freetrackConfigured();
+  const wl = wialonConfigured();
+  const demo = !ft && !wl;
+  let units: FtUnit[] = [];
   let alarms: FtAlarm[] | null = null;
   let at = new Date().toISOString();
-  try {
-    if (demo) {
-      units = demoUnits(d.vehicles.map((v) => v.plate));
-      alarms = [
-        { oblast: "Харківська область", raion: null, hromada: null, alerts: [{ type: "AIR", level: "Red" }] },
-        { oblast: "Дніпропетровська область", raion: null, hromada: null, alerts: [{ type: "AIR", level: "Yellow" }] },
-      ];
-    } else {
-      const { snap, refresh } = await freetrackSnapshotFast();
-      ({ units, alarms } = snap);
-      at = new Date(snap.at).toISOString();
-      if (refresh) after(() => refresh);
-    }
-  } catch (e) {
-    return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+  const errors: string[] = [];
+  if (demo) {
+    units = demoUnits(d.vehicles.map((v) => v.plate));
+    alarms = [
+      { oblast: "Харківська область", raion: null, hromada: null, alerts: [{ type: "AIR", level: "Red" }] },
+      { oblast: "Дніпропетровська область", raion: null, hromada: null, alerts: [{ type: "AIR", level: "Yellow" }] },
+    ];
+  } else {
+    // FreeTrack і Wialon тягнемо одночасно; якщо один не відповів — показуємо інший.
+    const [a, b] = await Promise.allSettled([ft ? freetrackSnapshotFast() : null, wl ? wialonUnits() : null]);
+    if (a.status === "fulfilled" && a.value) {
+      units.push(...a.value.snap.units);
+      alarms = a.value.snap.alarms;
+      at = new Date(a.value.snap.at).toISOString();
+      const r = a.value.refresh;
+      if (r) after(() => r);
+    } else if (a.status === "rejected") errors.push(a.reason instanceof Error ? a.reason.message : String(a.reason));
+    if (b.status === "fulfilled" && b.value) units.push(...b.value);
+    else if (b.status === "rejected") errors.push(b.reason instanceof Error ? b.reason.message : String(b.reason));
+    if (!units.length && errors.length) return NextResponse.json({ ok: false, error: errors.join(" · ") }, { status: 502 });
   }
   const byDigits = new Map(d.vehicles.map((v) => [plateDigits(v.plate), v]));
   const points: GpsPoint[] = units.map((u) => {
@@ -67,5 +75,5 @@ export async function GET() {
     const dr = v ? d.driverById.get(v.current_driver_id ?? "") : undefined;
     return { ...u, vehicleId: v?.id ?? null, title: v ? vehicleName(v) : u.name, driver: dr?.full_name ?? null };
   });
-  return NextResponse.json({ ok: true, demo, at, points, alarms });
+  return NextResponse.json({ ok: true, demo, at, points, alarms, warning: errors.join(" · ") || undefined });
 }

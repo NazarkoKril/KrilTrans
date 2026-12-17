@@ -107,7 +107,7 @@ export function TopNav() {
 export function BottomNav() {
   const { path, click } = useNavPath();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-black/[0.05] bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+    <nav className="vt-bottom fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-black/[0.05] bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
       {MOBILE.map((href) => NAV.find((n) => n.href === href)!).map((item) =>
         item.href === "/gps" ? (
           <NavLink key={item.href} href={item.href} onClick={click} className="flex flex-col items-center gap-0.5 pb-2 text-[11px] font-semibold text-zinc-900">

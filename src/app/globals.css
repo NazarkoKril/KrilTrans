@@ -66,23 +66,43 @@ html {
 ::view-transition {
   pointer-events: none;
 }
+/* Шапка, нижнє меню й кнопка «+» не блимають при переході — міняється лише вміст сторінки. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 160ms;
+  animation: none;
+}
+.vt-header { view-transition-name: site-header; }
+.vt-bottom { view-transition-name: bottom-nav; }
+.vt-fab { view-transition-name: quick-fab; }
+::view-transition-group(site-header),
+::view-transition-group(bottom-nav),
+::view-transition-group(quick-fab),
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-old(bottom-nav),
+::view-transition-new(bottom-nav),
+::view-transition-old(quick-fab),
+::view-transition-new(quick-fab) {
+  animation: none;
+}
+::view-transition-old(site-header),
+::view-transition-old(bottom-nav),
+::view-transition-old(quick-fab) {
+  display: none;
 }
 ::view-transition-group(page) {
   animation-duration: 260ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 ::view-transition-old(page) {
-  animation: 140ms ease-out both kt-fade-out;
+  animation: 90ms ease-out both kt-fade-out;
 }
 ::view-transition-new(page) {
   animation: 200ms ease-out both kt-fade-in;
 }
 ::view-transition-old(.page-swap),
 ::view-transition-old(.page-out) {
-  animation: 140ms ease-out both kt-fade-out;
+  animation: 90ms ease-out both kt-fade-out;
 }
 ::view-transition-new(.page-swap),
 ::view-transition-new(.page-in) {

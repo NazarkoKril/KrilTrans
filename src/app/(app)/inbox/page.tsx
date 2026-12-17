@@ -248,17 +248,17 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     <>
       <PageHeader
         title="Вхідні"
-        subtitle="Листи з пошти. Акти розносяться по фурах самі, чеки й таблиці читає ШІ: якщо в документі є номер машини, витрата записується до неї одразу. Решту рознесіть тут."
+        subtitle="Листи з пошти. Те, що програма не рознесла по фурах сама, рознесіть тут."
       />
       {!aiConfigured() && d.mode !== "demo" && (
         <p className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
-          ШІ ще не підключено: листи з чеками з&apos;являються тут, але суму й машину треба вписати вручну. Як підключити — у README, розділ «ШІ для листів».
+          Листи з чеками з&apos;являються тут, але суму й машину поки треба вписати вручну.
         </p>
       )}
       <details id="upload" className="tile mb-6 scroll-mt-24 p-4 sm:p-5" open={review.length === 0}>
         <summary className="cursor-pointer text-base font-semibold">＋ Завантажити рахунок чи чек вручну</summary>
         <p className="mt-1 mb-3 text-xs text-zinc-500">
-          PDF, фото чи Excel. Якщо підключено ШІ, він сам розбере позиції по машинах. Якщо ні, вкажіть машину й суму, а великий рахунок потім розділіть по позиціях кнопкою ÷.
+          PDF, фото чи Excel. Вкажіть машину й суму, а великий рахунок потім розділіть по позиціях кнопкою ÷.
         </p>
         <form action={uploadToInbox} className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">

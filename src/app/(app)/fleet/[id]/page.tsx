@@ -525,7 +525,6 @@ function RepairsCard({ v, d, q }: { v: Vehicle; d: AppData; q: string }) {
           })}
         </ul>
       )}
-      <p className="mt-3 text-xs text-zinc-500">Наряди з Carbook підтягнуться сюди автоматично після підключення: кожна робота і запчастина окремим рядком.</p>
     </Card>
   );
 }

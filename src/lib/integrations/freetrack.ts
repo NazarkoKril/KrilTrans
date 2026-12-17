@@ -100,6 +100,8 @@ export type FtUnit = {
   odometer: number | null;
   rpm: number | null;
   satellites: number | null;
+  /** Звідки дані: FreeTrack чи Wialon. */
+  source?: "freetrack" | "wialon";
 };
 
 /** Час від FreeTrack (unix-секунди або рядок) → «17.12 15:02» за Києвом. */
@@ -316,7 +318,8 @@ export async function freetrackSnapshot(): Promise<{ units: FtUnit[]; alarms: Ft
         odometer: num(inf.odometer),
         rpm: num(inf.rpm),
         satellites: num(inf.gps?.satellite),
-      } satisfies FtUnit;
+        source: "freetrack" as const,
+      } as FtUnit;
     })
     .filter((u): u is FtUnit => u !== null);
   g.__ktFt = { at: Date.now(), units, alarms: data.alarms };

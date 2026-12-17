@@ -63,6 +63,7 @@ type Resp = {
   points?: GpsPoint[];
   alarms?: Alarm[] | null;
   error?: string;
+  warning?: string;
 };
 type DayResp = { ok: boolean; demo?: boolean; day?: FtDay; error?: string };
 
@@ -304,7 +305,7 @@ export function GpsMap() {
   const cached = useSyncExternalStore(gpsCache.subscribe, gpsCache.get, () => null);
   // Поки свіжі дані їдуть — показуємо останні збережені, щоб екран не був порожнім.
   const data: Resp | null = fresh?.ok ? fresh : (cached ?? fresh);
-  const failed = fresh && !fresh.ok ? fresh.error : null;
+  const failed = fresh && !fresh.ok ? fresh.error : (fresh?.warning ?? null);
   const fromCache = !fresh?.ok && Boolean(cached);
   const markers = useRef(new Map<number, import("leaflet").Marker>());
   const [active, setActive] = useState<number | null>(null);
@@ -682,7 +683,7 @@ export function GpsMap() {
                         ⚠ тривога ·{" "}
                       </span>
                     ) : null}
-                    {p.driver ?? "—"}
+                    {p.source === "wialon" ? "Wialon · " : ""}{p.driver ?? "—"}
                   </span>
                 </span>
                 <span

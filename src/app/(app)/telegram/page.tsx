@@ -44,7 +44,7 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
 
   return (
     <>
-      <PageHeader title="Telegram-бот" subtitle="Водії надсилають витрати, проблеми й км, адміни затверджують одною кнопкою. Усе те саме, що в програмі." />
+      <PageHeader title="Telegram-бот" subtitle="Водії надсилають витрати, проблеми й кілометри, ви затверджуєте одною кнопкою." />
       {err && <p className="mb-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-800">{err}</p>}
       {sp.connected && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">✓ Бот під’єднано. Напишіть йому /start.</p>}
 

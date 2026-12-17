@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/session";
+import { WIALON_ID_BASE } from "@/lib/integrations/wialon";
 import { freetrackConfigured, freetrackDay, kyivToday, type FtDay } from "@/lib/integrations/freetrack";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ ok: false, error: "Немає id машини" }, { status: 400 });
   const date = req.nextUrl.searchParams.get("date") ?? kyivToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > kyivToday()) return NextResponse.json({ ok: false, error: "Невірна дата" }, { status: 400 });
+  if (id >= WIALON_ID_BASE) return NextResponse.json({ ok: false, error: "Звіт за день поки є лише для фур з FreeTrack." });
   if (!freetrackConfigured()) return NextResponse.json({ ok: true, demo: true, day: { ...DEMO, date } });
   try {
     return NextResponse.json({ ok: true, day: await freetrackDay(id, date) });

@@ -58,7 +58,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           Демо-режим: дані вигадані, зміни зникнуть після перезапуску. Інструкція з підключення бази — у README.
         </div>
       )}
-      <header className="z-10 space-y-2.5 bg-[color-mix(in_oklab,var(--paper)_82%,transparent)] px-4 py-3 backdrop-blur-xl lg:sticky lg:top-0 lg:space-y-3 lg:px-8 lg:pt-4">
+      <header className="vt-header z-10 space-y-2.5 bg-[color-mix(in_oklab,var(--paper)_82%,transparent)] px-4 py-3 backdrop-blur-xl lg:sticky lg:top-0 lg:space-y-3 lg:px-8 lg:pt-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <Link href="/" className="order-1" aria-label="KrilTrans — на головну">
             <span className="lg:hidden"><Wordmark className="h-5 w-auto" /></span>
@@ -97,7 +97,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <Link
         href="/quick"
         title="Швидко внести: витрата, пробіг, фото"
-        className="fixed right-4 bottom-20 z-30 flex size-14 items-center justify-center rounded-full bg-zinc-900 text-3xl leading-none text-white shadow-lg shadow-zinc-900/30 transition active:scale-95 lg:right-8 lg:bottom-8"
+        className="vt-fab fixed right-4 bottom-20 z-30 flex size-14 items-center justify-center rounded-full bg-zinc-900 text-3xl leading-none text-white shadow-lg shadow-zinc-900/30 transition active:scale-95 lg:right-8 lg:bottom-8"
       >
         ＋
       </Link>
