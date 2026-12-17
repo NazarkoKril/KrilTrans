@@ -3,10 +3,8 @@ import { Crew, Plate, VehicleArt } from "@/components/vehicle";
 import { loadAll } from "@/lib/data";
 import { VEHICLE_STATUS } from "@/lib/labels";
 
-const SOURCES: Record<string, { name: string; url: string; tone: string }> = {
-  freetrack: { name: "FreeTrack", url: "https://gps.freetrack.ua", tone: "bg-sky-100 text-sky-800" },
-  wialon: { name: "Wialon", url: "https://hosting.wialon.com", tone: "bg-violet-100 text-violet-800" },
-};
+import Link from "next/link";
+import { GPS_SOURCES as SOURCES } from "@/lib/gps-sources";
 
 /**
  * GPS: поки що каркас. Показує, яка фура в якому GPS-сервісі, і дає швидкі посилання.
@@ -24,6 +22,21 @@ export default async function GpsPage() {
         title="GPS"
         subtitle="Де які фури відстежуються. Живі координати й карта з'являться на наступному етапі."
       />
+
+      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+        {Object.entries(SOURCES).map(([id, s]) => (
+          <Link key={id} href={`/live/${id}`} className="flex items-center gap-3 rounded-2xl bg-zinc-900 p-4 text-white shadow-lg transition active:scale-[0.98]">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15">
+              <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-semibold">Відкрити {s.name}</span>
+              <span className="block text-sm text-white/60">на весь екран, у програмі</span>
+            </span>
+            <span className="text-2xl">→</span>
+          </Link>
+        ))}
+      </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Фур усього" value={trucks.length} />
