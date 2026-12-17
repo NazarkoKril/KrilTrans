@@ -16,15 +16,25 @@ export async function GET() {
     const html = await home.text();
     const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]).filter((u) => u.includes("freetrack") || u.startsWith("/"));
     const inline = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+    // Код самого FreeTrack (а не бібліотек): усі /build/assets/*.js зі сторінки, рекурсивно через імпорти.
+    const assets = new Set([...html.matchAll(/\/build\/assets\/[\w.\-]+\.js/g)].map((m) => m[0]));
     let code = inline;
-    for (const u of scripts.slice(0, 12)) code += "\n" + (await (await s.get(u)).text());
+    const seen = new Set<string>();
+    for (let round = 0; round < 3; round++) {
+      for (const u of [...assets].filter((u) => !seen.has(u)).slice(0, 80)) {
+        seen.add(u);
+        const t = await (await s.get(u)).text();
+        code += "\n" + t;
+        for (const m of t.matchAll(/["'`(./]*([\w.\-]+\.js)["'`)]/g)) if (/-[\w]{6,}\.js$/.test(m[1])) assets.add(`/build/assets/${m[1]}`);
+      }
+    }
     const paths = new Set<string>();
-    for (const m of code.matchAll(/["'`](\/(?:api|ajax|map|monitor|objects?|units?|devices?|tracks?|positions?|online|data|vehicles?|cars?|get)[\w\-/.]*)["'`]/gi)) paths.add(m[1]);
+    for (const m of code.matchAll(/["'`](\/[a-z][\w\-]*(?:\/[\w\-{}$]+)*)["'`]/gi)) if (!/^\/(build|js-libs|vendor|img|images|css|fonts?)\b/.test(m[1])) paths.add(m[1]);
     for (const m of code.matchAll(/https:\/\/gps\.freetrack\.ua(\/[\w\-/.]+)/g)) paths.add(m[1]);
     const shape = (v: unknown, d = 0): unknown =>
       d > 3 ? typeof v : Array.isArray(v) ? [v.length, v.length ? shape(v[0], d + 1) : null] : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).slice(0, 40).map(([k, x]) => [k, shape(x, d + 1)])) : typeof v;
     const probes: Record<string, unknown> = {};
-    for (const p of [...paths].filter((p) => !/\.(js|css|png|svg|jpg|woff2?)$/.test(p)).slice(0, 25)) {
+    for (const p of [...paths].filter((p) => !/\.(js|css|png|svg|jpg|woff2?)$/.test(p)).filter((p) => /device|object|unit|position|online|monitor|data|track|car|vehicle|last|state|list/i.test(p)).slice(0, 30)) {
       try {
         const r = await s.get(p, { headers: { accept: "application/json", "x-requested-with": "XMLHttpRequest" } });
         const t = await r.text();
@@ -38,8 +48,9 @@ export async function GET() {
       landed: home.url,
       title: html.match(/<title>([^<]*)/)?.[1],
       links: [...new Set([...html.matchAll(/href="https:\/\/gps\.freetrack\.ua(\/[^"#?]*)/g)].map((m) => m[1]))].slice(0, 60),
-      scripts,
-      paths: [...paths],
+      scripts: [...seen],
+      paths: [...paths].sort(),
+      snippets: [...code.matchAll(/(?:url\s*:|fetch\(|\.(?:get|post)\()\s*[`'"][^`'"]{2,80}[`'"]/g)].map((m) => m[0]).slice(0, 120),
       probes,
     });
   } catch (e) {
