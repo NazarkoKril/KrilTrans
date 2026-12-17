@@ -102,6 +102,17 @@ export type FtUnit = {
   satellites: number | null;
 };
 
+/** Час від FreeTrack (unix-секунди або рядок) → «17.12 15:02» за Києвом. */
+function when(v: unknown): string | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  if (Number.isFinite(n) && n > 1e9) {
+    const d = new Date(n < 1e12 ? n * 1000 : n);
+    return d.toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+  }
+  return String(v);
+}
+
 const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 const pick = (row: Record<string, unknown> | undefined, re: RegExp) => {
   if (!row) return undefined;
@@ -278,7 +289,7 @@ export async function freetrackSnapshot(): Promise<{ units: FtUnit[]; alarms: Ft
         moving: motion != null ? motion >= 2 : Boolean(m.move ?? mvRow),
         speed,
         ignition: ig == null || ig === "" ? null : Boolean(Number(ig)),
-        updated: inf.dataState?.lastDataTransferDate ?? (pick(r, /^(date|time|lastDate|last_update)$/i) as string | undefined) ?? null,
+        updated: when(inf.dataState?.lastDataTransferDate ?? pick(r, /^(date|time|lastDate|last_update)$/i)),
         motion,
         stopSec: num(mv?.stopDuration),
         fuel: fuel != null && fuel > 0 ? Math.round(fuel * 10) / 10 : null,
@@ -303,12 +314,16 @@ export function plateDigits(s: string | null | undefined) {
 // ---------- звіт за день (як «Звіти» у FreeTrack: стоянки + пальне) ----------
 
 export type FtDay = {
-  /** Пари «назва — значення» так, як їх показує FreeTrack (для відладки й того, що ми не розпізнали). */
+  date: string;
+  /** Пари «назва — значення» так, як їх показує FreeTrack. */
   raw: [string, string][];
+  /** Коли нічого не розпізнали: стислий вигляд відповіді FreeTrack, щоб полагодити розбір. */
+  debug?: string;
   distance: string | null;
   moving: string | null;
   parking: string | null;
   stops: string | null;
+  totalTime: string | null;
   fuelStart: string | null;
   refueled: string | null;
   drained: string | null;
@@ -317,87 +332,130 @@ export type FtDay = {
   consumption: string | null;
 };
 
-const DAY_FIELDS: [keyof Omit<FtDay, "raw">, RegExp][] = [
+type DayKey = Exclude<keyof FtDay, "raw" | "debug" | "date">;
+const DAY_FIELDS: [DayKey, RegExp][] = [
   ["distance", /^(відстань|distance|расстояние|пробіг|пробег)/i],
-  ["moving", /^(рухався|рух|moving|движение|двигался|в русі)/i],
+  ["moving", /^(рухався|в русі|moving|движение|двигался)/i],
   ["parking", /^(стояв|стоянк|parking|стоял|stopped)/i],
-  ["stops", /^(кількість зупинок|number of stops|stops|количество остановок)/i],
-  ["fuelStart", /(на початку|at (the )?start|в начале|начальн)/i],
-  ["refueled", /^(заправлено|refuel|заправка|заправлен)/i],
-  ["drained", /^(злито|drain|слито|злив)/i],
-  ["fuelEnd", /(в кінці|at (the )?end|в конце|кінцев)/i],
+  ["stops", /(кількість зупинок|number of stops|количество остановок)/i],
+  ["totalTime", /^(загальний час|total time|общее время)/i],
+  ["fuelStart", /(на початку|at (the )?(start|beginning)|в начале)/i],
+  ["refueled", /^(заправлено|refuel|заправлен)/i],
+  ["drained", /^(злито|drain|слито)/i],
+  ["fuelEnd", /(в кінці|at (the )?end|в конце)/i],
   ["used", /^(використано|used|израсходовано|использовано|витрачено)/i],
   ["consumption", /^(витрати|витрата|consumption|расход)/i],
 ];
 
-const clean = (h: string) =>
-  h
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<[^>]+>/g, " ")
+const decode = (t: string) =>
+  t
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
-    .replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)))
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
 
-/** Витягнути пари «назва — значення» з HTML звіту FreeTrack. */
+/** Розбити HTML на шматки тексту (кожен тег — межа). */
+function chunks(html: string) {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .split(/<[^>]+>/)
+    .map((t) => decode(t).replace(/\s+/g, " ").trim())
+    .filter((t) => t && t !== "+");
+}
+
+/** Пари «назва — значення» зі звіту: після назви беремо наступний шматок, у якому є цифра. */
 export function parseReportHtml(html: string): [string, string][] {
+  const c = chunks(html);
   const out: [string, string][] = [];
-  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
-    const cells = (tr.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) ?? []).map(clean).filter((c) => c && c !== "+");
-    if (cells.length >= 2) out.push([cells[0].replace(/\s*\+$/, ""), cells.slice(1).join(" ")]);
+  for (let i = 0; i < c.length; i++) {
+    const label = c[i].replace(/[:\s+]+$/, "");
+    if (/\d/.test(label) || label.length > 40 || !DAY_FIELDS.some(([, re]) => re.test(label))) continue;
+    const vals: string[] = [];
+    for (let j = i + 1; j < Math.min(c.length, i + 5); j++) {
+      if (DAY_FIELDS.some(([, re]) => re.test(c[j])) && !/\d/.test(c[j])) break;
+      if (/\d/.test(c[j])) {
+        vals.push(c[j]);
+        // «Витрати» мають два значення (л/100 км і л/год).
+        if (!/\(l\/|л\//i.test(c[j]) || vals.length > 1) break;
+      }
+    }
+    if (vals.length) out.push([label, vals.join(" ")]);
   }
   return out;
 }
 
-function findReportHtml(x: unknown, depth = 0): string[] {
-  if (depth > 12 || x == null) return [];
-  if (typeof x === "string") return /<t[dr][\s>]/i.test(x) ? [x] : [];
-  if (Array.isArray(x)) return x.flatMap((v) => findReportHtml(v, depth + 1));
-  if (typeof x === "object") return Object.entries(x as Record<string, unknown>).flatMap(([k, v]) => (k === "chartData" ? [] : findReportHtml(v, depth + 1)));
+function htmlStrings(x: unknown, depth = 0): string[] {
+  if (depth > 14 || x == null) return [];
+  if (typeof x === "string") return /<[a-z][^>]*>/i.test(x) && x.length > 80 ? [x] : [];
+  if (Array.isArray(x)) return x.flatMap((v) => htmlStrings(v, depth + 1));
+  if (typeof x === "object") return Object.entries(x as Record<string, unknown>).flatMap(([k, v]) => (k === "chartData" ? [] : htmlStrings(v, depth + 1)));
   return [];
 }
 
-/** Звіт за сьогодні по одній машині: пробіг, рух/стоянки, пальне. Кеш 3 хвилини. */
-export async function freetrackDay(deviceId: number): Promise<FtDay> {
-  const key = String(deviceId);
+/** Стислий опис структури відповіді (ключі й початки рядків) — лише для адміна, щоб полагодити розбір. */
+function shape(x: unknown, depth = 0): string {
+  if (depth > 5) return "…";
+  if (x == null) return "null";
+  if (typeof x === "string") return JSON.stringify(x.length > 120 ? x.slice(0, 120) + "…" : x);
+  if (typeof x !== "object") return String(x);
+  if (Array.isArray(x)) return `[${x.length}: ${x.slice(0, 2).map((v) => shape(v, depth + 1)).join(", ")}]`;
+  return `{${Object.entries(x as Record<string, unknown>)
+    .slice(0, 15)
+    .map(([k, v]) => `${k}: ${k === "chartData" ? "…" : shape(v, depth + 1)}`)
+    .join(", ")}}`;
+}
+
+/** Межі доби за Києвом у unix-секундах. */
+function kyivDay(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  const noonUtc = new Date(Date.UTC(y, m - 1, d, 12));
+  const kyivNoon = new Date(noonUtc.toLocaleString("en-US", { timeZone: "Europe/Kyiv" }));
+  const utcNoon = new Date(noonUtc.toLocaleString("en-US", { timeZone: "UTC" }));
+  const offsetMs = kyivNoon.getTime() - utcNoon.getTime();
+  const from = Math.floor((Date.UTC(y, m - 1, d) - offsetMs) / 1000);
+  return { from, to: from + 86399 };
+}
+
+export const kyivToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" });
+
+/** Звіт за день по одній машині: пробіг, рух/стоянки, пальне. Сьогоднішній кешується на 3 хв, минулі — на годину. */
+export async function freetrackDay(deviceId: number, date = kyivToday()): Promise<FtDay> {
+  const key = `${deviceId}:${date}`;
   g.__ktDay ??= new Map();
   const hit = g.__ktDay.get(key);
-  if (hit && Date.now() - hit.at < 180_000) return hit.day;
+  const ttl = date === kyivToday() ? 180_000 : 3_600_000;
+  if (hit && Date.now() - hit.at < ttl) return hit.day;
 
   const s = await freetrackLogin();
   const html = await (await s.get("/")).text();
-  const csrf = html.match(/name="csrf-token"\s+content="([^"]+)"/)?.[1];
+  const csrf = html.match(/name="csrf-token"\s+content="([^"]+)"/)?.[1] ?? html.match(/content="([^"]+)"\s+name="csrf-token"/)?.[1];
   if (!csrf) throw new Error("FreeTrack: не знайшов токен сторінки");
-  // Початок доби за Києвом.
-  const now = new Date();
-  const kyiv = new Date(now.toLocaleString("en-US", { timeZone: "Europe/Kyiv" }));
-  const offsetMs = kyiv.getTime() - new Date(now.toLocaleString("en-US", { timeZone: "UTC" })).getTime();
-  const startLocal = new Date(Date.UTC(kyiv.getFullYear(), kyiv.getMonth(), kyiv.getDate()));
-  const dateFrom = Math.floor((startLocal.getTime() - offsetMs) / 1000);
-  const dateTo = dateFrom + 86399;
-  const requestData = { dateFrom, dateTo, id: deviceId, groupByParking: true, "report-info2": "on", "report-info12": "on" };
+  const { from, to } = kyivDay(date);
+  const requestData = { dateFrom: from, dateTo: to, id: deviceId, groupByParking: true, "report-info2": "on", "report-info12": "on" };
   const body = new URLSearchParams({ component: "GraphicalReport/Tab", method: "runGraphicalReport", requestData: JSON.stringify(requestData), timeZone: "Europe/Kyiv" });
   const res = await s.get("/backend-dispatcher", {
     method: "POST",
     body,
-    headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8", "x-csrf-token": csrf, "x-requested-with": "XMLHttpRequest", accept: "application/json" },
+    headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8", "x-csrf-token": csrf, "x-requested-with": "XMLHttpRequest", accept: "application/json, text/javascript, */*; q=0.01", origin: BASE },
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`FreeTrack: звіт не вдався (${res.status})`);
+  if (!res.ok) throw new Error(`FreeTrack: звіт не вдався (${res.status}) ${text.slice(0, 200)}`);
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error("FreeTrack: звіт прийшов не у форматі даних");
+    throw new Error(`FreeTrack: звіт прийшов не у форматі даних: ${text.slice(0, 200)}`);
   }
-  const raw = findReportHtml(json).flatMap(parseReportHtml);
-  const day = { raw } as FtDay;
+  const raw = htmlStrings(json).flatMap(parseReportHtml);
+  const day = { date, raw } as FtDay;
   for (const [k] of DAY_FIELDS) day[k] = null;
   for (const [label, value] of raw) {
     const f = DAY_FIELDS.find(([k, re]) => day[k] == null && re.test(label));
     if (f) day[f[0]] = value;
   }
-  g.__ktDay.set(key, { at: Date.now(), day });
+  if (!raw.length) day.debug = shape(json).slice(0, 3000);
+  else g.__ktDay.set(key, { at: Date.now(), day });
   return day;
 }

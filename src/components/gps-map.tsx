@@ -71,52 +71,85 @@ const alarmPref = {
   },
 };
 
-/** Звіт за сьогодні по вибраній фурі. */
+const kyivDate = (offsetDays = 0) => new Date(Date.now() - offsetDays * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" });
+
+/** Звіт за день по вибраній фурі: сьогодні, вчора або будь-яка дата. */
 function DayReport({ id }: { id: number }) {
-  const [r, setR] = useState<{ id: number; resp: DayResp } | null>(null);
+  const today = kyivDate();
+  const [date, setDate] = useState(today);
+  const [r, setR] = useState<{ key: string; resp: DayResp } | null>(null);
+  const key = `${id}:${date}`;
   useEffect(() => {
     let stop = false;
-    fetch(`/api/gps/day?id=${id}`, { cache: "no-store" })
+    fetch(`/api/gps/day?id=${id}&date=${date}`, { cache: "no-store" })
       .then((x) => x.json() as Promise<DayResp>)
       .catch(() => ({ ok: false, error: "Немає зв'язку з сервером" }))
-      .then((resp) => !stop && setR({ id, resp }));
+      .then((resp) => !stop && setR({ key: `${id}:${date}`, resp }));
     return () => {
       stop = true;
     };
-  }, [id]);
-  if (!r || r.id !== id) return <div className="mt-3 text-xs text-zinc-500">Рахую звіт за сьогодні…</div>;
-  const { resp } = r;
-  if (!resp.ok || !resp.day) return <div className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-800">Звіт за сьогодні: {resp.error}</div>;
-  const d = resp.day;
-  const known = [d.distance, d.moving, d.fuelStart, d.used].some(Boolean);
-  if (!known)
-    return (
-      <div className="mt-3 text-xs text-zinc-500">
-        Звіт за сьогодні: FreeTrack не дав даних.
-        {d.raw.length > 0 && <div className="mt-1">{d.raw.slice(0, 12).map(([k, v]) => `${k}: ${v}`).join(" · ")}</div>}
-      </div>
-    );
-  const per100 = n1(d.consumption);
-  const drained = n1(d.drained);
+  }, [id, date]);
+
+  const yesterday = kyivDate(1);
+  const chip = (d: string, label: string) => (
+    <button onClick={() => setDate(d)} className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${date === d ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"}`}>
+      {label}
+    </button>
+  );
+  const head = (
+    <div className="mb-2 flex flex-wrap items-center gap-1.5">
+      {chip(today, "Сьогодні")}
+      {chip(yesterday, "Вчора")}
+      <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700" />
+    </div>
+  );
+
+  let body: React.ReactNode;
+  if (!r || r.key !== key) body = <div className="text-xs text-zinc-500">Рахую звіт…</div>;
+  else if (!r.resp.ok || !r.resp.day) body = <div className="rounded-lg bg-rose-50 p-2 text-xs break-words text-rose-800">{r.resp.error}</div>;
+  else {
+    const d = r.resp.day;
+    if (![d.distance, d.moving, d.fuelStart, d.used].some(Boolean))
+      body = (
+        <div className="text-xs text-zinc-500">
+          FreeTrack не дав звіту за цей день.
+          {d.raw.length > 0 && <div className="mt-1">{d.raw.slice(0, 12).map(([k, v]) => `${k}: ${v}`).join(" · ")}</div>}
+          {d.debug && (
+            <details className="mt-1">
+              <summary className="cursor-pointer">Технічні подробиці (для виправлення)</summary>
+              <pre className="mt-1 max-h-40 overflow-auto rounded bg-zinc-50 p-2 text-[10px] whitespace-pre-wrap">{d.debug}</pre>
+            </details>
+          )}
+        </div>
+      );
+    else {
+      const per100 = n1(d.consumption);
+      const drained = n1(d.drained);
+      const l = (v: string | null) => (v ? `${Math.round(n1(v) ?? 0)} л` : "—");
+      body = (
+        <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+          <Row k="Проїхала" v={d.distance ? `${Math.round(n1(d.distance) ?? 0)} км` : "—"} />
+          <Row k="В русі" v={shortDur(d.moving)} />
+          <Row k={`Стояла${d.stops ? ` (${d.stops})` : ""}`} v={shortDur(d.parking)} />
+          <Row k="Пального на початку" v={l(d.fuelStart)} />
+          <Row k="Заправлено" v={l(d.refueled)} />
+          <Row k="Злито" v={drained ? `${Math.round(drained)} л` : "0"} tone={drained ? "text-rose-600" : ""} />
+          <Row k="Витрачено" v={l(d.used)} />
+          <Row k="На 100 км" v={per100 != null ? `${per100.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} л` : "—"} />
+          <Row k="В кінці" v={l(d.fuelEnd)} />
+        </dl>
+      );
+    }
+  }
   return (
     <div className="mt-3 border-t border-zinc-100 pt-3">
-      <div className="mb-2 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Сьогодні{resp.demo ? " · демо" : ""}</div>
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
-        <Row k="Проїхала" v={d.distance ? `${Math.round(n1(d.distance) ?? 0)} км` : "—"} />
-        <Row k="В русі" v={shortDur(d.moving)} />
-        <Row k={`Стояла${d.stops ? ` (${d.stops})` : ""}`} v={shortDur(d.parking)} />
-        <Row k="Пального зранку" v={d.fuelStart ? `${Math.round(n1(d.fuelStart) ?? 0)} л` : "—"} />
-        <Row k="Заправлено" v={d.refueled ? `${Math.round(n1(d.refueled) ?? 0)} л` : "—"} />
-        <Row k="Злито" v={drained ? `${Math.round(drained)} л` : "0"} tone={drained ? "text-rose-600" : ""} />
-        <Row k="Витрачено" v={d.used ? `${Math.round(n1(d.used) ?? 0)} л` : "—"} />
-        <Row k="На 100 км" v={per100 != null ? `${per100.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} л` : "—"} />
-        <Row k="Зараз" v={d.fuelEnd ? `${Math.round(n1(d.fuelEnd) ?? 0)} л` : "—"} />
-      </dl>
+      {head}
+      {r?.resp.demo && <div className="mb-1 text-[11px] text-zinc-400">демо</div>}
+      {body}
     </div>
   );
 }
 
-/** Карта з фурами: дані з FreeTrack через наш сервер, оновлення кожні 20 секунд. */
 export function GpsMap() {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LMap | null>(null);
