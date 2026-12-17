@@ -70,7 +70,9 @@ export function CommandPalette({ items }: { items: PaletteItem[] }) {
   const go = (href: string) => {
     haptic();
     close();
-    router.push(href);
+    // /demo — це перемикач на сервері, а не сторінка: потрібне повне перезавантаження.
+    if (href.startsWith("/demo")) window.location.assign(href);
+    else router.push(href);
   };
   const total = results.length + (q.trim() ? 1 : 0);
 

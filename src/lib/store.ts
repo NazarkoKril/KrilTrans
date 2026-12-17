@@ -201,6 +201,17 @@ export async function createSupabaseServerClient() {
   );
 }
 
+/** Адмін увімкнув «показати демо» (кука kt-demo): бачить вигадані дані, справжня база не чіпається. */
+export async function demoView(): Promise<boolean> {
+  if (!supabaseConfigured()) return false;
+  try {
+    const { cookies } = await import("next/headers");
+    return (await cookies()).get("kt-demo")?.value === "1";
+  } catch {
+    return false; // поза запитом (нагадування, бот)
+  }
+}
+
 /** Сховище для поточного користувача (або демо, якщо Supabase не налаштовано). */
 export async function getStore(): Promise<Store> {
   const bot = botContext();
@@ -209,7 +220,7 @@ export async function getStore(): Promise<Store> {
     if (supabaseConfigured() && !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("Для бота потрібен SUPABASE_SERVICE_ROLE_KEY");
     return getServiceStore();
   }
-  if (!supabaseConfigured()) return demoStore;
+  if (!supabaseConfigured() || (await demoView())) return demoStore;
   return supabaseStore(await createSupabaseServerClient());
 }
 

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/session";
+import { demoView } from "@/lib/store";
 import { WIALON_ID_BASE } from "@/lib/integrations/wialon";
 import { freetrackConfigured, freetrackDay, kyivToday, type FtDay } from "@/lib/integrations/freetrack";
 
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   const date = req.nextUrl.searchParams.get("date") ?? kyivToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > kyivToday()) return NextResponse.json({ ok: false, error: "Невірна дата" }, { status: 400 });
   if (id >= WIALON_ID_BASE) return NextResponse.json({ ok: false, error: "Звіт за день поки є лише для фур з FreeTrack." });
-  if (!freetrackConfigured()) {
+  if (!freetrackConfigured() || (await demoView())) {
     // Демо-маршрут: Київ → Житомир → Рівне зі стоянками й заправкою.
     const way: [number, number][] = [[50.45, 30.52], [50.42, 30.2], [50.36, 29.7], [50.27, 29.1], [50.25, 28.66], [50.3, 28.0], [50.45, 27.4], [50.6, 26.6], [50.62, 26.25]];
     const t0 = Date.parse(`${date}T05:00:00Z`);

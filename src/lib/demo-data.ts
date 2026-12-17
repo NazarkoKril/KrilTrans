@@ -262,6 +262,21 @@ export function buildDemoData() {
     });
   });
 
+  // Історія за попередні ~10 тижнів, щоб графіки «по тижнях» мали що показати.
+  trucks.forEach((v, i) => {
+    if (v.status === "inactive") return;
+    const currency = v.direction_id === "eu" ? "EUR" : "UAH";
+    const k = currency === "EUR" ? 0.024 : 1;
+    const rate = v.direction_id === "np" ? 22 : 1.15;
+    for (let w = 1; w <= 10; w++) {
+      const from = addDays(monthStart, -7 * w);
+      const km = 3_000 + ((i * 431 + w * 173) % 1_500);
+      income.push({ id: `inc-h-${v.id}-${w}`, direction_id: v.direction_id, vehicle_id: v.id, period_from: from, period_to: addDays(from, 6), km, amount: Math.round(km * rate * 100) / 100, source: "manual", note: null, act_id: null } as Income);
+      if ((i + w) % 2 === 0)
+        expenses.push({ id: `e-h-${i}-${w}`, direction_id: v.direction_id, vehicle_id: v.id, driver_id: null, category: (["parts", "repair", "other", "parts"] as const)[(i + w) % 4], amount: Math.round((1_500 + ((i * 977 + w * 613) % 9_000)) * k), currency, spent_on: addDays(from, (i + w) % 6), description: ["Фільтри й дрібні запчастини", "Ремонт ходової", "Мийка фури", "Олива, антифриз"][(i + w) % 4], deduct_from_driver: false });
+    }
+  });
+
   // Акт з листа, фури якого ще немає в автопарку: чекає на перевірку.
   const sample = parseAct(ACT_ROWS);
   acts.push({

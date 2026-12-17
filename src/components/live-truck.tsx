@@ -63,7 +63,7 @@ export function LiveTruck() {
   return (
     <Link
       href="/gps"
-      className="tile-dark lift group relative block overflow-hidden p-5 sm:p-6"
+      className="tile-dark lt-card lift group relative block overflow-hidden p-5 sm:p-6"
       aria-label="Відкрити GPS"
     >
       <div className="flex items-start justify-between gap-3">
@@ -76,7 +76,7 @@ export function LiveTruck() {
             <span className="ml-1 text-xl opacity-50">з {points ? all.length : "–"}</span>
           </div>
         </div>
-        <span className="rounded-full bg-white/10 px-3 py-1 text-xs opacity-80 transition group-hover:bg-white/20">
+        <span className="rounded-full bg-[rgb(128_128_128/0.22)] px-3 py-1 text-xs opacity-80 transition group-hover:opacity-100">
           Карта ↗
         </span>
       </div>

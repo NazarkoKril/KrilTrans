@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
+import { demoView } from "@/lib/store";
 import { freetrackConfigured, freetrackSnapshotFast, plateDigits, type FtAlarm, type FtUnit } from "@/lib/integrations/freetrack";
 import { vehicleName } from "@/lib/domain";
 import { wialonConfigured, wialonUnits } from "@/lib/integrations/wialon";
@@ -42,8 +43,9 @@ function demoUnits(plates: string[]): FtUnit[] {
 export async function GET() {
   await requireAdmin();
   const d = await loadAll();
-  const ft = freetrackConfigured();
-  const wl = wialonConfigured();
+  const showDemo = await demoView();
+  const ft = !showDemo && freetrackConfigured();
+  const wl = !showDemo && wialonConfigured();
   const demo = !ft && !wl;
   let units: FtUnit[] = [];
   let alarms: FtAlarm[] | null = null;

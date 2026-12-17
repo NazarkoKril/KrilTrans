@@ -11,6 +11,7 @@ import { CommandPalette, PaletteButton, type PaletteItem } from "@/components/co
 import { vehicleName } from "@/lib/domain";
 import { buildAlerts } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
+import { demoView } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const options = [{ id: "all", name: "Усі", color: "#71717a" }, ...directions];
 
   const themeButton = <ThemeToggle initial={theme} />;
+  const demoOn = await demoView();
   const paletteItems: PaletteItem[] = [
+    demoOn
+      ? { label: "Вийти з демо", sub: "повернутись до справжніх даних", href: "/demo?off=1", kind: "page" as const, keys: "demo демо" }
+      : { label: "Показати демо", sub: "вигадані дані, щоб подивитись усі можливості", href: "/demo", kind: "page" as const, keys: "demo демо" },
     ...data.vehicles.map((v) => ({ label: vehicleName(v), sub: [v.make, v.model].filter(Boolean).join(" ") || undefined, href: `/fleet/${v.id}`, kind: "truck" as const, keys: v.plate.replace(/\D/g, "") })),
     ...data.trailers.map((v) => ({ label: vehicleName(v), sub: "причіп", href: `/fleet/${v.id}`, kind: "trailer" as const, keys: v.plate.replace(/\D/g, "") })),
     ...data.drivers.map((x) => ({ label: x.full_name, sub: x.phone ?? undefined, href: `/drivers/${x.id}`, kind: "driver" as const, keys: x.phone ?? "" })),
@@ -60,7 +65,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen">
-      {mode === "demo" && (
+      {demoOn ? (
+        <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
+          Демо: дані вигадані, щоб подивитись, як усе працює. Справжня база не змінюється.{" "}
+          <a href="/demo?off=1" className="font-semibold underline">Вийти з демо</a>
+        </div>
+      ) : mode === "demo" && (
         <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
           Демо-режим: дані вигадані, зміни зникнуть після перезапуску. Інструкція з підключення бази — у README.
         </div>
@@ -75,8 +85,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <div className="order-2 flex items-center gap-1 lg:order-3">
             <PaletteButton className="hidden w-60 items-center gap-2 rounded-full bg-white px-3.5 py-2 text-left text-sm text-zinc-400 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.04] transition hover:text-zinc-600 md:flex">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
-              <span className="flex-1">Пошук: 3031, прізвище…</span>
-              <kbd className="rounded-md bg-zinc-100 px-1.5 text-[11px] text-zinc-500">⌘K</kbd>
+              <span className="min-w-0 flex-1 truncate whitespace-nowrap">Пошук фури чи водія</span>
+              <kbd className="shrink-0 rounded-md bg-zinc-100 px-1.5 text-[11px] text-zinc-500">⌘K</kbd>
             </PaletteButton>
             <PaletteButton className={`${iconBtn} md:hidden`}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
