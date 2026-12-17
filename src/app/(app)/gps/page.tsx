@@ -4,6 +4,7 @@ import { loadAll } from "@/lib/data";
 import { VEHICLE_STATUS } from "@/lib/labels";
 
 import Link from "next/link";
+import { GpsMap } from "@/components/gps-map";
 import { GPS_SOURCES as SOURCES } from "@/lib/gps-sources";
 
 /**
@@ -20,18 +21,22 @@ export default async function GpsPage() {
     <>
       <PageHeader
         title="GPS"
-        subtitle="Де які фури відстежуються. Живі координати й карта з'являться на наступному етапі."
+        subtitle="Де зараз фури: дані з FreeTrack, оновлюються кожні 30 секунд."
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+      <div className="mb-6">
+        <GpsMap />
+      </div>
+
+      <div className="mb-6 grid grid-cols-2 gap-3">
         {Object.entries(SOURCES).map(([id, s]) => (
-          <Link key={id} href={`/live/${id}`} className="flex items-center gap-3 rounded-2xl bg-zinc-900 p-4 text-white shadow-lg transition active:scale-[0.98]">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15">
+          <Link key={id} href={`/live/${id}`} className="flex items-center gap-3 rounded-2xl bg-zinc-900 p-3 text-white sm:p-4 shadow-lg transition active:scale-[0.98]">
+            <span className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-white/15 sm:flex">
               <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></svg>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-lg font-semibold">Відкрити {s.name}</span>
-              <span className="block text-sm text-white/60">на весь екран, у програмі</span>
+              <span className="block font-semibold sm:text-lg">{s.name}</span>
+              <span className="block text-xs text-white/60 sm:text-sm">відкрити на весь екран</span>
             </span>
             <span className="text-2xl">→</span>
           </Link>
@@ -45,39 +50,9 @@ export default async function GpsPage() {
         <Stat label="Без GPS" value={none.length} hint={none.length ? "додайте в даних фури" : "усі підключені"} />
       </div>
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card title="Карта">
-          <div className="relative grid h-64 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-sky-50 via-zinc-50 to-emerald-50">
-            <svg viewBox="0 0 400 200" className="absolute inset-0 size-full opacity-40" aria-hidden>
-              {Array.from({ length: 12 }, (_, i) => (
-                <path key={i} d={`M0 ${16 * i + 4} Q 100 ${16 * i - 10} 200 ${16 * i + 6} T 400 ${16 * i}`} fill="none" stroke="currentColor" className="text-zinc-300" strokeWidth="0.6" />
-              ))}
-              {trucks.slice(0, 16).map((v, i) => (
-                <circle key={v.id} cx={40 + ((i * 53) % 330)} cy={30 + ((i * 37) % 140)} r="4" className={v.status === "on_trip" ? "fill-emerald-500" : "fill-zinc-400"} />
-              ))}
-            </svg>
-            <div className="relative max-w-sm rounded-xl bg-white/90 p-4 text-center text-sm shadow-sm">
-              <div className="font-semibold">Карта буде на етапі 2</div>
-              <p className="mt-1 text-zinc-500">
-                Підключимо API FreeTrack і Wialon: остання точка, швидкість, стоянки. Точки на цьому малюнку умовні.
-              </p>
-            </div>
-          </div>
-        </Card>
-        <Card title="Важливо про РЕБ">
-          <p className="text-sm text-zinc-600">
-            Через глушіння GPS (РЕБ) пробіг і координати бувають неточні. Тому гроші рахуються зі звітів Нової пошти,
-            а одометр вводиться вручну при передачі машини. GPS тут лише для того, щоб бачити, де фура.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {Object.values(SOURCES).map((s) => (
-              <a key={s.name} href={s.url} target="_blank" rel="noreferrer" className="btn-ghost">
-                Відкрити {s.name} ↗
-              </a>
-            ))}
-          </div>
-        </Card>
-      </div>
+      <p className="mb-6 text-xs text-zinc-500">
+        Через РЕБ координати бувають неточні, тому гроші рахуються зі звітів Нової пошти, а одометр вводиться при передачі машини. GPS тут — щоб бачити, де фура.
+      </p>
 
       <Card title="Фури і їхній GPS">
         <ul className="divide-y divide-zinc-100">
@@ -96,7 +71,7 @@ export default async function GpsPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {src ? <Badge tone={src.tone}>{src.name}</Badge> : <Badge tone="bg-rose-100 text-rose-800">немає GPS</Badge>}
-                  <span className="text-xs text-zinc-400">координати: етап 2</span>
+                  
                 </div>
               </li>
             );
