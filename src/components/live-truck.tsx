@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { RIG_SVG, RIG_VIEWBOX } from "@/components/rig-svg";
 import type { GpsPoint } from "@/app/api/gps/positions/route";
 
 type Resp = { ok: boolean; demo?: boolean; points?: GpsPoint[] };
@@ -83,22 +84,7 @@ export function LiveTruck() {
 
       <div className={`lt-scene ${go ? "is-go" : ""}`} style={{ "--spd": `${Math.max(0.35, 1.6 - speed / 70)}s` } as React.CSSProperties}>
         <div className="lt-road" />
-        <svg key={p?.id} viewBox="0 0 260 96" className="lt-truck" aria-hidden>
-          <ellipse cx="130" cy="88" rx="120" ry="4" fill="#000" opacity=".25" />
-          <rect x="8" y="10" width="170" height="58" rx="4" fill="#e4e4e7" />
-          <path d="M8 26h170M8 42h170M8 58h170" stroke="#a1a1aa" strokeWidth=".8" opacity=".6" />
-          <rect x="8" y="68" width="236" height="7" fill="#3f3f46" />
-          <path d="M248 68V26c0-8-5-14-13-16l-36-2c-7 0-10 5-10 11v49z" fill="#dc2626" />
-          <path d="M241 25c0-5-3-8-8-8h-21v21h29z" fill="#bae6fd" opacity=".9" />
-          <rect x="238" y="52" width="9" height="5" rx="1" fill="#fde68a" />
-          {[40, 68, 214].map((x) => (
-            <g key={x} className="lt-wheel" style={{ transformOrigin: `${x}px 78px` }}>
-              <circle cx={x} cy="78" r="11" fill="#18181b" />
-              <circle cx={x} cy="78" r="4.5" fill="#a1a1aa" />
-              <path d={`M${x} 69v18M${x - 9} 78h18`} stroke="#52525b" strokeWidth="1.5" />
-            </g>
-          ))}
-        </svg>
+        <svg key={p?.id} viewBox={RIG_VIEWBOX} className="lt-truck" aria-hidden dangerouslySetInnerHTML={{ __html: RIG_SVG }} />
       </div>
 
       <div key={`t${p?.id}`} className="pop flex items-end justify-between gap-3">

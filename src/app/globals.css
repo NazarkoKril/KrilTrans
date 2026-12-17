@@ -512,7 +512,7 @@ nav a {
 /* «Жива фура» на головній: дорога їде під фурою, колеса крутяться. Лише CSS. */
 .lt-scene {
   position: relative;
-  height: 120px;
+  height: clamp(110px, 22vw, 190px);
   margin: 0.75rem -1.5rem 0.75rem;
   overflow: hidden;
 }
@@ -526,15 +526,19 @@ nav a {
 .lt-truck {
   position: absolute;
   left: 50%;
-  bottom: 8px;
-  width: min(300px, 70%);
+  bottom: 4px;
+  width: min(760px, 96%);
   transform: translateX(-50%);
   animation: lt-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .lt-scene.is-go .lt-road {
   animation: lt-road var(--spd, 0.8s) linear infinite;
 }
-.lt-scene.is-go .lt-wheel {
+.lt-scene .wh {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.lt-scene.is-go .wh {
   animation: lt-spin var(--spd, 0.8s) linear infinite;
 }
 .lt-scene.is-go .lt-truck {
@@ -565,7 +569,7 @@ nav a {
 }
 @media (prefers-reduced-motion: reduce) {
   .lt-scene .lt-road,
-  .lt-scene .lt-wheel,
+  .lt-scene .wh,
   .lt-scene .lt-truck {
     animation: none !important;
   }
