@@ -14,7 +14,6 @@ export async function GET() {
     const s = await freetrackLogin();
     const home = await s.get("/");
     const html = await home.text();
-    const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]).filter((u) => u.includes("freetrack") || u.startsWith("/"));
     const inline = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
     // Код самого FreeTrack (а не бібліотек): усі /build/assets/*.js зі сторінки, рекурсивно через імпорти.
     const assets = new Set([...html.matchAll(/\/build\/assets\/[\w.\-]+\.js/g)].map((m) => m[0]));
@@ -34,7 +33,8 @@ export async function GET() {
     const shape = (v: unknown, d = 0): unknown =>
       d > 3 ? typeof v : Array.isArray(v) ? [v.length, v.length ? shape(v[0], d + 1) : null] : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).slice(0, 40).map(([k, x]) => [k, shape(x, d + 1)])) : typeof v;
     const probes: Record<string, unknown> = {};
-    for (const p of [...paths].filter((p) => !/\.(js|css|png|svg|jpg|woff2?)$/.test(p)).filter((p) => /device|object|unit|position|online|monitor|data|track|car|vehicle|last|state|list/i.test(p)).slice(0, 30)) {
+    for (const p of [...paths].filter((p) => !/\.(js|css|png|svg|jpg|woff2?)$/.test(p)).filter((p) => !/logout|delete|remove|destroy|send|sms|command|save|update|store|create|edit|block|reset|pay/i.test(p))
+      .filter((p) => /device|object|unit|position|online|monitor|data|track|car|vehicle|last|state|list/i.test(p)).slice(0, 30)) {
       try {
         const r = await s.get(p, { headers: { accept: "application/json", "x-requested-with": "XMLHttpRequest" } });
         const t = await r.text();
