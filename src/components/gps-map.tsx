@@ -2,9 +2,11 @@
 
 import "leaflet/dist/leaflet.css";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as LMap, LayerGroup } from "leaflet";
 import type { GpsPoint } from "@/app/api/gps/positions/route";
+import type { FtDay } from "@/lib/integrations/freetrack";
+import { ALARM_TYPES, alarmStyle, inArea, resolveAlarms, type Alarm, type AlarmArea } from "@/lib/air-alarms";
 
 /** 1 год 20 хв / 3 дн 4 год / 12 хв */
 function dur(sec: number | null) {
@@ -30,7 +32,89 @@ const fmt = (n: number | null, digits = 0) => (n == null ? "—" : n.toLocaleStr
 /** Напруга бортової мережі фури: 24-вольтова система, нижче ~23 В — варто глянути акумулятор. */
 const powerTone = (v: number | null) => (v == null ? "" : v < 23 ? "text-rose-600" : v < 24.5 ? "text-amber-600" : "text-emerald-700");
 
-type Resp = { ok: boolean; demo?: boolean; at?: string; points?: GpsPoint[]; error?: string };
+type Resp = { ok: boolean; demo?: boolean; at?: string; points?: GpsPoint[]; alarms?: Alarm[] | null; error?: string };
+type DayResp = { ok: boolean; demo?: boolean; day?: FtDay; error?: string };
+
+/** «10год, 7хв, 55с.» → «10 год 7 хв» */
+const shortDur = (s: string | null) => {
+  if (!s) return "—";
+  const h = s.match(/(\d+)\s*(год|h)/i)?.[1];
+  const m = s.match(/(\d+)\s*(хв|min|m\b)/i)?.[1];
+  const d = s.match(/(\d+)\s*(дн|d\b|day)/i)?.[1];
+  const parts = [d && `${d} дн`, h && `${h} год`, m && `${m} хв`].filter(Boolean);
+  return parts.length ? parts.join(" ") : s;
+};
+const n1 = (s: string | null) => {
+  const v = s?.match(/-?\d+(?:[.,]\d+)?/)?.[0];
+  return v == null ? null : Number(v.replace(",", "."));
+};
+
+function Row({ k, v, tone = "" }: { k: string; v: string; tone?: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-zinc-500">{k}</dt>
+      <dd className={`font-medium ${tone}`}>{v}</dd>
+    </div>
+  );
+}
+
+/** Показувати тривоги чи ні — пам'ятаємо в браузері. */
+const alarmPref = {
+  get: () => localStorage.getItem("kt-alarms") !== "0",
+  set(v: boolean) {
+    localStorage.setItem("kt-alarms", v ? "1" : "0");
+    window.dispatchEvent(new Event("kt-alarms"));
+  },
+  subscribe(cb: () => void) {
+    window.addEventListener("kt-alarms", cb);
+    return () => window.removeEventListener("kt-alarms", cb);
+  },
+};
+
+/** Звіт за сьогодні по вибраній фурі. */
+function DayReport({ id }: { id: number }) {
+  const [r, setR] = useState<{ id: number; resp: DayResp } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    fetch(`/api/gps/day?id=${id}`, { cache: "no-store" })
+      .then((x) => x.json() as Promise<DayResp>)
+      .catch(() => ({ ok: false, error: "Немає зв'язку з сервером" }))
+      .then((resp) => !stop && setR({ id, resp }));
+    return () => {
+      stop = true;
+    };
+  }, [id]);
+  if (!r || r.id !== id) return <div className="mt-3 text-xs text-zinc-500">Рахую звіт за сьогодні…</div>;
+  const { resp } = r;
+  if (!resp.ok || !resp.day) return <div className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-800">Звіт за сьогодні: {resp.error}</div>;
+  const d = resp.day;
+  const known = [d.distance, d.moving, d.fuelStart, d.used].some(Boolean);
+  if (!known)
+    return (
+      <div className="mt-3 text-xs text-zinc-500">
+        Звіт за сьогодні: FreeTrack не дав даних.
+        {d.raw.length > 0 && <div className="mt-1">{d.raw.slice(0, 12).map(([k, v]) => `${k}: ${v}`).join(" · ")}</div>}
+      </div>
+    );
+  const per100 = n1(d.consumption);
+  const drained = n1(d.drained);
+  return (
+    <div className="mt-3 border-t border-zinc-100 pt-3">
+      <div className="mb-2 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Сьогодні{resp.demo ? " · демо" : ""}</div>
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+        <Row k="Проїхала" v={d.distance ? `${Math.round(n1(d.distance) ?? 0)} км` : "—"} />
+        <Row k="В русі" v={shortDur(d.moving)} />
+        <Row k={`Стояла${d.stops ? ` (${d.stops})` : ""}`} v={shortDur(d.parking)} />
+        <Row k="Пального зранку" v={d.fuelStart ? `${Math.round(n1(d.fuelStart) ?? 0)} л` : "—"} />
+        <Row k="Заправлено" v={d.refueled ? `${Math.round(n1(d.refueled) ?? 0)} л` : "—"} />
+        <Row k="Злито" v={drained ? `${Math.round(drained)} л` : "0"} tone={drained ? "text-rose-600" : ""} />
+        <Row k="Витрачено" v={d.used ? `${Math.round(n1(d.used) ?? 0)} л` : "—"} />
+        <Row k="На 100 км" v={per100 != null ? `${per100.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} л` : "—"} />
+        <Row k="Зараз" v={d.fuelEnd ? `${Math.round(n1(d.fuelEnd) ?? 0)} л` : "—"} />
+      </dl>
+    </div>
+  );
+}
 
 /** Карта з фурами: дані з FreeTrack через наш сервер, оновлення кожні 20 секунд. */
 export function GpsMap() {
@@ -38,8 +122,38 @@ export function GpsMap() {
   const map = useRef<LMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
   const fitted = useRef(false);
+  const alarmLayer = useRef<LayerGroup | null>(null);
   const [data, setData] = useState<Resp | null>(null);
   const [active, setActive] = useState<number | null>(null);
+  const [resolved, setResolved] = useState<AlarmArea[]>([]);
+  const showAlarms = useSyncExternalStore(alarmPref.subscribe, alarmPref.get, () => true);
+  const alarmSig = JSON.stringify(data?.alarms ?? null);
+  const hasAlarms = Boolean(data?.alarms?.length);
+  const areas = useMemo(() => (hasAlarms ? resolved : []), [hasAlarms, resolved]);
+
+  // Межі тривог підвантажуємо лише коли список тривог змінився.
+  useEffect(() => {
+    const list = JSON.parse(alarmSig) as Alarm[] | null;
+    if (!list?.length) return;
+    let stop = false;
+    resolveAlarms(list).then((a) => !stop && setResolved(a));
+    return () => {
+      stop = true;
+    };
+  }, [alarmSig]);
+
+  useEffect(() => {
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (!map.current) return;
+      if (!alarmLayer.current) {
+        map.current.createPane("alarms").style.zIndex = "350";
+        alarmLayer.current = L.layerGroup().addTo(map.current);
+      }
+      alarmLayer.current.clearLayers();
+      if (showAlarms) for (const a of areas) L.geoJSON(a.feature, { ...alarmStyle(a), pane: "alarms" }).addTo(alarmLayer.current);
+    })();
+  }, [areas, showAlarms, data]);
 
   useEffect(() => {
     let stop = false;
@@ -102,11 +216,18 @@ export function GpsMap() {
 
   const pts = [...(data?.points ?? [])].sort((a, b) => Number(b.moving) - Number(a.moving) || a.title.localeCompare(b.title));
   const sel = pts.find((p) => p.id === active);
+  const alarmAt = (p: GpsPoint) => areas.find((a) => inArea(p.lat, p.lng, a));
+  const selAlarm = sel ? alarmAt(sel) : undefined;
+  const toggleAlarms = () => alarmPref.set(!showAlarms);
+  const alarmLabel = (a: AlarmArea) => `${ALARM_TYPES[a.alerts[0].type].label} · ${a.name}`;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
       <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100">
         <div ref={box} className="h-[55vh] min-h-72 w-full lg:h-[70vh]" />
+        <button onClick={toggleAlarms} className={`absolute top-12 right-3 z-[500] rounded-full px-3 py-1 text-xs shadow ${showAlarms ? "bg-rose-600 text-white" : "bg-white/90 text-zinc-600"}`}>
+          Тривоги{data?.alarms ? `: ${areas.length}` : ""}
+        </button>
         <div className="pointer-events-none absolute top-3 right-3 z-[500] rounded-full bg-white/90 px-3 py-1 text-xs text-zinc-600 shadow">
           {data == null ? "Завантажую…" : data.ok ? `${data.demo ? "Демо · " : ""}оновлено ${new Date(data.at!).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}` : "Помилка"}
         </div>
@@ -114,7 +235,7 @@ export function GpsMap() {
           <div className="absolute inset-x-3 bottom-3 z-[500] rounded-xl bg-rose-50 p-3 text-sm text-rose-800 shadow">{data.error}</div>
         )}
         {sel && (
-          <div className="absolute inset-x-3 bottom-3 z-[500] rounded-2xl bg-white p-4 shadow-xl sm:right-auto sm:w-80">
+          <div className="absolute inset-x-3 bottom-3 z-[500] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:right-auto sm:w-96">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-lg font-semibold">{sel.title}</div>
@@ -125,6 +246,7 @@ export function GpsMap() {
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
               <span className={`rounded-full px-2 py-0.5 ${sel.moving ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-700"}`}>{state(sel)}</span>
               {sel.ignition != null && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-700">запалювання {sel.ignition ? "увімк." : "вимк."}</span>}
+              {selAlarm && <span className="rounded-full bg-rose-600 px-2 py-0.5 text-white">⚠ {alarmLabel(selAlarm)}</span>}
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
               <div>
@@ -150,6 +272,7 @@ export function GpsMap() {
               </div>
             </dl>
             {sel.updated && <div className="mt-2 text-xs text-zinc-500">Дані від трекера: {sel.updated}</div>}
+            <DayReport id={sel.id} />
             <div className="mt-3 flex gap-2 text-sm">
               <a className="btn-ghost" href={`https://www.google.com/maps?q=${sel.lat},${sel.lng}`} target="_blank" rel="noreferrer">Google Maps ↗</a>
               {sel.vehicleId && <Link className="btn-ghost" href={`/fleet/${sel.vehicleId}`}>Картка фури</Link>}
@@ -165,7 +288,10 @@ export function GpsMap() {
               <span className={`size-2.5 shrink-0 rounded-full ${p.moving ? "bg-emerald-500" : "bg-zinc-400"}`} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{p.title}</span>
-                <span className={`block truncate text-xs ${active === p.id ? "text-white/70" : "text-zinc-500"}`}>{p.driver ?? "—"}</span>
+                <span className={`block truncate text-xs ${active === p.id ? "text-white/70" : "text-zinc-500"}`}>
+                  {alarmAt(p) ? <span className={active === p.id ? "text-rose-300" : "font-medium text-rose-600"}>⚠ тривога · </span> : null}
+                  {p.driver ?? "—"}
+                </span>
               </span>
               <span className={`shrink-0 text-right text-xs ${active === p.id ? "text-white/80" : "text-zinc-500"}`}>
                 <span className="block">{p.moving ? `${p.speed ? Math.round(p.speed) : "—"} км/г` : `стоїть${p.stopSec ? ` ${dur(p.stopSec)}` : ""}`}</span>
