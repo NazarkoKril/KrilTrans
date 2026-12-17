@@ -19,8 +19,8 @@ export const NAV = [
   { href: "/gps", label: "GPS", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" },
 ];
 
-// На телефоні внизу вміщується 5 пунктів; решта — у верхньому меню.
-const MOBILE = ["/", "/fleet", "/drivers", "/documents", "/calendar"];
+// На телефоні внизу вміщується 5 пунктів (GPS — посередині, бо найпотрібніший); решта — у верхньому меню.
+const MOBILE = ["/", "/fleet", "/gps", "/drivers", "/documents"];
 
 function Icon({ d }: { d: string }) {
   return (
@@ -35,7 +35,7 @@ function isActive(path: string, href: string) {
 }
 
 // Головні розділи браузер вантажить наперед, тож клік відкриває їх миттєво.
-const PRELOAD = new Set(["/", "/routes", "/fleet", "/stock", "/drivers", "/payroll", "/documents", "/calendar"]);
+const PRELOAD = new Set(["/", "/gps", "/routes", "/fleet", "/stock", "/drivers", "/payroll", "/documents", "/calendar"]);
 
 /** Пункт меню підсвічується одразу після кліку, не чекаючи сервера. */
 function useNavPath() {
@@ -86,19 +86,32 @@ export function BottomNav() {
   const { path, click } = useNavPath();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      {NAV.filter((n) => MOBILE.includes(n.href)).map((item) => (
-        <NavLink
-          key={item.href}
-          href={item.href}
-          onClick={click}
-          className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
-            isActive(path, item.href) ? "text-zinc-900" : "text-zinc-400"
-          }`}
-        >
-          <Icon d={item.icon} />
-          {item.label}
-        </NavLink>
-      ))}
+      {MOBILE.map((href) => NAV.find((n) => n.href === href)!).map((item) =>
+        item.href === "/gps" ? (
+          <NavLink key={item.href} href={item.href} onClick={click} className="flex flex-col items-center gap-0.5 pb-2 text-[11px] font-semibold text-zinc-900">
+            <span
+              className={`-mt-5 flex size-13 items-center justify-center rounded-full text-white shadow-lg ring-4 ring-white transition active:scale-95 ${
+                isActive(path, item.href) ? "bg-sky-600 shadow-sky-600/30" : "bg-zinc-900 shadow-zinc-900/30"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
+            </span>
+            {item.label}
+          </NavLink>
+        ) : (
+          <NavLink
+            key={item.href}
+            href={item.href}
+            onClick={click}
+            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
+              isActive(path, item.href) ? "text-zinc-900" : "text-zinc-400"
+            }`}
+          >
+            <Icon d={item.icon} />
+            {item.label}
+          </NavLink>
+        ),
+      )}
     </nav>
   );
 }
@@ -106,7 +119,7 @@ export function BottomNav() {
 export function MobileExtraNav() {
   const { path, click } = useNavPath();
   return (
-    <div className="flex gap-1 overflow-x-auto lg:hidden">
+    <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:hidden">
       {NAV.filter((n) => !MOBILE.includes(n.href)).map((item) => (
         <NavLink
           key={item.href}

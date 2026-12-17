@@ -54,18 +54,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         )}
         <header className="sticky top-0 z-10 space-y-2 border-b border-zinc-200/70 bg-zinc-50/80 px-4 py-3 backdrop-blur-xl lg:px-8">
-          <div className="flex items-center justify-between gap-2">
-            <Link href="/" className="lg:hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icon.svg" alt="KrilTrans" className="size-8 rounded-xl" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link href="/" className="order-1 lg:hidden" aria-label="KrilTrans — на головну">
+              <Wordmark className="h-5 w-auto" />
             </Link>
-            <form action={setDirection} className="flex shrink-0 rounded-2xl bg-zinc-200/70 p-1 text-xs sm:text-sm">
+            <form action={setDirection} className="order-3 flex w-full shrink-0 rounded-2xl bg-zinc-200/70 p-1 text-xs sm:text-sm lg:order-2 lg:w-auto">
               {options.map((o) => (
                 <button
                   key={o.id}
                   name="direction"
                   value={o.id}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 font-medium transition sm:px-3.5 ${
+                  className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 lg:flex-none font-medium transition sm:px-3.5 ${
                     direction === o.id ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
@@ -74,7 +73,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
                 </button>
               ))}
             </form>
-            <div className="flex items-center gap-1">
+            <div className="order-2 flex items-center gap-1 lg:order-3">
               <form action="/search" className="hidden md:block">
                 <input name="q" placeholder="Пошук: 3031, прізвище…" className="field w-56 py-1.5 text-sm" />
               </form>
