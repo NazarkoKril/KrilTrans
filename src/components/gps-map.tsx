@@ -231,13 +231,82 @@ function DayReport({ id }: { id: number }) {
   );
 }
 
+/** Останні дані GPS у браузері: показуємо їх одразу, поки сервер тягне свіжі. */
+const CACHE_KEY = "kt-gps-last";
+let cacheStr: string | null = null;
+let cacheVal: Resp | null = null;
+const gpsCache = {
+  get(): Resp | null {
+    const s = localStorage.getItem(CACHE_KEY);
+    if (s !== cacheStr) {
+      cacheStr = s;
+      try {
+        cacheVal = s ? (JSON.parse(s) as Resp) : null;
+      } catch {
+        cacheVal = null;
+      }
+    }
+    return cacheVal;
+  },
+  save(r: Resp) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(r));
+    } catch {
+      /* немає місця — не страшно */
+    }
+  },
+  subscribe: () => () => {},
+};
+
+/** Число, що плавно «набігає» до нового значення. */
+function CountUp({ value, digits = 0 }: { value: number; digits?: number }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    const start = performance.now();
+    const a = from.current;
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / 900);
+      const e = 1 - Math.pow(1 - k, 3);
+      setShown(a + (value - a) * e);
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{shown.toLocaleString("uk-UA", { maximumFractionDigits: digits, minimumFractionDigits: 0 })}</>;
+}
+
+function Skeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={`${i === 0 ? "tile-dark" : "tile"} h-[118px] p-5`}>
+            <div className="skel h-3 w-20 rounded-full" />
+            <div className="skel mt-5 h-8 w-24 rounded-xl" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function GpsMap() {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
   const fitted = useRef(false);
   const alarmLayer = useRef<LayerGroup | null>(null);
-  const [data, setData] = useState<Resp | null>(null);
+  const [fresh, setData] = useState<Resp | null>(null);
+  const cached = useSyncExternalStore(gpsCache.subscribe, gpsCache.get, () => null);
+  // Поки свіжі дані їдуть — показуємо останні збережені, щоб екран не був порожнім.
+  const data: Resp | null = fresh?.ok ? fresh : (cached ?? fresh);
+  const failed = fresh && !fresh.ok ? fresh.error : null;
+  const fromCache = !fresh?.ok && Boolean(cached);
+  const markers = useRef(new Map<number, import("leaflet").Marker>());
   const [active, setActive] = useState<number | null>(null);
   const [resolved, setResolved] = useState<AlarmArea[]>([]);
   const showAlarms = useSyncExternalStore(
@@ -287,7 +356,13 @@ export function GpsMap() {
         const r = (await (
           await fetch("/api/gps/positions", { cache: "no-store" })
         ).json()) as Resp;
-        if (!stop) setData(r);
+        if (stop) return;
+        setData(r);
+        if (r.ok) {
+          gpsCache.save(r);
+          // Сервер віддав збережене — за кілька секунд прийдуть свіжі.
+          if (r.at && Date.now() - Date.parse(r.at) > 25_000) setTimeout(() => !stop && load(), 4000);
+        }
       } catch {
         if (!stop) setData({ ok: false, error: "Немає зв'язку з сервером" });
       }
@@ -322,17 +397,32 @@ export function GpsMap() {
         zoomClass();
       }
       const pts = data?.points ?? [];
-      layer.current!.clearLayers();
+      const first = !fitted.current;
+      const seen = new Set<number>();
       for (const p of pts) {
-        const icon = L.divIcon({
-          className: "",
-          iconSize: [0, 0],
-          html: `<div class="gps-pin ${p.moving ? "is-moving" : ""}"><span class="gps-arrow" style="transform:rotate(${p.angle ?? 0}deg)"></span><span class="gps-label gps-full">${p.title.replace(/</g, "")}${p.moving && p.speed ? ` · ${Math.round(p.speed)}` : ""}</span><span class="gps-label gps-short">${(p.title.match(/\d{4}/)?.[0] ?? p.title.slice(0, 6)).replace(/</g, "")}</span></div>`,
-        });
-        L.marker([p.lat, p.lng], { icon })
-          .on("click", () => setActive(p.id))
-          .addTo(layer.current!);
+        seen.add(p.id);
+        const html = `<div class="gps-pin ${p.moving ? "is-moving" : ""} ${first ? "gps-pop" : ""}" style="--d:${Math.min(600, pts.indexOf(p) * 40)}ms"><span class="gps-arrow" style="transform:rotate(${p.angle ?? 0}deg)"></span><span class="gps-label gps-full">${p.title.replace(/</g, "")}${p.moving && p.speed ? ` · ${Math.round(p.speed)}` : ""}</span><span class="gps-label gps-short">${(p.title.match(/\d{4}/)?.[0] ?? p.title.slice(0, 6)).replace(/</g, "")}</span></div>`;
+        const icon = L.divIcon({ className: "gps-smooth", iconSize: [0, 0], html });
+        const old = markers.current.get(p.id);
+        // Фура не перемальовується, а плавно їде на нове місце.
+        if (old) {
+          const el = old.getElement();
+          if (el) el.innerHTML = html.replace(" gps-pop", "");
+          old.setLatLng([p.lat, p.lng]);
+        }
+        else
+          markers.current.set(
+            p.id,
+            L.marker([p.lat, p.lng], { icon })
+              .on("click", () => setActive(p.id))
+              .addTo(layer.current!),
+          );
       }
+      for (const [id, m] of markers.current)
+        if (!seen.has(id)) {
+          m.remove();
+          markers.current.delete(id);
+        }
       if (pts.length && !fitted.current) {
         map.current.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), {
           padding: [40, 40],
@@ -374,7 +464,7 @@ export function GpsMap() {
     hint: string,
     dark = false,
   ) => (
-    <div className={`${dark ? "tile-dark" : "tile"} p-4 sm:p-5`}>
+    <div className={`${dark ? "tile-dark" : "tile"} lift p-4 sm:p-5`}>
       <div
         className={`text-xs font-medium ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}
       >
@@ -395,12 +485,13 @@ export function GpsMap() {
 
   return (
     <div className="space-y-4">
+      {data == null && <Skeleton />}
       {data?.ok && pts.length > 0 && (
         <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
           {kpi(
             "В русі",
             <>
-              {moving}
+              <CountUp value={moving} />
               <span className="text-lg text-[#71717a]"> з {pts.length}</span>
             </>,
             `${pts.length - moving} стоять`,
@@ -409,19 +500,19 @@ export function GpsMap() {
           {kpi(
             "Пального в баках",
             <>
-              {fmt(fuelTotal)}
+              <CountUp value={Math.round(fuelTotal)} />
               <span className="text-lg text-zinc-400"> л</span>
             </>,
             `у середньому ${fmt(fuelTotal / Math.max(1, byFuel.length))} л на фуру`,
           )}
           {kpi(
             "У зоні тривоги",
-            inAlarm,
+            <CountUp value={inAlarm} />,
             inAlarm ? "фур зараз під тривогою" : "усі фури поза тривогами",
           )}
           {kpi(
             "Слабкий акумулятор",
-            lowPower,
+            <CountUp value={lowPower} />,
             lowPower ? "напруга нижче 24,5 В" : "живлення в нормі",
           )}
         </div>
@@ -436,19 +527,26 @@ export function GpsMap() {
             Тривоги{data?.alarms ? `: ${areas.length}` : ""}
           </button>
           <div className="pointer-events-none absolute top-3 right-3 z-[500] rounded-full bg-white/90 px-3 py-1 text-xs text-zinc-600 shadow">
-            {data == null
-              ? "Завантажую…"
-              : data.ok
-                ? `${data.demo ? "Демо · " : ""}оновлено ${new Date(data.at!).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}`
-                : "Помилка"}
+            {data == null ? (
+              "Завантажую…"
+            ) : data.ok ? (
+              <span className="flex items-center gap-1.5">
+                <span className={`size-1.5 rounded-full ${fromCache ? "animate-pulse bg-amber-500" : "live-dot bg-emerald-500"}`} />
+                {data.demo ? "Демо · " : ""}
+                {fromCache ? "оновлюю… " : "оновлено "}
+                {new Date(data.at!).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            ) : (
+              "Помилка"
+            )}
           </div>
-          {data && !data.ok && (
-            <div className="absolute inset-x-3 bottom-3 z-[500] rounded-xl bg-rose-50 p-3 text-sm text-rose-800 shadow">
-              {data.error}
+          {failed && (
+            <div className="pop absolute inset-x-3 bottom-3 z-[500] rounded-xl bg-rose-50 p-3 text-sm text-rose-800 shadow">
+              {fromCache ? `Показую останні збережені дані. ${failed}` : failed}
             </div>
           )}
           {sel && (
-            <div className="absolute inset-x-3 bottom-3 z-[500] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:right-auto sm:w-96">
+            <div key={sel.id} className="pop absolute inset-x-3 bottom-3 z-[500] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:right-auto sm:w-96">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-lg font-semibold">{sel.title}</div>
@@ -542,7 +640,18 @@ export function GpsMap() {
             </div>
           )}
         </div>
-        <ul className="space-y-1.5 lg:max-h-[70vh] lg:overflow-y-auto">
+        <ul className="stagger space-y-1.5 lg:max-h-[70vh] lg:overflow-y-auto">
+          {data == null &&
+            Array.from({ length: 7 }, (_, i) => (
+              <li key={i} className="flex items-center gap-3 rounded-xl bg-white px-3 py-3 ring-1 ring-zinc-200">
+                <span className="skel size-2.5 rounded-full" />
+                <span className="flex-1 space-y-1.5">
+                  <span className="skel block h-3 w-28 rounded-full" />
+                  <span className="skel block h-2.5 w-16 rounded-full" />
+                </span>
+                <span className="skel h-3 w-12 rounded-full" />
+              </li>
+            ))}
           {data?.ok && pts.length === 0 && (
             <li className="rounded-xl bg-white p-4 text-sm text-zinc-500 ring-1 ring-zinc-200">
               FreeTrack не повернув жодної машини.
@@ -624,9 +733,10 @@ export function GpsMap() {
                     {fmt(p.fuel)}
                   </span>
                   <span
-                    className={`w-full max-w-12 rounded-xl transition group-hover:opacity-80 ${low ? "bg-rose-500" : active === p.id ? "bg-zinc-900" : "bg-zinc-300"}`}
+                    className={`bar-grow w-full max-w-12 rounded-xl transition-[height,background-color,opacity] duration-700 group-hover:opacity-80 ${low ? "bg-rose-500" : active === p.id ? "bg-zinc-900" : "bg-zinc-300"}`}
                     style={{
                       height: `${Math.max(4, ((p.fuel ?? 0) / fuelMax) * 100)}%`,
+                      animationDelay: `${byFuel.indexOf(p) * 35}ms`,
                     }}
                   />
                   <span className="text-[11px] font-medium text-zinc-600">

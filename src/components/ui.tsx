@@ -71,7 +71,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function Stat({ label, value, hint, href, dark }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; dark?: boolean }) {
   const body = (
-    <div className={`${dark ? "tile-dark" : "tile"} flex h-full flex-col p-4 transition hover:-translate-y-0.5 sm:p-5`}>
+    <div className={`${dark ? "tile-dark" : "tile"} lift flex h-full flex-col p-4 sm:p-5`}>
       <div className={`text-xs font-medium ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}>{label}</div>
       <div className="num mt-3 text-3xl sm:text-4xl">{value}</div>
       {hint && <div className={`mt-1 text-xs ${dark ? "text-[#a1a1aa]" : "text-zinc-500"}`}>{hint}</div>}

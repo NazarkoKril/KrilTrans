@@ -236,11 +236,28 @@ async function readSocket(url: string, token: string, companyId: number | null, 
   });
 }
 
-const g = globalThis as unknown as { __ktFt?: { at: number; units: FtUnit[]; alarms: FtAlarm[] | null }; __ktDay?: Map<string, { at: number; day: FtDay }> };
+const g = globalThis as unknown as { __ktFt?: { at: number; units: FtUnit[]; alarms: FtAlarm[] | null }; __ktFtP?: Promise<unknown> | null; __ktDay?: Map<string, { at: number; day: FtDay }> };
 
 /** Останні позиції всіх машин з FreeTrack. */
 export async function freetrackUnits(): Promise<FtUnit[]> {
   return (await freetrackSnapshot()).units;
+}
+
+/**
+ * Швидка відповідь: якщо є дані не старші 10 хвилин — віддаємо їх одразу,
+ * а свіжі тягнемо у фоні (refresh треба дочекатися через after()).
+ */
+export async function freetrackSnapshotFast(): Promise<{ snap: { at: number; units: FtUnit[]; alarms: FtAlarm[] | null }; refresh: Promise<unknown> | null }> {
+  const c = g.__ktFt;
+  if (c && Date.now() - c.at < 15_000) return { snap: c, refresh: null };
+  if (c && Date.now() - c.at < 600_000) {
+    g.__ktFtP ??= freetrackSnapshot()
+      .catch(() => null)
+      .finally(() => (g.__ktFtP = null));
+    return { snap: c, refresh: g.__ktFtP };
+  }
+  await freetrackSnapshot();
+  return { snap: g.__ktFt!, refresh: null };
 }
 
 /** Машини й тривоги з FreeTrack. Кешується на 15 секунд, щоб не смикати їхній сервер. */

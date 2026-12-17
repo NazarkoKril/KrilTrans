@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
-import { freetrackConfigured, freetrackSnapshot, plateDigits, type FtAlarm, type FtUnit } from "@/lib/integrations/freetrack";
+import { freetrackConfigured, freetrackSnapshotFast, plateDigits, type FtAlarm, type FtUnit } from "@/lib/integrations/freetrack";
 import { vehicleName } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +44,7 @@ export async function GET() {
   const demo = !freetrackConfigured();
   let units: FtUnit[];
   let alarms: FtAlarm[] | null = null;
+  let at = new Date().toISOString();
   try {
     if (demo) {
       units = demoUnits(d.vehicles.map((v) => v.plate));
@@ -51,7 +52,12 @@ export async function GET() {
         { oblast: "Харківська область", raion: null, hromada: null, alerts: [{ type: "AIR", level: "Red" }] },
         { oblast: "Дніпропетровська область", raion: null, hromada: null, alerts: [{ type: "AIR", level: "Yellow" }] },
       ];
-    } else ({ units, alarms } = await freetrackSnapshot());
+    } else {
+      const { snap, refresh } = await freetrackSnapshotFast();
+      ({ units, alarms } = snap);
+      at = new Date(snap.at).toISOString();
+      if (refresh) after(() => refresh);
+    }
   } catch (e) {
     return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 502 });
   }
@@ -61,5 +67,5 @@ export async function GET() {
     const dr = v ? d.driverById.get(v.current_driver_id ?? "") : undefined;
     return { ...u, vehicleId: v?.id ?? null, title: v ? vehicleName(v) : u.name, driver: dr?.full_name ?? null };
   });
-  return NextResponse.json({ ok: true, demo, at: new Date().toISOString(), points, alarms });
+  return NextResponse.json({ ok: true, demo, at, points, alarms });
 }
