@@ -116,22 +116,30 @@ export function BottomNav() {
   );
 }
 
+// Решта розділів на телефоні — сіткою з іконками, усі видно одразу, без прокрутки. Найважливіші першими.
+const EXTRA = ["/calendar", "/stock", "/inbox", "/payroll", "/expenses", "/routes", "/telegram"];
+
 export function MobileExtraNav() {
   const { path, click } = useNavPath();
   return (
-    <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:hidden">
-      {NAV.filter((n) => !MOBILE.includes(n.href)).map((item) => (
+    <div className="grid grid-cols-4 gap-1.5 lg:hidden">
+      {EXTRA.map((href) => NAV.find((n) => n.href === href)!).map((item) => (
         <NavLink
           key={item.href}
           href={item.href}
           onClick={click}
-          className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
-            isActive(path, item.href) ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
+          className={`flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[12px] font-medium leading-none ${
+            isActive(path, item.href) ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 shadow-sm ring-1 ring-zinc-200/70"
           }`}
         >
+          <Icon d={item.icon} />
           {item.label}
         </NavLink>
       ))}
+      <NavLink href="/quick" onClick={click} className="flex flex-col items-center gap-1 rounded-2xl bg-rose-600 px-1 py-2 text-[12px] font-medium leading-none text-white shadow-sm">
+        <Icon d="M12 5v14M5 12h14" />
+        Внести
+      </NavLink>
     </div>
   );
 }

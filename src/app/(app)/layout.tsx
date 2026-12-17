@@ -53,7 +53,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             Демо-режим: дані вигадані, зміни зникнуть після перезапуску. Інструкція з підключення бази — у README.
           </div>
         )}
-        <header className="sticky top-0 z-10 space-y-2 border-b border-zinc-200/70 bg-zinc-50/80 px-4 py-3 backdrop-blur-xl lg:px-8">
+        <header className="z-10 space-y-2.5 lg:sticky lg:top-0 lg:space-y-2 border-b border-zinc-200/70 bg-zinc-50/80 px-4 py-3 backdrop-blur-xl lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link href="/" className="order-1 lg:hidden" aria-label="KrilTrans — на головну">
               <Wordmark className="h-5 w-auto" />
