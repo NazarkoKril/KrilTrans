@@ -50,6 +50,20 @@ export async function GET() {
       links: [...new Set([...html.matchAll(/href="https:\/\/gps\.freetrack\.ua(\/[^"#?]*)/g)].map((m) => m[1]))].slice(0, 60),
       scripts: [...seen],
       paths: [...paths].sort(),
+      pageData: (() => {
+        const out: Record<string, unknown> = {};
+        for (const m of html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)) {
+          for (const j of m[1].matchAll(/([\w.$]+)\s*[=:(]\s*(\{[\s\S]{200,}?\})\s*[;)\n]/g)) {
+            try {
+              out[j[1]] = shape(JSON.parse(j[2]));
+            } catch {
+              /* не JSON */
+            }
+          }
+        }
+        return out;
+      })(),
+      latContexts: [...html.matchAll(/"(lat|lng|lon|latitude|longitude|speed|coords?)"\s*:/gi)].slice(0, 6).map((m) => html.slice(Math.max(0, m.index! - 200), m.index! + 120).replace(/\d/g, "#")),
       apiNames: [...new Set([...code.matchAll(/api_name["'`]?\s*[:=]\s*["'`]?(\w+)/g)].map((m) => m[1]))],
       apiTypes: [...new Set([...code.matchAll(/api_type["'`]?\s*[:=]\s*["'`]?(\w+)/g)].map((m) => m[1]))],
       contexts: [...code.matchAll(/backend-dispatcher|api_type|WEBSOCKET_SERVER_LINK|getDevices|lastPosition|online_data|deviceList/g)].slice(0, 25).map((m) => code.slice(Math.max(0, m.index! - 350), m.index! + 350)),
