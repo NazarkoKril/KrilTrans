@@ -24,3 +24,16 @@ describe("parseReportHtml", () => {
     expect(m["Витрати"]).toBe("29.09(l/km) 15.11(l/h)");
   });
 });
+
+import { reportError, reportSettings } from "./freetrack";
+describe("звіт FreeTrack: налаштування і помилки", () => {
+  it("бере налаштування пального зі сторінки", () => {
+    const html = `<script>FreeTrack.PageData().setData({"reportsTabSettings":{"fuelSettingDefaults":{"timeForChangeState":5,"minRefuel":20,"useFilter":true,"off":false},"fuelSettingsFields":[{"name":"minRefuel"},{"name":"useFilter"},{"name":"off"}]}});\n</script>`;
+    expect(reportSettings(html)).toEqual({ timeForChangeState: 5, minRefuel: 20, useFilter: "on" });
+  });
+  it("дістає текст помилки звіту", () => {
+    const json = { data: { pageCommands: { 1: { type: "executePageCommands", data: { method: "ReportsTab().onGraphicalReportError", methodData: { 1: "Немає даних за період" } } } } } };
+    expect(reportError(json)).toBe("Немає даних за період");
+    expect(reportError({ data: {} })).toBeNull();
+  });
+});

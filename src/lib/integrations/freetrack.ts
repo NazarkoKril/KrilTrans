@@ -496,6 +496,50 @@ function kyivDay(date: string) {
 export const kyivToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" });
 
 /** Звіт за день по одній машині: пробіг, рух/стоянки, пальне. Сьогоднішній кешується на 3 хв, минулі — на годину. */
+/** Налаштування звіту за замовчуванням зі сторінки FreeTrack (reportsTabSettings): як їх шле сам сайт. */
+export function reportSettings(html: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const m of html.matchAll(/\.setData\((\{[\s\S]*?\})\)\s*[;\n<]/g)) {
+    try {
+      const d = JSON.parse(m[1]);
+      const st = d.reportsTabSettings;
+      if (!st || typeof st !== "object") continue;
+      const defs = (st.fuelSettingDefaults ?? {}) as Record<string, unknown>;
+      if (defs.timeForChangeState != null) out.timeForChangeState = defs.timeForChangeState;
+      for (const f of (st.fuelSettingsFields ?? []) as { name?: string }[]) {
+        if (!f?.name || !(f.name in defs)) continue;
+        const v = defs[f.name];
+        if (typeof v === "boolean") {
+          if (v) out[f.name] = "on";
+        } else if (v != null) out[f.name] = v;
+      }
+    } catch {
+      /* інший блок */
+    }
+  }
+  return out;
+}
+
+/** Якщо FreeTrack відповів «помилка звіту» — текст помилки (або порожній рядок), інакше null. */
+export function reportError(json: unknown): string | null {
+  let hit: string | null = null;
+  const walk = (v: unknown) => {
+    if (hit != null || !v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    if (typeof o.method === "string" && /onGraphicalReportError/.test(o.method)) {
+      const md = o.methodData;
+      const parts = (Array.isArray(md) ? md : md && typeof md === "object" ? Object.values(md) : [md])
+        .map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? JSON.stringify(x) : String(x ?? "")))
+        .filter(Boolean);
+      hit = parts.join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+      return;
+    }
+    Object.values(o).forEach(walk);
+  };
+  walk(json);
+  return hit;
+}
+
 export async function freetrackDay(deviceId: number, date = kyivToday()): Promise<FtDay> {
   const key = `${deviceId}:${date}`;
   g.__ktDay ??= new Map();
@@ -508,7 +552,9 @@ export async function freetrackDay(deviceId: number, date = kyivToday()): Promis
   const csrf = html.match(/name="csrf-token"\s+content="([^"]+)"/)?.[1] ?? html.match(/content="([^"]+)"\s+name="csrf-token"/)?.[1];
   if (!csrf) throw new Error("FreeTrack: не знайшов токен сторінки");
   const { from, to } = kyivDay(date);
-  const requestData = { dateFrom: from, dateTo: to, id: deviceId, groupByParking: true, "report-info2": "on", "report-info12": "on" };
+  // Сайт FreeTrack разом із галочками звітів шле налаштування пального (поріг заправки/зливу тощо).
+  // Без них звіт падає з onGraphicalReportError — беремо їх так само, зі сторінки.
+  const requestData: Record<string, unknown> = { dateFrom: from, dateTo: to, id: deviceId, groupByParking: true, ...reportSettings(html), "report-info2": "on", "report-info12": "on" };
   const body = new URLSearchParams({ component: "GraphicalReport/Tab", method: "runGraphicalReport", requestData: JSON.stringify(requestData), timeZone: "Europe/Kyiv" });
   const res = await s.get("/backend-dispatcher", {
     method: "POST",
@@ -523,6 +569,8 @@ export async function freetrackDay(deviceId: number, date = kyivToday()): Promis
   } catch {
     throw new Error(`FreeTrack: звіт прийшов не у форматі даних: ${text.slice(0, 200)}`);
   }
+  const failed = reportError(json);
+  if (failed != null) throw new Error(`FreeTrack не побудував звіт: ${failed || "без пояснення"}`);
   const raw = htmlStrings(json).flatMap(parseReportHtml);
   const day = { date, raw } as FtDay;
   for (const [k] of DAY_FIELDS) day[k] = null;
