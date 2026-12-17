@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, Card, Empty, ExpiryBadge, Stat } from "@/components/ui";
 import { Bars, Line } from "@/components/charts";
+import { LiveTruck } from "@/components/live-truck";
 import { weekly } from "@/lib/weekly";
 import { Plate } from "@/components/vehicle";
 import { buildAlerts, debtsBySupplier, findDuplicates } from "@/lib/alerts";
@@ -75,6 +76,10 @@ export default async function TodayPage() {
           ))}
         </div>
       </section>
+
+      <div className="mb-6">
+        <LiveTruck />
+      </div>
 
       <div className="stagger mb-6 grid gap-4 lg:grid-cols-2">
         <Card title="Витрати по тижнях" action={<Link href="/expenses" className="text-xs text-zinc-500 underline">усі витрати</Link>}>

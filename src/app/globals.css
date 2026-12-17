@@ -504,3 +504,65 @@ nav a {
     stroke-dashoffset: 0;
   }
 }
+
+/* «Жива фура» на головній: дорога їде під фурою, колеса крутяться. Лише CSS. */
+.lt-scene {
+  position: relative;
+  height: 120px;
+  margin: 0.75rem -1.5rem 0.75rem;
+  overflow: hidden;
+}
+.lt-road {
+  position: absolute;
+  inset: auto 0 10px 0;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, currentColor 0 34px, transparent 34px 70px);
+  opacity: 0.25;
+}
+.lt-truck {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: min(300px, 70%);
+  transform: translateX(-50%);
+  animation: lt-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lt-scene.is-go .lt-road {
+  animation: lt-road var(--spd, 0.8s) linear infinite;
+}
+.lt-scene.is-go .lt-wheel {
+  animation: lt-spin var(--spd, 0.8s) linear infinite;
+}
+.lt-scene.is-go .lt-truck {
+  animation:
+    lt-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both,
+    lt-bump 0.6s ease-in-out 0.7s infinite alternate;
+}
+@keyframes lt-road {
+  to {
+    background-position: -70px 0;
+  }
+}
+@keyframes lt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes lt-bump {
+  to {
+    transform: translate(-50%, -1.5px);
+  }
+}
+@keyframes lt-in {
+  from {
+    opacity: 0;
+    transform: translateX(-120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-scene .lt-road,
+  .lt-scene .lt-wheel,
+  .lt-scene .lt-truck {
+    animation: none !important;
+  }
+}
