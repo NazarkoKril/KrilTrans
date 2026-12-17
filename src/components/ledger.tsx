@@ -7,6 +7,7 @@ import { EXPENSE_CHOICES } from "@/lib/labels";
 import { awaitingCompensation, counts, LEDGER_KIND, type PayslipDraft } from "@/lib/payroll";
 import type { Driver, KmReport, LedgerEntry, LedgerKind, Vehicle } from "@/lib/types";
 import { Badge } from "./ui";
+import { Swipe } from "./swipe";
 
 export const uah = (n: number) =>
   `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("uk-UA", { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })} ₴`;
@@ -15,7 +16,9 @@ const SOURCE: Record<LedgerEntry["source"], string> = { admin: "адмін", dri
 
 /** Запис водія, що чекає на рішення: чотири кнопки, як у Telegram. */
 export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driver?: Driver; vehicles: Vehicle[]; back: string }) {
+  // Свайп вправо не вмикаємо: тут три різні «погодити», хай обирає кнопкою.
   return (
+    <Swipe right={null}>
     <form action={decideLedger} className="rounded-2xl border border-amber-200 bg-amber-50/50 p-3 text-sm">
       <input type="hidden" name="id" value={e.id} />
       <input type="hidden" name="back" value={back} />
@@ -58,6 +61,7 @@ export function DecideCard({ e, driver, vehicles, back }: { e: LedgerEntry; driv
       </div>
       <p className="mt-1.5 text-[11px] text-zinc-500">Обидві кнопки «Фірма» записують витрату на фуру. «Компенсовано» = гроші водію вже віддали, до виплати не додається. «До зарплати» = + водію до виплати. «За рахунок водія» = лишається в історії, грошей не рухає.</p>
     </form>
+    </Swipe>
   );
 }
 
@@ -181,6 +185,7 @@ export function PayslipTable({ p }: { p: Pick<PayslipDraft, "opening" | "lines" 
 /** Км водія зі скріну: затвердити (можна виправити число) або відхилити. */
 export function KmReportCard({ r, driver, back }: { r: KmReport; driver?: Driver; back: string }) {
   return (
+    <Swipe>
     <form action={decideKmReport} className="rounded-2xl border border-sky-200 bg-sky-50/50 p-3 text-sm">
       <input type="hidden" name="id" value={r.id} />
       <input type="hidden" name="back" value={back} />
@@ -206,5 +211,6 @@ export function KmReportCard({ r, driver, back }: { r: KmReport; driver?: Driver
       </div>
       <p className="mt-1.5 text-[11px] text-zinc-500">Затверджені км зі скріну замінюють км з таблиць НЕО-ТРАНС у розрахунку цього водія за місяць.</p>
     </form>
+    </Swipe>
   );
 }

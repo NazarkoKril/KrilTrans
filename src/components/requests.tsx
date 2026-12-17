@@ -4,6 +4,7 @@ import type { AppData } from "@/lib/data";
 import { daysBetween, formatDate, vehicleName } from "@/lib/domain";
 import { HANDOVER_CHECKS } from "@/lib/labels";
 import { wheelPositions } from "@/lib/tires";
+import { Swipe } from "@/components/swipe";
 import type { CalendarEvent, Handover, TireRequest } from "@/lib/types";
 
 /** Запит водія на відпустку: погодити чи відмовити. */
@@ -12,6 +13,7 @@ export function VacationCard({ e, d, back }: { e: CalendarEvent; d: AppData; bac
   const truck = who ? d.vehicles.find((v) => v.current_driver_id === who.id || v.second_driver_id === who.id) : undefined;
   const days = daysBetween(e.starts_on, e.ends_on ?? e.starts_on) + 1;
   return (
+    <Swipe>
     <form action={decideVacation} className="rounded-2xl border border-violet-200 bg-violet-50/50 p-3 text-sm">
       <input type="hidden" name="id" value={e.id} />
       <input type="hidden" name="back" value={back} />
@@ -28,6 +30,7 @@ export function VacationCard({ e, d, back }: { e: CalendarEvent; d: AppData; bac
         <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">Відмовити</button>
       </div>
     </form>
+    </Swipe>
   );
 }
 
@@ -37,6 +40,7 @@ export function HandoverRequestCard({ h, d, back }: { h: Handover; d: AppData; b
   const name = (id: string) => d.driverById.get(id)?.full_name ?? "—";
   const failed = Object.entries(h.checklist).filter(([, ok]) => !ok).map(([k]) => HANDOVER_CHECKS[k as keyof typeof HANDOVER_CHECKS] ?? k);
   return (
+    <Swipe>
     <form action={decideHandover} className="rounded-2xl border border-amber-200 bg-amber-50/50 p-3 text-sm">
       <input type="hidden" name="id" value={h.id} />
       <input type="hidden" name="back" value={back} />
@@ -58,6 +62,7 @@ export function HandoverRequestCard({ h, d, back }: { h: Handover; d: AppData; b
         <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">Відхилити</button>
       </div>
     </form>
+    </Swipe>
   );
 }
 
@@ -69,6 +74,7 @@ export function TireRequestCard({ r, d, back }: { r: TireRequest; d: AppData; ba
   const who = r.driver_id ? d.driverById.get(r.driver_id) : undefined;
   const labels = v ? wheelPositions(v) : [];
   return (
+    <Swipe>
     <form action={decideTireRequest} className="rounded-2xl border border-sky-200 bg-sky-50/50 p-3 text-sm">
       <input type="hidden" name="id" value={r.id} />
       <input type="hidden" name="back" value={back} />
@@ -91,5 +97,6 @@ export function TireRequestCard({ r, d, back }: { r: TireRequest; d: AppData; ba
         <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">Відхилити</button>
       </div>
     </form>
+    </Swipe>
   );
 }
