@@ -15,7 +15,26 @@ function demoUnits(plates: string[]): FtUnit[] {
   return plates.map((p, i) => {
     const [lat, lng] = spots[i % spots.length];
     const moving = i % 3 !== 0;
-    return { id: i + 1, name: p, lat: lat + ((i * 7) % 10) / 40, lng: lng + ((i * 3) % 10) / 30, angle: (i * 47) % 360, moving, speed: moving ? 62 + ((i * 9) % 25) : 0, ignition: moving, updated: null };
+    return {
+      id: i + 1,
+      name: p,
+      lat: lat + ((i * 7) % 10) / 40,
+      lng: lng + ((i * 3) % 10) / 30,
+      angle: (i * 47) % 360,
+      moving,
+      speed: moving ? 62 + ((i * 9) % 25) : 0,
+      ignition: moving,
+      updated: null,
+      motion: moving ? 3 : i % 2,
+      stopSec: moving ? null : 1800 + i * 2900,
+      fuel: 180 + ((i * 97) % 500),
+      fuelCap: 800,
+      power: moving ? 27.8 : 25.1,
+      battery: 4.1,
+      odometer: 612000 + i * 41234,
+      rpm: moving ? 1250 : 0,
+      satellites: 14,
+    };
   });
 }
 
