@@ -38,6 +38,19 @@ export async function toggleLink(form: FormData) {
   back();
 }
 
+/** Видалити людину з бота назовсім (наприклад, зайвий код). */
+export async function deleteLink(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = String(form.get("id"));
+  const l = (await store.all("tg_links")).find((x) => x.id === id);
+  if (l) {
+    if (l.driver_id) await store.update("drivers", l.driver_id, { telegram_chat_id: null });
+    await store.remove("tg_links", id);
+  }
+  back();
+}
+
 /** Під'єднати бота до програми (webhook). */
 export async function connectBot() {
   await requireAdmin();

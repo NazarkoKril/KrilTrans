@@ -1,7 +1,8 @@
 import { Bot, CircleCheck, CircleX, KeyRound, Link2, MessageCircle, Power, Smartphone, UserRound } from "lucide-react";
 import { BotSimulator, ChatView } from "@/components/bot-chat";
 import { Badge, Card, PageHeader } from "@/components/ui";
-import { connectBot, createAdminCode, toggleLink } from "@/lib/bot/actions";
+import { connectBot, createAdminCode, deleteLink, toggleLink } from "@/lib/bot/actions";
+import { PendingButton } from "@/components/pending-button";
 import { ADMIN_CHAT, buildExamples } from "@/lib/bot/examples";
 import { ADMIN_MENU, DRIVER_MENU } from "@/lib/bot/handler";
 import { botStatus } from "@/lib/bot/setup";
@@ -70,7 +71,7 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
               <label className="label">Адмін (ім’я в повідомленнях)</label>
               <input name="name" placeholder="Назар" className="field" />
             </div>
-            <button className="btn"><KeyRound className="size-4" /> Код для входу</button>
+            <PendingButton className="btn"><KeyRound className="size-4" /> Код для входу</PendingButton>
           </form>
           {code && (
             <div className="mb-3 rounded-2xl border-2 border-sky-400 bg-sky-50 p-3 text-sm">
@@ -91,7 +92,11 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
                 {!l.active && <Badge tone="bg-zinc-100 text-zinc-600">вимкнено</Badge>}
                 <form action={toggleLink}>
                   <input type="hidden" name="id" value={l.id} />
-                  <button className="btn-ghost py-1 text-xs">{l.active ? "Вимкнути" : "Увімкнути"}</button>
+                  <PendingButton className="btn-ghost py-1 text-xs">{l.active ? "Вимкнути" : "Увімкнути"}</PendingButton>
+                </form>
+                <form action={deleteLink}>
+                  <input type="hidden" name="id" value={l.id} />
+                  <PendingButton className="btn-ghost px-2 py-1 text-xs text-rose-600" confirm={`Видалити «${l.name}» з бота назовсім?`}>Видалити</PendingButton>
                 </form>
               </li>
             ))}
