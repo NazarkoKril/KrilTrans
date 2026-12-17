@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CircleCheck, Inbox, SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { daysLeftLabel, expiryState, type ExpiryState } from "@/lib/domain";
 import type { Direction } from "@/lib/types";
@@ -80,8 +81,28 @@ export function Stat({ label, value, hint, href, dark }: { label: string; value:
   return href ? <Link href={href}>{body}</Link> : body;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-500">{children}</p>;
+const textOf = (n: ReactNode): string =>
+  typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(textOf).join("") : "";
+
+/** Порожній стан: «усе добре» — зелена галочка, «нічого не знайдено» — лупа, решта — порожня скринька. */
+export function Empty({ children, kind }: { children: ReactNode; kind?: "done" | "search" | "empty" }) {
+  const t = textOf(children);
+  const k =
+    kind ??
+    (/знайд/i.test(t)
+      ? "search"
+      : /^(Усе|Усі|На всіх|Найближчим|Документи .*в порядку)|немає$|в нормі|в порядку/i.test(t) && !/ще немає|не записано|порожн/i.test(t)
+        ? "done"
+        : "empty");
+  const Icon = k === "done" ? CircleCheck : k === "search" ? SearchX : Inbox;
+  return (
+    <div className={`empty-state flex flex-col items-center gap-2 rounded-2xl border border-dashed p-5 text-center text-sm ${k === "done" ? "border-emerald-200 bg-emerald-50/40 text-emerald-800" : "border-zinc-300 text-zinc-500"}`}>
+      <span className={`grid size-10 place-items-center rounded-full ${k === "done" ? "bg-emerald-100 text-emerald-600" : "bg-zinc-100 text-zinc-400"}`}>
+        <Icon className="size-5" strokeWidth={1.8} />
+      </span>
+      <div>{children}</div>
+    </div>
+  );
 }
 
 /** Розгортний блок з формою, працює без JavaScript. */
