@@ -11,7 +11,8 @@ import { BotDone, BotError, botContext } from "./bot/context";
 import { closeNotice, deciderName, notifyDriver, postNotice } from "./bot/notify";
 import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
-import { draftPayslip, isClosed, LEDGER_KIND, monthOf, signedAmount } from "./payroll";
+import { draftPayslip, FIXED_TEXT, isClosed, LEDGER_KIND, monthOf, NP_PAID_TEXT, payTerms, signedAmount, withDefaults } from "./payroll";
+import { DEFAULT_REQUIRED, isLow, lowStockText } from "./parts";
 import { applyNote, parseUploadNote, PROBLEM_SCOPE, unitsOfDriver } from "./problems";
 import { notifyAdmins, tgEscape } from "./telegram";
 import { getRole, requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
@@ -29,6 +30,7 @@ import type {
   LedgerEntry,
   LedgerKind,
   MediaItem,
+  Part,
   Vehicle,
   VehicleKind,
   VehicleStatus,
@@ -1142,18 +1144,97 @@ export async function decideLedger(form: FormData) {
   done(str(form, "back") ?? "/approvals");
 }
 
-/** Ставка водія і пошта для входу в кабінет. */
+/** Шаблони зарплати з бази, а поки таблиці немає — стандартні три. */
+async function payTemplates(store: Awaited<ReturnType<typeof getStore>>) {
+  return withDefaults(await store.all("pay_templates").catch(() => null));
+}
+
+const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте файл supabase/migrations/0010_pay_templates_stock.sql → Run";
+
+/** Запис, що потребує нових колонок бази: зрозуміла підказка, якщо базу ще не оновили. */
+async function needDb<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    if (/column|relation|does not exist|schema cache/i.test(m)) fail(NEED_DB);
+    throw e;
+  }
+}
+
+/** Шаблон зарплати водія, своя ставка чи відрахування, і пошта для входу в кабінет. */
 export async function updateDriverPay(form: FormData) {
   await requireAdmin();
   const store = await getStore();
   const id = req(form, "id");
   const x = (await store.all("drivers")).find((d) => d.id === id);
   if (!x) fail("Водія не знайдено");
-  const rate = num(form, "km_rate");
+  const list = await payTemplates(store);
+  const tplId = str(form, "pay_template_id");
+  const tpl = list.find((t) => t.id === tplId) ?? null;
+  let rate = num(form, "km_rate");
+  let ded = num(form, "pay_deduction");
+  // Те саме, що в шаблоні, не зберігаємо як «своє»: зміна шаблону тоді дійде й до цього водія.
+  if (tpl && rate === Number(tpl.km_rate)) rate = null;
+  if (tpl && ded === Number(tpl.monthly_deduction)) ded = null;
   const email = str(form, "email")?.toLowerCase() ?? null;
-  await store.update("drivers", id, { km_rate: rate, email });
-  await log("driver", id, "km_rate", x.km_rate?.toString() ?? null, rate?.toString() ?? null);
-  done(`/drivers/${id}?tab=pay`);
+  const patch = form.has("pay_template_id") ? { km_rate: rate, pay_template_id: tpl?.id ?? null, pay_deduction: ded, email } : { km_rate: rate, email };
+  await needDb(store.update("drivers", id, patch));
+  const label = (t: string | null | undefined, r: number | null | undefined) => [list.find((y) => y.id === t)?.name, r != null ? `${r} ₴/км` : null].filter(Boolean).join(", ") || null;
+  if (x.pay_template_id !== (tpl?.id ?? null) || x.km_rate !== rate || (x.pay_deduction ?? null) !== ded)
+    await log("driver", id, "pay", label(x.pay_template_id, x.km_rate), label(tpl?.id, rate) + (ded != null ? `, відрахування ${ded} ₴` : ""));
+  done(str(form, "back") ?? `/drivers/${id}?tab=pay`);
+}
+
+/** Створити або змінити шаблон зарплати. Зміна діє на всіх водіїв цього шаблону (крім тих, у кого своя ставка). */
+export async function savePayTemplate(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const name = str(form, "name");
+  const rate = num(form, "km_rate");
+  if (!name) fail("Напишіть назву шаблону");
+  if (rate == null || rate <= 0) fail("Вкажіть ставку за км");
+  const row = { name, km_rate: rate, monthly_deduction: Math.max(0, num(form, "monthly_deduction") ?? 0), np_offset: form.get("np_offset") === "on", note: str(form, "note") };
+  const id = str(form, "id");
+  const saved = await needDb(store.all("pay_templates"));
+  if (!saved.length) {
+    // Перше збереження: записуємо в базу стандартні шаблони, щоб водії не загубили свої.
+    for (const t of withDefaults(null)) await needDb(store.insert("pay_templates", t));
+  }
+  const now = await store.all("pay_templates");
+  const old = now.find((t) => t.id === id);
+  if (old) await store.update("pay_templates", old.id, row);
+  else await store.insert("pay_templates", { ...row, sort: Math.max(0, ...now.map((t) => t.sort)) + 1 });
+  await log("month", "pay_templates", "template", old ? `${old.name}: ${old.km_rate} ₴/км` : null, `${name}: ${rate} ₴/км${row.monthly_deduction ? ` − ${row.monthly_deduction} ₴` : ""}${row.np_offset ? " − пошта" : ""}`);
+  done(str(form, "back") ?? "/payroll#templates");
+}
+
+/** Прибрати шаблон, на якому немає водіїв. */
+export async function deletePayTemplate(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const users = (await store.all("drivers")).filter((d) => d.pay_template_id === id);
+  if (users.length) fail(`На цьому шаблоні ${users.length} водіїв. Спершу переведіть їх на інший.`);
+  await needDb(store.remove("pay_templates", id));
+  done(str(form, "back") ?? "/payroll#templates");
+}
+
+/** Кому який шаблон: одним збереженням для всіх водіїв. */
+export async function assignPayTemplates(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const list = await payTemplates(store);
+  const drivers = await store.all("drivers");
+  if (!(await store.all("pay_templates").catch(() => [])).length) fail(NEED_DB.replace("Спершу оновіть базу", "Спершу збережіть будь-який шаблон (або оновіть базу)"));
+  const all = str(form, "all");
+  for (const d of drivers) {
+    const v = all ?? (form.has(`t_${d.id}`) ? str(form, `t_${d.id}`) : undefined);
+    if (v === undefined) continue;
+    const next = list.some((t) => t.id === v) ? v : null;
+    if ((d.pay_template_id ?? null) !== next) await needDb(store.update("drivers", d.id, { pay_template_id: next }));
+  }
+  done(str(form, "back") ?? "/payroll#templates");
 }
 
 /** Закрити місяць: нарахувати км, зафіксувати розрахункові листи і цифри місяця. */
@@ -1163,9 +1244,9 @@ export async function closeMonth(form: FormData) {
   const month = req(form, "month");
   if (!/^\d{4}-\d{2}$/.test(month)) fail("Невірний місяць");
   if ((await closedMonths()).includes(month)) return done(`/payroll?month=${month}#close`);
-  const [drivers, ledger, acts, actLines, allVehicles, handovers, expenses, income, kmRates, kmReports] = await Promise.all([
+  const [drivers, ledger, acts, actLines, allVehicles, handovers, expenses, income, kmRates, kmReports, templates] = await Promise.all([
     store.all("drivers"), store.all("driver_ledger"), store.all("acts"), store.all("act_lines"), store.all("vehicles"),
-    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"), store.all("km_reports"),
+    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"), store.all("km_reports"), payTemplates(store),
   ]);
   const pending = [...ledger.filter((e) => e.status === "pending" && monthOf(e.on_date) <= month), ...kmReports.filter((r) => r.status === "pending" && r.month <= month)];
   if (pending.length && form.get("force") !== "yes")
@@ -1174,13 +1255,17 @@ export async function closeMonth(form: FormData) {
   const now = new Date().toISOString();
   let payroll = 0;
   for (const driver of drivers) {
-    const p = draftPayslip(driver, month, { ledger, acts, actLines, allVehicles, handovers, kmReports });
+    const p = draftPayslip(driver, month, { ledger, acts, actLines, allVehicles, handovers, kmReports, payTemplates: templates });
     if (!p.lines.length && !p.opening) continue;
     const alreadyKm = ledger.some((e) => e.driver_id === driver.id && e.kind === "km_pay" && monthOf(e.on_date) === month);
-    if (p.km_pay && !alreadyKm)
-      await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "km_pay", amount: p.km_pay, description: `${p.km.toLocaleString("uk-UA")} км × ${p.km_rate} ₴`, source: "auto" }, admin.email));
+    if (!alreadyKm) {
+      const kmLine = p.lines.find((l) => l.kind === "km_pay" && l.date === lastDay);
+      if (p.km_pay) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "km_pay", amount: p.km_pay, description: kmLine?.description ?? `${p.km.toLocaleString("uk-UA")} км × ${p.km_rate} ₴`, source: "auto" }, admin.email));
+      if (p.deduction) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "deduction", amount: -p.deduction, description: FIXED_TEXT, source: "auto" }, admin.email));
+      if (p.np_paid) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "deduction", amount: -p.np_paid, description: NP_PAID_TEXT, source: "auto" }, admin.email));
+    }
     await store.insert("payslips", { driver_id: driver.id, month, currency: "UAH", km: p.km, km_rate: p.km_rate, km_pay: p.km_pay, opening: p.opening, plus: p.plus, minus: p.minus, closing: p.closing, lines: p.lines, closed_at: now, closed_by: admin.email });
-    payroll += p.km_pay;
+    payroll += p.net_pay;
   }
   const { revenueFor, inMonth, expenseTotal } = await import("./domain");
   const mExp = expenses.filter((e) => inMonth(e.spent_on, month) && e.currency === "UAH");
@@ -1207,7 +1292,7 @@ export async function reopenMonth(form: FormData) {
   const month = req(form, "month");
   for (const m of (await store.all("month_closes")).filter((x) => x.month === month)) await store.remove("month_closes", m.id);
   for (const p of (await store.all("payslips")).filter((x) => x.month === month)) await store.remove("payslips", p.id);
-  for (const e of (await store.all("driver_ledger")).filter((x) => x.kind === "km_pay" && x.source === "auto" && monthOf(x.on_date) === month))
+  for (const e of (await store.all("driver_ledger")).filter((x) => (x.kind === "km_pay" || x.kind === "deduction") && x.source === "auto" && monthOf(x.on_date) === month))
     await store.remove("driver_ledger", e.id);
   await log("month", month, "close", "закрито", "відкрито знову");
   done(`/payroll?month=${month}#close`);
@@ -1513,10 +1598,89 @@ export async function addStockItem(form: FormData) {
     done(`${back}${sep}added=${encodeURIComponent(`${title} · ${qty} шт`)}`);
   }
   const qty = Math.max(0, num(form, "qty") ?? 1);
-  await store.insert("parts", {
-    name, spec, brand, category: group, qty, unit: str(form, "unit") ?? "шт", price: num(form, "price"), supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
+  const price = num(form, "price");
+  const min = num(form, "min_qty");
+  await insertPart(store, {
+    name, spec, brand, category: group, qty, unit: str(form, "unit") ?? "шт", price, supplier: str(form, "supplier"), notes: str(form, "notes"), added_on: date, inbox_id: null,
+    min_qty: min && min > 0 ? min : null, price_history: price ? [{ date, price, qty, supplier: str(form, "supplier") }] : [],
   });
   done(`${back}${sep}added=${encodeURIComponent(`${title} · ${qty} ${str(form, "unit") ?? "шт"}`)}`);
+}
+
+/** Додати запчастину; якщо базу ще не оновили (немає мінімуму й історії цін) — без цих полів. */
+async function insertPart(store: Awaited<ReturnType<typeof getStore>>, row: Partial<Part>) {
+  try {
+    return await store.insert("parts", row);
+  } catch (e) {
+    if (!/min_qty|price_history|column|schema cache/i.test(e instanceof Error ? e.message : "")) throw e;
+    const { min_qty: _m, price_history: _h, ...rest } = row;
+    return store.insert("parts", rest);
+  }
+}
+
+/** Запчастина впала до мінімуму: сповіщення адмінам у Telegram (на сайті видно в «Сповіщеннях» і на складі). */
+async function lowStockNotice(before: Part, qtyAfter: number) {
+  const after = { ...before, qty: qtyAfter };
+  if (isLow(before) || !isLow(after)) return;
+  try {
+    await notifyAdmins(`📦 <b>Склад закінчується</b>\n${tgEscape(lowStockText(after))}`);
+  } catch {
+    // без бота нічого страшного: на складі й у сповіщеннях це видно
+  }
+}
+
+/** Докупили: кількість додається, ціна запам'ятовується, щоб порівняти з минулою покупкою. */
+export async function restockPart(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const part = (await store.all("parts")).find((x) => x.id === req(form, "id"));
+  if (!part) fail("Запчастину не знайдено");
+  const qty = num(form, "qty");
+  if (!qty || qty <= 0) fail("Скільки докупили?");
+  const price = num(form, "price");
+  const date = str(form, "date") ?? todayKyiv();
+  const supplier = str(form, "supplier") ?? part.supplier;
+  const brand = str(form, "brand") ?? part.brand ?? null;
+  const history = [...(part.price_history ?? [])];
+  // Перша покупка до появи історії: беремо стару ціну, щоб було з чим порівняти.
+  if (!history.length && part.price) history.push({ date: part.added_on, price: Number(part.price), qty: 0, supplier: part.supplier });
+  if (price) history.push({ date, price, qty, supplier });
+  await needDb(store.update("parts", part.id, { qty: Math.round((Number(part.qty) + qty) * 1000) / 1000, ...(price ? { price } : {}), supplier, brand, price_history: history.slice(-12) }));
+  done(str(form, "back") ?? "/stock");
+}
+
+/** Обов'язковий мінімум і дані запчастини (назва, фірма, ціна). */
+export async function editPart(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const part = (await store.all("parts")).find((x) => x.id === req(form, "id"));
+  if (!part) fail("Запчастину не знайдено");
+  const min = num(form, "min_qty");
+  const name = str(form, "name") ?? part.name;
+  await needDb(store.update("parts", part.id, {
+    name, spec: str(form, "spec"), brand: str(form, "brand"), category: str(form, "category") ?? part.category, unit: str(form, "unit") ?? part.unit,
+    price: num(form, "price"), min_qty: min && min > 0 ? min : null,
+  }));
+  done(str(form, "back") ?? "/stock");
+}
+
+/** Заповнити склад типовим списком обов'язкових матеріалів: чого ще немає, додається з кількістю 0. */
+export async function seedRequiredStock(form: FormData) {
+  await requireAdmin();
+  const store = await getStore();
+  const parts = await store.all("parts");
+  const key = (n: string, s: string | null | undefined) => `${n} ${s ?? ""}`.toLowerCase().replace(/\s+/g, " ").trim();
+  let added = 0;
+  for (const r of DEFAULT_REQUIRED) {
+    const same = parts.find((p) => key(p.name, p.spec) === key(r.name, r.spec));
+    if (same) {
+      if (same.min_qty == null) await needDb(store.update("parts", same.id, { min_qty: r.min_qty }));
+      continue;
+    }
+    await needDb(store.insert("parts", { name: r.name, spec: r.spec, brand: null, category: r.category, qty: 0, unit: r.unit, price: null, supplier: null, notes: null, added_on: todayKyiv(), inbox_id: null, min_qty: r.min_qty, price_history: [] }));
+    added++;
+  }
+  done(`${str(form, "back") ?? "/stock?view=min"}${(str(form, "back") ?? "?").includes("?") ? "&" : "?"}added=${encodeURIComponent(`типовий список · ${added} нових позицій`)}`);
 }
 
 /** Видати запчастину на фуру чи причіп: кількість на складі меншає, на машині з'являється витрата. */
@@ -1532,6 +1696,7 @@ export async function issuePart(form: FormData) {
   if (qty > part.qty) fail(`На складі лише ${part.qty} ${part.unit ?? "шт"}`);
   const date = str(form, "date") ?? todayKyiv();
   await store.update("parts", part.id, { qty: Math.round((part.qty - qty) * 1000) / 1000 });
+  await lowStockNotice(part, Math.round((part.qty - qty) * 1000) / 1000);
   const label = `${[part.name, part.spec, part.brand].filter(Boolean).join(" ")} × ${qty}${part.unit && part.unit !== "шт" ? ` ${part.unit}` : ""}`;
   if (part.price) {
     await store.insert("expenses", {
@@ -1552,11 +1717,17 @@ export async function updatePart(form: FormData) {
   if (str(form, "mode") === "delete") await store.remove("parts", id);
   else if (delta) {
     const p = (await store.all("parts")).find((x) => x.id === id);
-    if (p) await store.update("parts", id, { qty: Math.max(0, Math.round((p.qty + delta) * 1000) / 1000) });
+    if (p) {
+      const next = Math.max(0, Math.round((p.qty + delta) * 1000) / 1000);
+      await store.update("parts", id, { qty: next });
+      await lowStockNotice(p, next);
+    }
   } else {
     const qty = num(form, "qty");
     if (qty == null || qty < 0) fail("Вкажіть кількість");
+    const p = (await store.all("parts")).find((x) => x.id === id);
     await store.update("parts", id, { qty });
+    if (p) await lowStockNotice(p, qty);
   }
   done(str(form, "back") ?? "/stock");
 }
@@ -1766,6 +1937,12 @@ export async function driverKmReport(form: FormData) {
   if (pay === "card" && (!card || card.length < 16)) fail("Вкажіть номер карти: 16 цифр");
   if (pay === "card" && !holder) fail("Вкажіть ПІБ власника карти");
   const mine = unitsOfDriver(await store.all("vehicles"), me.driverId);
+  const driver = (await store.all("drivers")).find((x) => x.id === me.driverId);
+  const np = driver && payTerms(driver, await payTemplates(store)).npOffset ? num(form, "np_paid") : null;
+  if (driver && payTerms(driver, await payTemplates(store)).npOffset && np == null) fail("Вкажіть, скільки Нова пошта виплатила вам сама (0, якщо нічого)");
+  if (np != null && np < 0) fail("Сума від пошти не може бути від'ємною");
+  const npShot = np ? await saveReceipt(form, "np_screenshot") : null;
+  if (np && !npShot) fail("Додайте скрін виплати від пошти, щоб сума збігалась");
   const report = await store.insert("km_reports", {
     driver_id: me.driverId,
     vehicle_id: mine.truck?.id ?? null,
@@ -1778,6 +1955,7 @@ export async function driverKmReport(form: FormData) {
     pay_method: pay,
     card_number: card,
     card_holder: holder,
+    ...(np != null ? { np_paid: np, np_screenshot_path: npShot } : {}),
     status: "pending",
     created_at: new Date().toISOString(),
     decided_by: null,
@@ -1798,7 +1976,8 @@ export async function decideKmReport(form: FormData) {
   await assertOpen(`${r.month}-01`);
   const ok = str(form, "decision") !== "reject";
   const km = num(form, "km") ?? r.km;
-  await store.update("km_reports", id, { status: ok ? "approved" : "rejected", km, decided_by: admin.email, decided_at: new Date().toISOString() });
+  const np = form.has("np_paid") ? num(form, "np_paid") ?? 0 : null;
+  await store.update("km_reports", id, { status: ok ? "approved" : "rejected", km, ...(np != null && np !== Number(r.np_paid ?? 0) ? { np_paid: np } : {}), decided_by: admin.email, decided_at: new Date().toISOString() });
   await log("ledger", r.driver_id, "km_report", `${r.km} км`, ok ? `затверджено ${km} км за ${r.month}` : "відхилено");
   await closeNotice(`km:${id}`, `${ok ? "✓" : "✕"} ${await deciderName(admin.email)}: ${ok ? `затверджено ${km} км` : "відхилено"}`);
   await notifyDriver(r.driver_id, ok ? `✓ Ваші ${km.toLocaleString("uk-UA")} км затверджено, підуть у зарплату.` : `✕ Км (${r.km}) відхилено. Уточніть в адміна.`);

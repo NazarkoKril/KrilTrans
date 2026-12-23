@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { todayKyiv } from "./domain";
+import { withDefaults } from "./payroll";
 import { getDirection, requireUser } from "./session";
 import { getStore } from "./store";
 
@@ -11,7 +12,7 @@ import { getStore } from "./store";
 export const loadAll = cache(async () => {
   const user = await requireUser();
   const store = await getStore();
-  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines, inbox, ledger, payslips, monthCloses, tires, tireEvents, trips, problems, kmReports, parts, tireRequests] =
+  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines, inbox, ledger, payslips, monthCloses, tires, tireEvents, trips, problems, kmReports, parts, tireRequests, payTemplates] =
     await Promise.all([
       store.all("directions"),
       store.all("vehicles"),
@@ -36,6 +37,8 @@ export const loadAll = cache(async () => {
       store.all("km_reports"),
       store.all("parts"),
       store.all("tire_requests"),
+      // Таблиця з'являється після оновлення бази 0010; до того — стандартні шаблони.
+      store.all("pay_templates").catch(() => null),
     ]);
   allVehicles.sort((a, b) => a.plate.localeCompare(b.plate));
   const vehicles = allVehicles.filter((v) => v.kind === "truck");
@@ -71,6 +74,10 @@ export const loadAll = cache(async () => {
     /** Проблеми з машинами, новіші зверху. */
     problems: problems.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     tireRequests: tireRequests.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+    /** Шаблони зарплати (з бази або стандартні три). */
+    payTemplates: withDefaults(payTemplates),
+    /** Чи є таблиця шаблонів у базі (інакше редагувати ще не можна). */
+    payTemplatesSaved: Boolean(payTemplates?.length),
     parts: parts.sort((a, b) => a.name.localeCompare(b.name)),
     kmReports: kmReports.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     tires,

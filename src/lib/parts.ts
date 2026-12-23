@@ -35,3 +35,59 @@ export function guessGroup(name: string | null | undefined): PartGroup {
   for (const g of PART_GROUPS) if (g.words.some((w) => n.includes(w))) return g.id;
   return "Інше";
 }
+
+/** Позиція, яка завжди має бути на складі. */
+export interface RequiredItem {
+  category: PartGroup;
+  name: string;
+  spec: string | null;
+  min_qty: number;
+  unit: string;
+}
+
+/**
+ * Типовий мінімум для фур і причепів: стартовий список, який можна змінити під себе.
+ * Додається на склад з кількістю 0, далі вписуєте, що є, фірму і ціну.
+ */
+export const DEFAULT_REQUIRED: RequiredItem[] = [
+  { category: "Фільтри", name: "Фільтр", spec: "масляний", min_qty: 2, unit: "шт" },
+  { category: "Фільтри", name: "Фільтр", spec: "паливний", min_qty: 2, unit: "шт" },
+  { category: "Фільтри", name: "Фільтр", spec: "сепаратор палива", min_qty: 2, unit: "шт" },
+  { category: "Фільтри", name: "Фільтр", spec: "повітряний", min_qty: 1, unit: "шт" },
+  { category: "Фільтри", name: "Фільтр", spec: "салону", min_qty: 1, unit: "шт" },
+  { category: "Фільтри", name: "Фільтр", spec: "осушувача повітря", min_qty: 1, unit: "шт" },
+  { category: "Фільтри", name: "Фільтр", spec: "AdBlue", min_qty: 1, unit: "шт" },
+  { category: "Масла й рідини", name: "Масло", spec: "моторне 10W-40", min_qty: 40, unit: "л" },
+  { category: "Масла й рідини", name: "Масло", spec: "трансмісійне", min_qty: 10, unit: "л" },
+  { category: "Масла й рідини", name: "Антифриз", spec: null, min_qty: 20, unit: "л" },
+  { category: "Масла й рідини", name: "Омивач", spec: "зимовий", min_qty: 10, unit: "л" },
+  { category: "Електрика", name: "Датчик", spec: "ABS", min_qty: 2, unit: "шт" },
+  { category: "Електрика", name: "Датчик", spec: "NOx", min_qty: 1, unit: "шт" },
+  { category: "Електрика", name: "Запобіжники", spec: "набір 24V", min_qty: 1, unit: "компл" },
+  { category: "Світло", name: "Лампа", spec: "H7 24V", min_qty: 4, unit: "шт" },
+  { category: "Світло", name: "Лампа", spec: "габаритна 24V", min_qty: 10, unit: "шт" },
+  { category: "Світло", name: "Ліхтар задній", spec: "причепа", min_qty: 1, unit: "шт" },
+  { category: "Гальма", name: "Колодки гальмівні", spec: "комплект на вісь", min_qty: 2, unit: "компл" },
+  { category: "Двигун", name: "Ремінь", spec: "генератора", min_qty: 1, unit: "шт" },
+  { category: "Пневмосистема", name: "Шланг пневматичний", spec: "12 мм", min_qty: 5, unit: "м" },
+  { category: "Патрубки й шланги", name: "Хомути", spec: "набір", min_qty: 1, unit: "компл" },
+  { category: "Кузов і кабіна", name: "Щітки склоочисника", spec: null, min_qty: 2, unit: "шт" },
+  { category: "Кріплення", name: "Болти", spec: "колісні M22", min_qty: 10, unit: "шт" },
+];
+
+/** Запчастина закінчується: є мінімум, а залишок менший за нього. */
+export const isLow = (p: { qty: number; min_qty?: number | null }) => p.min_qty != null && Number(p.min_qty) > 0 && Number(p.qty) < Number(p.min_qty);
+
+/** «Фільтр паливний MANN: 1 з 2 шт» — для сповіщення. */
+export function lowStockText(p: { name: string; spec?: string | null; brand?: string | null; qty: number; min_qty?: number | null; unit?: string | null }) {
+  const title = [p.name, p.spec, p.brand].filter(Boolean).join(" ");
+  return `${title}: ${Number(p.qty) === 0 ? "закінчилось" : `лишилось ${p.qty}`} (мінімум ${p.min_qty} ${p.unit ?? "шт"})`;
+}
+
+/** Як змінилась ціна з минулої покупки: «+12%» чи «−5%». */
+export function priceChange(history: { price: number }[] | null | undefined) {
+  const h = (history ?? []).filter((x) => x.price > 0);
+  if (h.length < 2) return null;
+  const [prev, last] = [h[h.length - 2].price, h[h.length - 1].price];
+  return { prev, last, pct: Math.round(((last - prev) / prev) * 100) };
+}

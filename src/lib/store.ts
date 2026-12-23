@@ -19,6 +19,7 @@ import type {
   KmRate,
   KmReport,
   Part,
+  PayTemplate,
   LedgerEntry,
   MonthClose,
   Payslip,
@@ -58,6 +59,7 @@ export interface Tables {
   problems: VehicleProblem;
   km_reports: KmReport;
   parts: Part;
+  pay_templates: PayTemplate;
   tire_requests: TireRequest;
   tg_links: TgLink;
   tg_sessions: TgSession;

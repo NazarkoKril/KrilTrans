@@ -182,6 +182,19 @@ export function PayslipTable({ p }: { p: Pick<PayslipDraft, "opening" | "lines" 
   );
 }
 
+/** Як вийшла сума за км: «11 240 км × 6,5 ₴ = 73 060 ₴ − пошта 18 400 ₴ = 54 660 ₴». */
+export function PayFormula({ p }: { p: Partial<PayslipDraft> & Pick<PayslipDraft, "km" | "km_rate" | "km_pay"> }) {
+  if (!p.km_rate) return null;
+  const minus = [p.deduction ? `− ${uah(p.deduction)} фіксовано` : null, p.np_paid ? `− ${uah(p.np_paid)} виплатила пошта` : null].filter(Boolean);
+  return (
+    <p className="mb-3 rounded-xl bg-zinc-50 px-3 py-2 text-sm tabular-nums">
+      {p.template_name && <span className="mb-0.5 block text-xs text-zinc-500">Шаблон: {p.template_name}</span>}
+      {p.km.toLocaleString("uk-UA")} км × {p.km_rate} ₴ = {uah(p.km_pay)}
+      {minus.length > 0 && <> {minus.join(" ")} = <b>{uah(p.net_pay ?? p.km_pay)}</b></>}
+    </p>
+  );
+}
+
 /** Км водія зі скріну: затвердити (можна виправити число) або відхилити. */
 export function KmReportCard({ r, driver, back }: { r: KmReport; driver?: Driver; back: string }) {
   return (
@@ -201,11 +214,20 @@ export function KmReportCard({ r, driver, back }: { r: KmReport; driver?: Driver
           )}
           {r.note && <div className="text-xs text-zinc-600">{r.note}</div>}
         </div>
-        {r.screenshot_path ? <a href={`/files/${r.screenshot_path}`} target="_blank" className="chip"><ImageIcon className="size-3" /> скрін</a> : <Badge tone="bg-zinc-200 text-zinc-700">без скріну</Badge>}
+        <div className="flex flex-wrap gap-1.5">
+          {r.screenshot_path ? <a href={`/files/${r.screenshot_path}`} target="_blank" className="chip"><ImageIcon className="size-3" /> скрін км</a> : <Badge tone="bg-zinc-200 text-zinc-700">без скріну</Badge>}
+          {r.np_screenshot_path && <a href={`/files/${r.np_screenshot_path}`} target="_blank" className="chip"><ImageIcon className="size-3" /> скрін пошти</a>}
+        </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input name="km" defaultValue={r.km} inputMode="numeric" className="field w-32 py-1.5" aria-label="Км" />
         <span className="text-xs text-zinc-500">км</span>
+        {r.np_paid != null && (
+          <>
+            <input name="np_paid" defaultValue={r.np_paid} inputMode="decimal" className="field w-32 py-1.5" aria-label="Пошта виплатила, ₴" />
+            <span className="text-xs text-zinc-500">₴ виплатила пошта</span>
+          </>
+        )}
         <button name="decision" value="approve" className="btn py-1.5 text-xs"><CircleCheck className="size-4" /> Затвердити</button>
         <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">✕ Відхилити</button>
       </div>

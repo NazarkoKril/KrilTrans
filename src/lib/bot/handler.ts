@@ -2,7 +2,7 @@ import "server-only";
 import * as A from "../actions";
 import { addDays, crewOf, daysBetween, formatDate, todayKyiv, vehicleName } from "../domain";
 import { EXPENSE_CATEGORY, HANDOVER_CHECKS } from "../labels";
-import { draftPayslip } from "../payroll";
+import { draftPayslip, payTerms, withDefaults } from "../payroll";
 import { phoneKey, unitsOfDriver } from "../problems";
 import { getStore, type Store } from "../store";
 import type { Driver, TgLink, Vehicle } from "../types";
@@ -379,9 +379,27 @@ async function step(c: Ctx, st: State, i: Input) {
     }
     case "km:shot": {
       if (!i.photo) return send(c.chat, "Потрібен скрін з програми.", { buttons: CANCEL });
+      if (await npDriver(c)) {
+        await save("np", { photo: i.photo });
+        return send(c.chat, "Скільки Нова пошта виплатила вам сама за цей період? Напишіть суму в гривнях (0, якщо нічого).", { buttons: CANCEL });
+      }
       await save("pay", { photo: i.photo });
-      const card = c.driver?.card_number;
-      return send(c.chat, "Як видати зарплату?", { buttons: [[{ text: "Готівка", data: "f:cash" }, ...(card ? [{ text: `Карта •••• ${card.slice(-4)}`, data: "f:saved" }] : [])], [{ text: card ? "Інша карта" : "На карту", data: "f:card" }], ...CANCEL] });
+      return askPay(c);
+    }
+    case "km:np": {
+      const n = Number(i.text.replace(/\s/g, "").replace(",", "."));
+      if (!i.text.trim() || !Number.isFinite(n) || n < 0) return send(c.chat, "Напишіть суму цифрами, напр. <b>18 400</b>.", { buttons: CANCEL });
+      if (n === 0) {
+        await save("pay", { np: 0 });
+        return askPay(c);
+      }
+      await save("npshot", { np: n });
+      return send(c.chat, "Надішліть скрін виплати від пошти, де видно цю суму.", { buttons: CANCEL });
+    }
+    case "km:npshot": {
+      if (!i.photo) return send(c.chat, "Потрібен скрін виплати від пошти.", { buttons: CANCEL });
+      await save("pay", { npPhoto: i.photo });
+      return askPay(c);
     }
     case "km:pay":
       if (b === "cash") return kmSummary(c, { ...d, pay: "cash" }, save);
@@ -405,6 +423,8 @@ async function step(c: Ctx, st: State, i: Input) {
       const r = await run(A.driverKmReport, {
         km: String(d.km), from: String(d.from), to: String(d.to), screenshot: await fileFrom(d.photo, "skrin.jpg"),
         pay_method: String(d.pay), card_number: (d.card as string) ?? null, card_holder: (d.holder as string) ?? null,
+        ...(d.np != null ? { np_paid: String(d.np) } : {}),
+        ...(d.npPhoto ? { np_screenshot: await fileFrom(d.npPhoto, "posta.jpg") } : {}),
       });
       return r.ok ? home(c, "✓ Км надіслано. Чекає на затвердження адміна.") : send(c.chat, `✕ ${esc(r.error)}`, { buttons: CANCEL });
     }
@@ -559,16 +579,27 @@ function periodButtons(today: string): Keyboard {
   ];
 }
 
+/** Водій на шаблоні «З бронюванням від НП»: питаємо, скільки пошта виплатила сама. */
+async function npDriver(c: Ctx) {
+  const rows = await c.store.all("pay_templates").catch(() => null);
+  return payTerms(c.driver!, withDefaults(rows)).npOffset;
+}
+
+function askPay(c: Ctx) {
+  const card = c.driver?.card_number;
+  return send(c.chat, "Як видати зарплату?", { buttons: [[{ text: "Готівка", data: "f:cash" }, ...(card ? [{ text: `Карта •••• ${card.slice(-4)}`, data: "f:saved" }] : [])], [{ text: card ? "Інша карта" : "На карту", data: "f:card" }], ...CANCEL] });
+}
+
 async function kmSummary(c: Ctx, d: Record<string, unknown>, save: (s: string, p?: Record<string, unknown>) => Promise<void>) {
   await save("confirm", d);
   const pay = d.pay === "card" ? `на карту •••• ${String(d.card ?? "").slice(-4)}, ${esc(String(d.holder ?? ""))}` : "готівкою";
-  return send(c.chat, `🛣 <b>${Number(d.km).toLocaleString("uk-UA")} км</b> за ${formatDate(String(d.from))} – ${formatDate(String(d.to))}\nСкрін: є\nЗП: ${pay}`, { buttons: [[{ text: "✓ Надіслати", data: "f:send" }], ...CANCEL] });
+  return send(c.chat, `🛣 <b>${Number(d.km).toLocaleString("uk-UA")} км</b> за ${formatDate(String(d.from))} – ${formatDate(String(d.to))}\nСкрін: є${d.np != null ? `\nПошта виплатила: ${money(Number(d.np))}${d.npPhoto ? " (скрін є)" : ""}` : ""}\nЗП: ${pay}`, { buttons: [[{ text: "✓ Надіслати", data: "f:send" }], ...CANCEL] });
 }
 
 async function balance(c: Ctx) {
   const all = await (await import("../data")).loadAll();
   const month = c.today.slice(0, 7);
-  const p = draftPayslip(c.driver!, month, { ledger: all.ledger, acts: all.acts, actLines: all.actLines, allVehicles: all.allVehicles, handovers: all.handovers, kmReports: all.kmReports });
+  const p = draftPayslip(c.driver!, month, { ledger: all.ledger, acts: all.acts, actLines: all.actLines, allVehicles: all.allVehicles, handovers: all.handovers, kmReports: all.kmReports, payTemplates: all.payTemplates });
   const lines = p.lines.slice(-6).map((l) => `${formatDate(l.date)} · ${esc(l.description)} · ${l.amount > 0 ? "+" : ""}${money(l.amount)}`);
   return send(c.chat, [
     `💰 <b>Мій рахунок</b>, ${new Date(`${c.today}T12:00:00Z`).toLocaleDateString("uk-UA", { month: "long", year: "numeric", timeZone: "UTC" })}`,

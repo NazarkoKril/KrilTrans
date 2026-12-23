@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balance, crewOnDate, draftPayslip, driverKm, screenKm, signedAmount } from "./payroll";
+import { balance, crewOnDate, DEFAULT_PAY_TEMPLATES, draftPayslip, driverKm, payTerms, screenKm, signedAmount } from "./payroll";
 import type { Act, ActLineRow, Driver, Handover, KmReport, LedgerEntry, Vehicle } from "./types";
 
 const v = { id: "v1", current_driver_id: "d2", second_driver_id: null } as Vehicle;
@@ -67,5 +67,37 @@ describe("компенсація і км зі скрінів", () => {
     const withScreens = draftPayslip(driver, "2026-12", { ...data([]), kmReports: [report({})] });
     expect(withScreens).toMatchObject({ km: 1000, km_pay: 2000, km_source: "screens" });
     expect(draftPayslip(driver, "2026-12", { ...data([]), kmReports: [report({ status: "pending" })] })).toMatchObject({ km: 250, km_source: "acts", pending: 1 });
+  });
+});
+
+describe("шаблони зарплати", () => {
+  const tpl = DEFAULT_PAY_TEMPLATES;
+  const rep = (p: Partial<KmReport>): KmReport => ({ id: Math.random().toString(36), driver_id: "d1", vehicle_id: "v1", month: "2026-12", km: 10_000, screenshot_path: "s.jpg", note: null, status: "approved", created_at: "", decided_by: null, decided_at: null, ...p });
+  const drv = (p: Partial<Driver>) => ({ id: "d1", full_name: "Тест", ...p }) as Driver;
+
+  it("НП: км × 6,5 мінус те, що виплатила пошта", () => {
+    const p = draftPayslip(drv({ pay_template_id: "np" }), "2026-12", { ...data([]), kmReports: [rep({ np_paid: 20_000 })], payTemplates: tpl });
+    expect(p.km_pay).toBe(65_000);
+    expect(p.np_paid).toBe(20_000);
+    expect(p.net_pay).toBe(45_000);
+    expect(p.closing).toBe(45_000);
+  });
+
+  it("не від НП: км × 7 мінус 15 500 за місяць; без км — без відрахування", () => {
+    const p = draftPayslip(drv({ pay_template_id: "other" }), "2026-12", { ...data([]), kmReports: [rep({})], payTemplates: tpl });
+    expect(p.closing).toBe(70_000 - 15_500);
+    const idle = draftPayslip(drv({ id: "d9", pay_template_id: "other" }), "2026-12", { ...data([]), payTemplates: tpl });
+    expect(idle.deduction).toBe(0);
+  });
+
+  it("своє бронювання: просто ставка; своя ставка водія важливіша за шаблон", () => {
+    expect(draftPayslip(drv({ pay_template_id: "own" }), "2026-12", { ...data([]), kmReports: [rep({})], payTemplates: tpl }).closing).toBe(75_000);
+    const t = payTerms(drv({ pay_template_id: "own", km_rate: 8 }), tpl);
+    expect(t.rate).toBe(8);
+    expect(t.custom).toBe(true);
+  });
+
+  it("без шаблону — як раніше, ставка водія", () => {
+    expect(payTerms(drv({ km_rate: 2.5 }), tpl)).toMatchObject({ rate: 2.5, deduction: 0, npOffset: false });
   });
 });

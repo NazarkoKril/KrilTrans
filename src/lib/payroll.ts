@@ -1,5 +1,5 @@
 import { inMonth } from "./domain";
-import type { Act, ActLineRow, Driver, Handover, KmReport, LedgerEntry, LedgerKind, PayslipLine, Vehicle } from "./types";
+import type { Act, ActLineRow, Driver, Handover, KmReport, LedgerEntry, LedgerKind, PayslipLine, PayTemplate, Vehicle } from "./types";
 
 export const LEDGER_KIND: Record<LedgerKind, { label: string; sign: 1 | -1 | 0; hint: string }> = {
   km_pay: { label: "За км", sign: 1, hint: "нараховано при закритті місяця" },
@@ -89,6 +89,49 @@ export function driverKm(
   return { km: r2(trips.reduce((s, t) => s + t.km, 0)), trips: trips.sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
+/** Три шаблони, з яких починаємо. Їх можна змінити або додати свої на сторінці «Зарплата». */
+export const DEFAULT_PAY_TEMPLATES: PayTemplate[] = [
+  { id: "np", name: "З бронюванням від Нової пошти", km_rate: 6.5, monthly_deduction: 0, np_offset: true, note: "Пошта платить частину зарплати сама: водій шле суму і скрін, ми віднімаємо", sort: 1 },
+  { id: "other", name: "Бронювання не від НП", km_rate: 7, monthly_deduction: 15_500, np_offset: false, note: "Від км віднімаємо фіксовану суму за місяць", sort: 2 },
+  { id: "own", name: "Зі своїм бронюванням", km_rate: 7.5, monthly_deduction: 0, np_offset: false, note: "Просто ставка за км", sort: 3 },
+];
+
+/** Шаблони з бази, а якщо таблиці ще немає чи вона порожня — стандартні три. */
+export const withDefaults = (rows: PayTemplate[] | null | undefined) =>
+  (rows?.length ? rows : DEFAULT_PAY_TEMPLATES).map((t) => ({ ...t, km_rate: Number(t.km_rate), monthly_deduction: Number(t.monthly_deduction ?? 0) })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "uk"));
+
+export interface PayTerms {
+  template: PayTemplate | null;
+  rate: number | null;
+  deduction: number;
+  npOffset: boolean;
+  /** Ставка чи відрахування свої, не з шаблону. */
+  custom: boolean;
+}
+
+/** Як рахувати зарплату водію: його шаблон і, якщо задано, своя ставка чи своє відрахування. */
+export function payTerms(driver: Driver, templates: PayTemplate[] = []): PayTerms {
+  const template = templates.find((t) => t.id === driver.pay_template_id) ?? null;
+  const ownRate = driver.km_rate != null ? Number(driver.km_rate) : null;
+  const ownDed = driver.pay_deduction != null ? Number(driver.pay_deduction) : null;
+  if (!template) return { template: null, rate: ownRate, deduction: ownDed ?? 0, npOffset: false, custom: false };
+  return {
+    template,
+    rate: ownRate ?? Number(template.km_rate),
+    deduction: ownDed ?? Number(template.monthly_deduction ?? 0),
+    npOffset: Boolean(template.np_offset),
+    custom: (ownRate != null && ownRate !== Number(template.km_rate)) || (ownDed != null && ownDed !== Number(template.monthly_deduction ?? 0)),
+  };
+}
+
+/** Скільки Нова пошта виплатила водію сама за місяць: із затверджених звітів км. */
+export function npPaid(reports: KmReport[], driverId: string, month: string) {
+  return r2(reports.filter((r) => r.driver_id === driverId && r.month === month && r.status === "approved").reduce((s, r) => s + Number(r.np_paid ?? 0), 0));
+}
+
+export const NP_PAID_TEXT = "Нова пошта виплатила напряму";
+export const FIXED_TEXT = "Фіксоване відрахування";
+
 export interface PayslipDraft {
   driver_id: string;
   month: string;
@@ -103,6 +146,14 @@ export interface PayslipDraft {
   pending: number;
   /** Звідки км: таблиці замовника (акти) чи скріни водія. */
   km_source: "acts" | "screens";
+  /** Шаблон зарплати водія. */
+  template_name: string | null;
+  /** Фіксоване відрахування за місяць. */
+  deduction: number;
+  /** Нова пошта виплатила сама. */
+  np_paid: number;
+  /** За км після відрахувань: те, що за роботу місяця маємо заплатити ми. */
+  net_pay: number;
 }
 
 /**
@@ -112,7 +163,7 @@ export interface PayslipDraft {
 export function draftPayslip(
   driver: Driver,
   month: string,
-  data: { ledger: LedgerEntry[]; acts: Act[]; actLines: ActLineRow[]; allVehicles: Vehicle[]; handovers: Handover[]; kmReports?: KmReport[] },
+  data: { ledger: LedgerEntry[]; acts: Act[]; actLines: ActLineRow[]; allVehicles: Vehicle[]; handovers: Handover[]; kmReports?: KmReport[]; payTemplates?: PayTemplate[] },
 ): PayslipDraft {
   const start = `${month}-01`;
   const opening = balance(data.ledger, driver.id, start);
@@ -120,10 +171,19 @@ export function draftPayslip(
   const alreadyKm = mine.some((e) => e.kind === "km_pay" && counts(e));
   const fromScreens = screenKm(data.kmReports ?? [], driver.id, month);
   const km = fromScreens ?? driverKm(driver.id, month, data).km;
-  const rate = driver.km_rate ?? null;
+  const terms = payTerms(driver, data.payTemplates);
+  const rate = terms.rate;
   const kmPay = alreadyKm ? r2(mine.filter((e) => e.kind === "km_pay" && counts(e)).reduce((s, e) => s + e.amount, 0)) : r2(km * (rate ?? 0));
+  const lastDay = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
+  // Відрахування додаються лише в попередній розрахунок; після закриття місяця вони вже записані в рахунок.
+  const auto = (text: string) => r2(-mine.filter((e) => e.kind === "deduction" && e.source === "auto" && counts(e) && e.description === text).reduce((s, e) => s + Number(e.amount), 0));
+  const deduction = alreadyKm ? auto(FIXED_TEXT) : km > 0 ? r2(terms.deduction) : 0;
+  const np = alreadyKm ? auto(NP_PAID_TEXT) : terms.npOffset ? npPaid(data.kmReports ?? [], driver.id, month) : 0;
+  const tpl = terms.template ? ` · ${terms.template.name}` : "";
   const lines: PayslipLine[] = [
-    ...(alreadyKm ? [] : kmPay ? [{ date: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10), kind: "km_pay" as const, description: `${km.toLocaleString("uk-UA")} км${fromScreens != null ? " (скріни)" : ""} × ${rate} ₴`, amount: kmPay }] : []),
+    ...(alreadyKm ? [] : kmPay ? [{ date: lastDay, kind: "km_pay" as const, description: `${km.toLocaleString("uk-UA")} км${fromScreens != null ? " (скріни)" : ""} × ${rate} ₴${tpl}`, amount: kmPay }] : []),
+    ...(deduction && !alreadyKm ? [{ date: lastDay, kind: "deduction" as const, description: FIXED_TEXT, amount: -deduction }] : []),
+    ...(np && !alreadyKm ? [{ date: lastDay, kind: "deduction" as const, description: NP_PAID_TEXT, amount: -np }] : []),
     ...mine.filter(counts).map((e) => ({ date: e.on_date, kind: e.kind, description: e.description ?? LEDGER_KIND[e.kind].label, amount: Number(e.amount) })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const plus = r2(lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0));
@@ -141,6 +201,10 @@ export function draftPayslip(
     lines,
     pending: mine.filter((e) => e.status === "pending").length + (data.kmReports ?? []).filter((r) => r.driver_id === driver.id && r.month === month && r.status === "pending").length,
     km_source: fromScreens != null ? "screens" : "acts",
+    template_name: terms.template?.name ?? null,
+    deduction,
+    np_paid: np,
+    net_pay: r2(kmPay - deduction - np),
   };
 }
 

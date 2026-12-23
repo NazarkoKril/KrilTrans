@@ -10,11 +10,13 @@ import type {
   TireRequest,
   KmReport,
   LedgerEntry,
+  Part,
   Tire,
   TireEvent,
   Vehicle,
   VehicleProblem,
 } from "./types";
+import { isLow } from "./parts";
 import { PROBLEM_SCOPE, problemUnits } from "./problems";
 import { MIN_TREAD_MM, openProblem, TIRE_EVENT, wheelPositions } from "./tires";
 
@@ -122,6 +124,7 @@ export interface AlertInput {
   kmReports?: KmReport[];
   handovers?: Handover[];
   tireRequests?: TireRequest[];
+  parts?: Part[];
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { danger: 0, warn: 1, info: 2 };
@@ -326,6 +329,18 @@ export function buildAlerts(d: AlertInput): Alert[] {
 
   for (const v of d.vehicles.filter((x) => !x.current_driver_id && x.status !== "inactive")) {
     out.push({ id: `nodrv-${v.id}`, level: "info", group: "Екіпаж", title: `${vehicleName(v)} без водія`, href: `/fleet/${v.id}` });
+  }
+
+  // Склад: обов'язкові матеріали, яких лишилось на мінімумі або менше.
+  for (const p of (d.parts ?? []).filter(isLow)) {
+    out.push({
+      id: `stock-${p.id}`,
+      level: Number(p.qty) === 0 ? "danger" : "warn",
+      group: "Склад",
+      title: `${[p.name, p.spec].filter(Boolean).join(" ")}${p.brand ? ` · ${p.brand}` : ""}`,
+      detail: `${Number(p.qty) === 0 ? "закінчилось" : `лишилось ${p.qty}`} з мінімуму ${p.min_qty} ${p.unit ?? "шт"}`,
+      href: "/stock?view=min",
+    });
   }
 
   return out.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);

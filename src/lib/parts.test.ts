@@ -24,3 +24,13 @@ describe("guessGroup", () => {
     ["Щось незрозуміле", "Інше"],
   ])("%s → %s", (name, group) => expect(guessGroup(name)).toBe(group));
 });
+
+describe("обов'язковий мінімум", () => {
+  it("закінчується, коли менше мінімуму; без мінімуму — ніколи", async () => {
+    const { isLow, priceChange } = await import("./parts");
+    expect(isLow({ qty: 1, min_qty: 2 })).toBe(true);
+    expect(isLow({ qty: 2, min_qty: 2 })).toBe(false);
+    expect(isLow({ qty: 0, min_qty: null })).toBe(false);
+    expect(priceChange([{ price: 800 }, { price: 880 }])).toEqual({ prev: 800, last: 880, pct: 10 });
+  });
+});

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DecideCard, KmReportCard, uah } from "@/components/ledger";
+import { PayTemplates } from "@/components/pay-templates";
 import { HandoverRequestCard, TireRequestCard, VacationCard } from "@/components/requests";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { closeMonth, reopenMonth } from "@/lib/actions";
@@ -29,7 +30,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const tireReqs = d.tireRequests.filter((r) => r.status === "pending");
   const waiting = pending.length + pendingKm.length + vacations.length + handoverReqs.length + tireReqs.length;
   const back = `/payroll?month=${month}`;
-  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports };
+  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates };
 
   const rows = d.drivers
     .filter((x) => x.status !== "inactive" || d.ledger.some((e) => e.driver_id === x.id))
@@ -37,7 +38,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);
       const draft = draftPayslip(x, month, data);
       const truck = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
-      return { x, truck, p: slip ?? draft, pendingN: draft.pending, final: Boolean(slip) };
+      return { x, truck, p: slip ?? draft, draft, pendingN: draft.pending, final: Boolean(slip) };
     });
   const total = rows.reduce((s, r) => s + Math.max(0, r.p.closing), 0);
 
@@ -79,12 +80,13 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       </section>
 
       <Card title={`Розрахунок за ${monthName(month)}`} className="mb-6 overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[880px] text-sm">
           <thead className="text-left text-xs text-zinc-500">
             <tr className="border-b border-zinc-100">
               <th className="py-2 font-medium">Водій</th>
               <th className="py-2 font-medium">Фура</th>
-              <th className="py-2 text-right font-medium">Км з актів</th>
+              <th className="py-2 font-medium">Шаблон</th>
+              <th className="py-2 text-right font-medium">Км</th>
               <th className="py-2 text-right font-medium">Ставка</th>
               <th className="py-2 text-right font-medium">Залишок</th>
               <th className="py-2 text-right font-medium">Плюси</th>
@@ -93,10 +95,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
-            {rows.map(({ x, truck, p, pendingN, final }) => (
+            {rows.map(({ x, truck, p, draft, pendingN, final }) => (
               <tr key={x.id} className="hover:bg-zinc-50">
                 <td className="py-2"><Link href={`/drivers/${x.id}?tab=pay&month=${month}`} className="font-medium hover:underline">{x.full_name}</Link>{pendingN > 0 && <span className="ml-1 text-xs text-amber-700">· {pendingN} чекає</span>}</td>
                 <td className="py-2 text-zinc-600">{truck ? vehicleName(truck) : "—"}</td>
+                <td className="max-w-40 truncate py-2 text-xs text-zinc-600" title={draft.template_name ?? ""}>{draft.template_name ?? "—"}{draft.np_paid > 0 && <span className="block text-[10px] text-zinc-500">пошта −{uah(draft.np_paid)}</span>}{draft.deduction > 0 && <span className="block text-[10px] text-zinc-500">−{uah(draft.deduction)} фікс.</span>}</td>
                 <td className="py-2 text-right tabular-nums">{p.km.toLocaleString("uk-UA")}{"km_source" in p && p.km_source === "screens" && <span className="ml-1 text-[10px] text-sky-700">скрін</span>}</td>
                 <td className="py-2 text-right tabular-nums">{p.km_rate ?? <span className="text-amber-700">не задано</span>}</td>
                 <td className={`py-2 text-right tabular-nums ${p.opening < 0 ? "text-rose-700" : ""}`}>{uah(p.opening)}</td>
@@ -108,16 +111,18 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-zinc-200 font-semibold">
-              <td className="py-2" colSpan={7}>Разом до виплати</td>
+              <td className="py-2" colSpan={8}>Разом до виплати</td>
               <td className="py-2 text-right tabular-nums">{uah(total)}</td>
             </tr>
           </tfoot>
         </table>
         <p className="mt-3 text-xs text-zinc-500">
-          Км беруться з актів НЕО-ТРАНС: кожен рейс іде водію, який був на фурі в цей день (за передачами фури). Якщо екіпаж з двох, км діляться навпіл.
+          Км беруться зі скрінів водія (якщо затверджені) або з актів НЕО-ТРАНС: кожен рейс іде водію, який був на фурі в цей день (за передачами фури). Якщо екіпаж з двох, км діляться навпіл.
           Поки місяць відкритий, цифри попередні.
         </p>
       </Card>
+
+      <PayTemplates d={d} back={back} />
 
       <section id="close" className="tile scroll-mt-24 p-4 sm:p-5">
         <h2 className="text-base font-semibold">Закриття місяця</h2>

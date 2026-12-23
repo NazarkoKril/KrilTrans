@@ -62,8 +62,12 @@ export interface Driver {
   card_number?: string | null;
   card_holder?: string | null;
   notes: string | null;
-  /** Ставка водія, грн за км з акту. */
+  /** Своя ставка водія, грн за км. Якщо задано шаблон, замінює ставку шаблону лише для цього водія. */
   km_rate?: number | null;
+  /** Шаблон зарплати: «З бронюванням від НП», «Не від НП», «Своє бронювання»… */
+  pay_template_id?: string | null;
+  /** Своє фіксоване відрахування за місяць (замість того, що в шаблоні). */
+  pay_deduction?: number | null;
   /** Пошта для входу в кабінет водія. */
   email?: string | null;
   /** Коли водій пройшов перший вхід і прийняв машину («перевірте машину»). */
@@ -324,6 +328,23 @@ export interface LedgerEntry {
   no_receipt?: "later" | "not_given" | null;
 }
 
+/**
+ * Шаблон нарахування зарплати. Рахується так:
+ * км × ставка − фіксоване відрахування за місяць − те, що Нова пошта виплатила водію сама.
+ */
+export interface PayTemplate {
+  id: string;
+  name: string;
+  /** Ставка, грн за км. */
+  km_rate: number;
+  /** Фіксовано мінус за місяць (напр. 15 500), якщо водій працював. */
+  monthly_deduction: number;
+  /** Нова пошта платить водію частину зарплати сама: водій шле суму і скрін, ми її віднімаємо. */
+  np_offset: boolean;
+  note: string | null;
+  sort: number;
+}
+
 export interface PayslipLine {
   date: string;
   kind: LedgerKind;
@@ -439,6 +460,18 @@ export interface Part {
   notes: string | null;
   added_on: string;
   inbox_id?: string | null;
+  /** Обов'язковий мінімум на складі: менше — показуємо «закінчується» і шлемо сповіщення. */
+  min_qty?: number | null;
+  /** Попередні покупки: щоб порівняти ціну. */
+  price_history?: PricePoint[] | null;
+}
+
+/** Одна покупка запчастини: коли, по чому, скільки, у кого. */
+export interface PricePoint {
+  date: string;
+  price: number;
+  qty: number;
+  supplier?: string | null;
 }
 
 export interface TireEvent {
@@ -528,6 +561,10 @@ export interface KmReport {
   pay_method?: "cash" | "card" | null;
   card_number?: string | null;
   card_holder?: string | null;
+  /** Скільки Нова пошта виплатила водію сама за цей період (шаблон «З бронюванням від НП»). */
+  np_paid?: number | null;
+  /** Скрін виплати від пошти. */
+  np_screenshot_path?: string | null;
   status: "pending" | "approved" | "rejected";
   created_at: string;
   decided_by: string | null;

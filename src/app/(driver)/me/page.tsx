@@ -2,7 +2,7 @@ import { RigCard } from "@/components/rig-card";
 import { ArrowRightLeft, Banknote, CircleAlert, Clock, Palmtree, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { ExpiryBadge } from "@/components/ui";
-import { LedgerList, PayslipTable, uah } from "@/components/ledger";
+import { LedgerList, PayFormula, PayslipTable, uah } from "@/components/ledger";
 import { TireLegend, TireScheme } from "@/components/tire-scheme";
 import { ReplaceWheelsForm } from "@/components/replace-wheels";
 import { ProblemForm, ProblemItem } from "@/components/problems";
@@ -13,7 +13,7 @@ import { HANDOVER_CHECKS } from "@/lib/labels";
 import { wheelPositions } from "@/lib/tires";
 import { loadAll } from "@/lib/data";
 import { daysBetween, formatDate, vehicleName } from "@/lib/domain";
-import { balance, draftPayslip } from "@/lib/payroll";
+import { balance, draftPayslip, payTerms } from "@/lib/payroll";
 import { requireDriver } from "@/lib/session";
 
 /** Кабінет водія: його фура, документи, рахунок і «Я заплатив». */
@@ -34,8 +34,9 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
   const myHandover = d.handovers.find((h) => h.status === "pending" && h.requested_by === x.id);
   const myKm = d.kmReports.filter((r) => r.driver_id === x.id).slice(0, 5);
   const month = d.today.slice(0, 7);
-  const p = draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports });
+  const p = draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates });
   const bal = balance(d.ledger, x.id);
+  const npOffset = payTerms(x, d.payTemplates).npOffset;
   const mine = d.ledger.filter((e) => e.driver_id === x.id).slice(0, 15);
   const docs = d.documents
     .filter((doc) => !doc.archived_at && doc.expires_on && doc.driver_id === x.id)
@@ -195,7 +196,8 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
         <div className="mb-3 text-xs text-zinc-500">без нарахування за км цього місяця</div>
         <details>
           <summary className="cursor-pointer text-sm font-medium">Попередній розрахунок за місяць: {uah(p.closing)}</summary>
-          <p className="my-2 text-xs text-zinc-500">{p.km.toLocaleString("uk-UA")} км {p.km_source === "screens" ? "з ваших скрінів" : "з таблиць НЕО-ТРАНС"} × {p.km_rate ?? "—"} ₴</p>
+          <p className="mt-2 text-xs text-zinc-500">Км {p.km_source === "screens" ? "з ваших скрінів" : "з таблиць НЕО-ТРАНС"}</p>
+          <div className="mt-1"><PayFormula p={p} /></div>
           <PayslipTable p={p} />
         </details>
       </section>
@@ -208,6 +210,16 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
             <input name="km" inputMode="numeric" required placeholder="напр. 11 240" className="field text-lg" />
           </div>
           <FileInput name="screenshot" accept="image/*" required label="Скрін з програми Нової пошти" />
+          {npOffset && (
+            <div className="space-y-2 rounded-2xl bg-zinc-50 p-3">
+              <div>
+                <label className="label">Скільки Нова пошта виплатила вам сама, ₴</label>
+                <input name="np_paid" inputMode="decimal" required placeholder="0, якщо нічого" className="field text-lg" />
+              </div>
+              <FileInput name="np_screenshot" accept="image/*" label="Скрін виплати від пошти (щоб сума збігалась)" />
+              <p className="text-xs text-zinc-500">Ми рахуємо км × {p.km_rate ?? "ставка"} ₴ і віднімаємо те, що вже заплатила пошта. Решту доплачуємо ми.</p>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <div><label className="label">З</label><input name="from" type="date" required defaultValue={`${month}-01`} max={d.today} className="field" /></div>
             <div><label className="label">По</label><input name="to" type="date" required defaultValue={d.today} max={d.today} className="field" /></div>

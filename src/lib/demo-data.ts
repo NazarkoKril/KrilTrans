@@ -61,7 +61,9 @@ export function buildDemoData() {
     status: i >= 16 ? "working" : driverStatuses[i % driverStatuses.length],
     pay_note: i % 2 ? "2,2 грн за закритий км" : "2,5 грн за км + добові",
     notes: null,
-    km_rate: i === 14 || i === 15 ? null : i % 2 ? 2.2 : 2.5,
+    // Шаблони зарплати: більшість з бронюванням від НП, частина — не від НП чи своє; одному — своя ставка.
+    km_rate: i === 5 ? 6.8 : null,
+    pay_template_id: i === 14 || i === 15 ? "own" : (["np", "np", "other", "own", "np"] as const)[i % 5],
     email: null,
   }));
 
@@ -451,8 +453,11 @@ export function buildDemoData() {
     { id: "pr-3", scope: "truck", vehicle_id: t0d.id, trailer_id: t0d.trailer_id, driver_id: t0d.current_driver_id, text: "Горить чек AdBlue", photos: [], can_drive: true, status: "resolved", source: "driver", created_by: null, created_at: at(-5), resolved_by: "nazar@kriltrans.ua", resolved_at: at(-4), resolution: "Замінили датчик рівня AdBlue" },
   ];
   const kmReports: KmReport[] = t2.current_driver_id ? [
-    { id: "km-1", driver_id: t2.current_driver_id, vehicle_id: t2.id, month: today.slice(0, 7), km: 7_840, screenshot_path: null, note: null, period_from: `${today.slice(0, 7)}-01`, period_to: `${today.slice(0, 7)}-15`, pay_method: "card", card_number: "5375411234567890", card_holder: "Савчук Ігор", status: "pending", created_at: now, decided_by: null, decided_at: null },
+    { id: "km-1", driver_id: t2.current_driver_id, vehicle_id: t2.id, month: today.slice(0, 7), km: 7_840, screenshot_path: null, note: null, period_from: `${today.slice(0, 7)}-01`, period_to: `${today.slice(0, 7)}-15`, pay_method: "card", card_number: "5375411234567890", card_holder: "Савчук Ігор", np_paid: 21_300, np_screenshot_path: null, status: "pending", created_at: now, decided_by: null, decided_at: null },
   ] : [];
+  // Водій «з бронюванням від НП»: км і виплата пошти вже затверджені.
+  const npDriver = drivers.find((x) => x.pay_template_id === "np" && x.id !== t2.current_driver_id && vehicles.some((v) => v.current_driver_id === x.id));
+  if (npDriver) kmReports.push({ id: "km-2", driver_id: npDriver.id, vehicle_id: vehicles.find((v) => v.current_driver_id === npDriver.id)?.id ?? null, month: today.slice(0, 7), km: 9_420, screenshot_path: null, note: null, period_from: `${today.slice(0, 7)}-01`, period_to: `${today.slice(0, 7)}-15`, pay_method: "cash", np_paid: 24_800, np_screenshot_path: null, status: "approved", created_at: at(-3), decided_by: "nazar@kriltrans.ua", decided_at: at(-2) });
   // Водій замінив два задні колеса і чекає погодження.
   const tireRequests: TireRequest[] = t2.current_driver_id ? [
     { id: "tr-1", vehicle_id: t2.id, positions: ["2LO", "2LI"], brand: "Michelin X Multi D", size: "315/70 R22.5", year: 2025, is_new: true, km_before: 0, tread_mm: null, old_to: "scrapped", odometer_km: t2.odometer_km, date: today, note: "Порізи на обох, міняли в Житомирі", photo_path: null, driver_id: t2.current_driver_id, status: "pending", created_at: now },
@@ -507,10 +512,13 @@ export function buildDemoData() {
     part({ id: "p-1", name: "Фара", spec: "ліва LED, DAF XF 106", brand: "Hella", category: "Світло", qty: 1, price: 9_400, supplier: "Авто-Захід" }),
     part({ id: "p-2", name: "Ліхтар задній", spec: "причепа", brand: "Aspöck", category: "Світло", qty: 3, price: 1_250, supplier: "Профі Трак" }),
     part({ id: "p-3", name: "Патрубок", spec: "інтеркулера", brand: "Febi", category: "Патрубки й шланги", qty: 2, price: 2_100, supplier: "Авто-Захід" }),
-    part({ id: "p-4", name: "Фільтр", spec: "паливний", brand: "MANN", category: "Фільтри", qty: 6, price: 780, supplier: "Профі Трак", added_on: addDays(today, -3) }),
-    part({ id: "p-5", name: "Фільтр", spec: "повітряний C 25 860", brand: "MANN", category: "Фільтри", qty: 2, price: 2_350 }),
-    part({ id: "p-6", name: "Масло", spec: "моторне 10W-40", brand: "Shell Rimula", category: "Масла й рідини", qty: 40, unit: "л", price: 190 }),
-    part({ id: "p-7", name: "Болти", spec: "колісні M22", category: "Кріплення", qty: 0, unit: "шт", price: 95, notes: "Закінчились — дозамовити" }),
+    part({ id: "p-4", name: "Фільтр", spec: "паливний", brand: "MANN", category: "Фільтри", qty: 6, price: 780, supplier: "Профі Трак", added_on: addDays(today, -3), min_qty: 2, price_history: [{ date: addDays(today, -60), price: 720, qty: 4, supplier: "Авто-Захід" }, { date: addDays(today, -3), price: 780, qty: 6, supplier: "Профі Трак" }] }),
+    part({ id: "p-5", name: "Фільтр", spec: "повітряний C 25 860", brand: "MANN", category: "Фільтри", qty: 1, price: 2_350, min_qty: 1 }),
+    part({ id: "p-6", name: "Масло", spec: "моторне 10W-40", brand: "Shell Rimula", category: "Масла й рідини", qty: 40, unit: "л", price: 190, min_qty: 40, price_history: [{ date: addDays(today, -45), price: 205, qty: 60, supplier: "Профі Трак" }, { date: addDays(today, -10), price: 190, qty: 40, supplier: "Профі Трак" }] }),
+    part({ id: "p-7", name: "Болти", spec: "колісні M22", category: "Кріплення", qty: 0, unit: "шт", price: 95, notes: "Закінчились — дозамовити", min_qty: 10 }),
+    part({ id: "p-8", name: "Фільтр", spec: "масляний", brand: "Fleetguard", category: "Фільтри", qty: 5, price: 640, min_qty: 2 }),
+    part({ id: "p-9", name: "Датчик", spec: "ABS", brand: "Wabco", category: "Електрика", qty: 1, price: 1_480, min_qty: 2 }),
+    part({ id: "p-10", name: "Антифриз", spec: "G12", brand: "Total", category: "Масла й рідини", qty: 20, unit: "л", price: 115, min_qty: 20 }),
   ];
 
   // Європа на паузі: один приклад рейсу, щоб було видно, як це працюватиме.

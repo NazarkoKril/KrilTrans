@@ -1,21 +1,23 @@
 import { Eye } from "lucide-react";
 import Link from "next/link";
-import { AddLedgerForm, DecideCard, KmReportCard, LedgerList, PayslipTable, uah } from "@/components/ledger";
+import { AddLedgerForm, DecideCard, KmReportCard, LedgerList, PayFormula, PayslipTable, uah } from "@/components/ledger";
 import { History } from "@/components/history";
 import { Card } from "@/components/ui";
 import { addLedgerEntry, previewAsDriver, updateDriverPay } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { formatDate, vehicleName } from "@/lib/domain";
-import { balance, draftPayslip, driverKm } from "@/lib/payroll";
+import { balance, draftPayslip, driverKm, payTerms } from "@/lib/payroll";
 
 /** Вкладка «Рахунок і зарплата» на сторінці водія. */
 export async function PayTab({ driverId, month }: { driverId: string; month: string }) {
   const d = await loadAll();
   const x = d.driverById.get(driverId)!;
   const back = `/drivers/${x.id}?tab=pay&month=${month}`;
-  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports };
+  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates };
   const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);
-  const p = slip ?? draftPayslip(x, month, data);
+  const draft = draftPayslip(x, month, data);
+  const p = slip ?? draft;
+  const terms = payTerms(x, d.payTemplates);
   const bal = balance(d.ledger, x.id);
   const mine = d.ledger.filter((e) => e.driver_id === x.id);
   const pending = mine.filter((e) => e.status === "pending");
@@ -43,6 +45,7 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
             <div className="rounded-xl bg-zinc-50 p-2"><div className="font-semibold tabular-nums">{p.km_rate ?? "—"}</div><div className="text-xs text-zinc-500">₴ за км</div></div>
             <div className="rounded-xl bg-zinc-50 p-2"><div className="font-semibold tabular-nums">{uah(p.km_pay)}</div><div className="text-xs text-zinc-500">за км</div></div>
           </div>
+          {!slip && <PayFormula p={draft} />}
           <PayslipTable p={p} />
           {trips.length > 0 && (
             <details className="mt-3 text-xs text-zinc-600">
@@ -80,11 +83,22 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
             <button className="btn">Виплачено</button>
           </form>
         </Card>
-        <Card title="Ставка і вхід у кабінет" action={<History entries={d.changeLog.filter((e) => (e.entity === "driver" || e.entity === "ledger") && e.entity_id === x.id)} />}>
+        <Card title="Як рахувати зарплату" action={<History entries={d.changeLog.filter((e) => (e.entity === "driver" || e.entity === "ledger") && e.entity_id === x.id)} />}>
           <form action={updateDriverPay} className="grid gap-3 sm:grid-cols-2">
             <input type="hidden" name="id" value={x.id} />
-            <div><label className="label">Ставка, ₴ за км</label><input name="km_rate" inputMode="decimal" defaultValue={x.km_rate ?? ""} className="field" placeholder="напр. 2,5" /></div>
-            <div><label className="label">Пошта для входу</label><input name="email" type="email" defaultValue={x.email ?? ""} className="field" placeholder="vodiy@gmail.com" /></div>
+            <input type="hidden" name="back" value={back} />
+            <div className="sm:col-span-2">
+              <label className="label">Шаблон</label>
+              <select name="pay_template_id" defaultValue={x.pay_template_id ?? ""} className="field">
+                <option value="">Без шаблону: лише своя ставка</option>
+                {d.payTemplates.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}: {t.km_rate} ₴/км{t.monthly_deduction ? ` − ${t.monthly_deduction.toLocaleString("uk-UA")} ₴` : ""}{t.np_offset ? " − пошта" : ""}</option>
+                ))}
+              </select>
+            </div>
+            <div><label className="label">Своя ставка, ₴ за км <span className="font-normal text-zinc-400">· якщо інша</span></label><input name="km_rate" inputMode="decimal" defaultValue={x.km_rate ?? ""} className="field" placeholder={terms.template ? String(terms.template.km_rate) : "напр. 7"} /></div>
+            <div><label className="label">Своє відрахування, ₴/міс <span className="font-normal text-zinc-400">· якщо інше</span></label><input name="pay_deduction" inputMode="decimal" defaultValue={x.pay_deduction ?? ""} className="field" placeholder={terms.template ? String(terms.template.monthly_deduction) : "0"} /></div>
+            <div className="sm:col-span-2"><label className="label">Пошта для входу</label><input name="email" type="email" defaultValue={x.email ?? ""} className="field" placeholder="vodiy@gmail.com" /></div>
             <div className="sm:col-span-2"><button className="btn">Зберегти</button></div>
           </form>
           {d.mode === "demo" && (
@@ -93,7 +107,10 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
               <button className="btn-ghost text-xs"><Eye className="size-4" /> Подивитися кабінет цього водія (демо)</button>
             </form>
           )}
-          <p className="mt-2 text-xs text-zinc-500">Нова ставка діє на місяці, які ще не закриті. Пошта потрібна, щоб водій бачив свій кабінет: фура, документи, рахунок і кнопка «Я заплатив».</p>
+          <p className="mt-2 text-xs text-zinc-500">
+            Зараз: {terms.template ? terms.template.name : "без шаблону"}, {terms.rate ?? "—"} ₴/км{terms.deduction ? `, мінус ${terms.deduction.toLocaleString("uk-UA")} ₴ за місяць` : ""}{terms.npOffset ? ", мінус те, що виплатила пошта" : ""}{terms.custom ? " (своє для цього водія)" : ""}.
+            Порожні поля беруться з шаблону, тож зміна шаблону дійде й сюди. Діє на місяці, які ще не закриті. <Link href="/payroll#templates" className="underline">Усі шаблони</Link>
+          </p>
         </Card>
         {slips.length > 0 && (
           <Card title="Закриті місяці">
