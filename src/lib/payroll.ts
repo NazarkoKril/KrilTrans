@@ -51,14 +51,17 @@ export function balance(entries: LedgerEntry[], driverId: string, before?: strin
 }
 
 /**
- * Хто був на фурі в цей день: остання передача до цієї дати, а якщо
- * передач не було — теперішній екіпаж.
+ * Хто був на фурі в цей день: остання передача до цієї дати. Якщо передач ще
+ * не було — ті, хто здав її в першій наступній передачі, а без них теперішній екіпаж.
  */
 export function crewOnDate(vehicle: Vehicle, handovers: Handover[], date: string): string[] {
-  const last = handovers
-    .filter((h) => h.vehicle_id === vehicle.id && h.handed_on <= date)
-    .sort((a, b) => (a.handed_on < b.handed_on ? 1 : -1))[0];
+  const mine = handovers
+    .filter((h) => h.vehicle_id === vehicle.id && h.status !== "pending" && h.status !== "rejected")
+    .sort((a, b) => (a.handed_on < b.handed_on ? -1 : a.handed_on > b.handed_on ? 1 : 0));
+  const last = mine.filter((h) => h.handed_on <= date).at(-1);
   if (last) return last.to_driver_ids;
+  const next = mine[0]?.from_driver_ids;
+  if (next?.length) return next;
   return [vehicle.current_driver_id, vehicle.second_driver_id].filter((x): x is string => Boolean(x));
 }
 

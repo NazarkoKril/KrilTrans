@@ -2,6 +2,7 @@ import type {
   CalendarEvent,
   DirectionFilter,
   DocumentRecord,
+  Driver,
   Expense,
   Income,
   KmRate,
@@ -177,4 +178,15 @@ export function matches(haystack: (string | null | undefined)[], query: string):
   const q = query.toLowerCase().replace(/\s+/g, "");
   if (!q) return true;
   return haystack.some((h) => (h ?? "").toLowerCase().replace(/\s+/g, "").includes(q));
+}
+
+/** Одна людина може мати дві картки: нашу і в кабінеті партнера, на чиїй фурі вона їздить. */
+export const personOf = (d: { id: string; linked_driver_id?: string | null }) => d.linked_driver_id ?? d.id;
+
+/** Картка, з якою людина зараз працює: та, що на фурі; якщо жодна чи обидві — основна. */
+export function activeDriver(drivers: Driver[], vehicles: Vehicle[], id: string): Driver | undefined {
+  const one = drivers.find((d) => d.id === id);
+  if (!one) return undefined;
+  const cards = drivers.filter((d) => personOf(d) === personOf(one)).sort((a, b) => Number(Boolean(a.linked_driver_id)) - Number(Boolean(b.linked_driver_id)));
+  return cards.find((d) => vehicles.some((v) => v.current_driver_id === d.id || v.second_driver_id === d.id)) ?? cards[0];
 }

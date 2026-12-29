@@ -3,7 +3,7 @@ import { Badge, DirectionDot, Disclosure, Empty, PageHeader } from "@/components
 import { createDriver } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { Avatar } from "@/components/vehicle";
-import { expiryState, matches, vehicleName } from "@/lib/domain";
+import { expiryState, matches, personOf, vehicleName } from "@/lib/domain";
 import { DRIVER_STATUS } from "@/lib/labels";
 import type { DriverStatus } from "@/lib/types";
 
@@ -14,7 +14,7 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
   const drivers = (d.direction === "all" ? d.drivers : d.drivers.filter((x) => x.direction_id === d.direction))
     .filter((x) => matches([x.full_name, x.phone], q));
   const vehicleOf = new Map(
-    d.vehicles.flatMap((v) => [v.current_driver_id, v.second_driver_id].filter(Boolean).map((id) => [id!, v] as const)),
+    d.vehicles.flatMap((v) => [v.current_driver_id, v.second_driver_id].filter(Boolean).map((id) => [personOf(d.driverById.get(id!) ?? { id: id! }), v] as const)),
   );
 
   const groups = (Object.keys(DRIVER_STATUS) as DriverStatus[])
@@ -77,7 +77,7 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
             </h2>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {g.list.map((x) => {
-                const v = vehicleOf.get(x.id);
+                const v = vehicleOf.get(personOf(x));
                 const bad = d.documents.filter(
                   (doc) => doc.driver_id === x.id && !doc.archived_at && ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today)),
                 );

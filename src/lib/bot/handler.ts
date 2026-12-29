@@ -1,6 +1,7 @@
 import "server-only";
 import * as A from "../actions";
-import { addDays, crewOf, daysBetween, formatDate, todayKyiv, vehicleName } from "../domain";
+import { getRole } from "../session";
+import { activeDriver, addDays, crewOf, daysBetween, formatDate, todayKyiv, vehicleName } from "../domain";
 import { EXPENSE_CATEGORY, HANDOVER_CHECKS } from "../labels";
 import { draftPayslip, payTerms, withDefaults } from "../payroll";
 import { phoneKey, unitsOfDriver } from "../problems";
@@ -126,7 +127,14 @@ export async function handleUpdate(u: TgUpdate) {
       link = null;
       driver = null;
     }
-    const ctx: Ctx = { store, chat, link, driver, vehicles: await store.all("vehicles"), today: todayKyiv() };
+    const vehicles = await store.all("vehicles");
+    // Наш водій на фурі партнера: працює з карткою в кабінеті партнера.
+    const active = driver ? activeDriver(drivers, vehicles, driver.id) : undefined;
+    if (link && driver && active && active.id !== driver.id) {
+      driver = active;
+      link = { ...link, driver_id: active.id, org_id: orgOf(active) };
+    }
+    const ctx: Ctx = { store, chat, link, driver, vehicles, today: todayKyiv() };
     const bot = botContext();
     if (bot && link) {
       // Далі людина бачить лише свій кабінет: нашу фірму або свого партнера.
@@ -177,7 +185,7 @@ async function onStranger(c: Ctx, u: TgUpdate, from: TgUser, drivers: Driver[]) 
     if (m.contact.user_id && m.contact.user_id !== from.id) return send(c.chat, "Надішліть свій номер кнопкою нижче, не чужий.", { askContact: "📱 Поділитися номером" });
     const key = phoneKey(m.contact.phone_number);
     // Якщо номер записаний і в нас, і в партнера, водій — наш.
-    const same = drivers.filter((x) => x.status !== "inactive" && phoneKey(x.phone) === key);
+    const same = drivers.filter((x) => x.status !== "inactive" && phoneKey(x.phone) === key && !x.linked_driver_id);
     const d = same.find((x) => orgOf(x) === "main") ?? same[0];
     if (!d) {
       const name = [m.contact.first_name, m.contact.last_name].filter(Boolean).join(" ");
@@ -652,9 +660,11 @@ async function checkInKm(c: Ctx) {
 
 async function approvals(c: Ctx) {
   const s = c.store;
+  const me = await getRole();
+  const pay = (r: unknown) => me.role === "admin" && me.pay.includes(orgOf(r));
   const keys = [
-    ...(await s.all("driver_ledger")).filter((e) => e.status === "pending").map((e) => `ledger:${e.id}`),
-    ...(await s.all("km_reports")).filter((e) => e.status === "pending").map((e) => `km:${e.id}`),
+    ...(await s.all("driver_ledger")).filter((e) => e.status === "pending" && pay(e)).map((e) => `ledger:${e.id}`),
+    ...(await s.all("km_reports")).filter((e) => e.status === "pending" && pay(e)).map((e) => `km:${e.id}`),
     ...(await s.all("handovers")).filter((e) => e.status === "pending").map((e) => `handover:${e.id}`),
     ...(await s.all("calendar_events")).filter((e) => e.status === "pending").map((e) => `vacation:${e.id}`),
     ...(await s.all("tire_requests")).filter((e) => e.status === "pending").map((e) => `tires:${e.id}`),

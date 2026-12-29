@@ -73,7 +73,7 @@ export async function GET() {
     if (!units.length && errors.length) return NextResponse.json({ ok: false, error: errors.join(" · ") }, { status: 502 });
   }
   // Партнер бачить лише свої фури, решта трекерів із сервера не виходить.
-  const allowed = demo ? null : await gpsFilter();
+  const allowed = await gpsFilter();
   if (allowed) units = units.filter((u) => allowed(plateDigits(u.name)));
   const byDigits = new Map(d.vehicles.map((v) => [plateDigits(v.plate), v]));
   const points: GpsPoint[] = units.map((u) => {

@@ -64,6 +64,10 @@ export interface Owner {
   sort: number;
   /** Партнер: чи ведемо його фури як свої. false — вони лише в його кабінеті. */
   shared?: boolean;
+  /** Партнер: його фури на нашій карті; гроші в наших підсумках; зарплату водіїв і місяць ведемо ми. */
+  share_gps?: boolean;
+  share_money?: boolean;
+  share_pay?: boolean;
 }
 
 /** Вхід партнера: пошта, з якою він бачить лише кабінет свого власника. */
@@ -86,6 +90,8 @@ export interface Driver {
   /** Кабінет: "main" або id партнера. */
   org_id?: string;
   id: string;
+  /** Картка нашого водія в кабінеті партнера, поки він їздить на фурі партнера: id нашої картки. */
+  linked_driver_id?: string | null;
   full_name: string;
   phone: string | null;
   telegram_chat_id: string | null;

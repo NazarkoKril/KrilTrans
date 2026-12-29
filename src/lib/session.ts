@@ -3,7 +3,8 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { DirectionFilter } from "./types";
-import { createSupabaseServerClient, supabaseConfigured } from "./store";
+import { activeDriver } from "./domain";
+import { createSupabaseServerClient, supabaseConfigured, type Scopes } from "./store";
 import { botContext } from "./bot/context";
 
 const DIRECTION_COOKIE = "kt_direction";
@@ -50,7 +51,7 @@ const currentUser = cache(async (): Promise<{ email: string | null }> => {
  * main — адмін нашої фірми; head — головний, лише він керує доступами.
  */
 export type Role =
-  | { role: "admin"; email: string | null; name: string | null; org: string; /** Чиї записи видно: свій кабінет, а нашій фірмі — ще й партнерів, чиї фури ведемо. */ scope: string[]; main: boolean; head: boolean }
+  | { role: "admin"; email: string | null; name: string | null; org: string; main: boolean; head: boolean } & Scopes
   | { role: "driver"; email: string | null; driverId: string; org: string };
 
 const AS_DRIVER_COOKIE = "kt_as_driver";
@@ -63,16 +64,17 @@ const ORG_COOKIE = "kt_org";
  */
 export async function getRole(): Promise<Role> {
   const bot = botContext()?.actor;
-  if (bot)
-    return bot.role === "driver"
-      ? { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId, org: bot.org }
-      : { role: "admin", email: bot.email ?? bot.name, name: bot.name, org: bot.org, scope: [bot.org], main: bot.org === "main", head: false };
+  if (bot?.role === "driver") return { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId, org: bot.org };
+  if (bot) {
+    const { baseStore, scopesOf } = await import("./store");
+    return { role: "admin", email: bot.email ?? bot.name, name: bot.name, org: bot.org, ...(await scopesOf(await baseStore(), bot.org)), main: bot.org === "main", head: false };
+  }
   return currentRole();
 }
 
 const currentRole = cache(async (): Promise<Role> => {
   const user = await requireUser();
-  const { baseStore, demoView, orgOf, scopeOf } = await import("./store");
+  const { baseStore, demoView, orgOf, scopesOf } = await import("./store");
   const store = await baseStore();
   const email = user.email?.toLowerCase();
   const c = await cookies();
@@ -80,27 +82,33 @@ const currentRole = cache(async (): Promise<Role> => {
   const opened = async () => {
     const want = c.get(ORG_COOKIE)?.value;
     const org = !want || want === "main" ? "main" : (await store.all("owners").catch(() => [])).find((o) => o.id === want && o.kind === "partner")?.id ?? "main";
-    return { org, scope: await scopeOf(store, org) };
+    return { org, ...(await scopesOf(store, org)) };
   };
   if (!supabaseConfigured()) {
     const as = c.get(AS_DRIVER_COOKIE)?.value;
-    const d = as ? (await store.all("drivers")).find((x) => x.id === as) : undefined;
+    const d = as ? activeDriver(await store.all("drivers"), await store.all("vehicles"), as) : undefined;
     return d ? { role: "driver", email: null, driverId: d.id, org: orgOf(d) } : { role: "admin", email: null, name: "Назар", ...(await opened()), main: true, head: true };
   }
   if (!email) redirect("/login?denied=1");
   // Ролі беремо зі справжньої бази, навіть коли увімкнено демо. Усе питаємо одночасно — один обмін з базою.
   const db = await createSupabaseServerClient();
-  const [admins, partners, drivers] = await Promise.all([
+  const [admins, partners, drivers, active] = await Promise.all([
     db.from("app_admins").select("*").ilike("email", likeExact(email)).limit(1),
     db.from("partner_users").select("*").ilike("email", likeExact(email)).limit(1),
     db.from("drivers").select("*").ilike("email", likeExact(email)).limit(1),
+    // Наш водій на фурі партнера працює з карткою в кабінеті партнера: яка картка зараз діє, каже база.
+    db.rpc("my_driver_id"),
   ]);
   const demo = await demoView();
   const a = admins.data?.[0] as { name?: string | null; is_head?: boolean } | undefined;
   if (a) return { role: "admin", email: user.email, name: a.name ?? null, ...(await opened()), main: true, head: Boolean(a.is_head) };
   const p = partners.data?.[0] as { name: string; owner_id: string } | undefined;
-  if (p) return { role: "admin", email: user.email, name: p.name, org: demo ? "main" : p.owner_id, scope: [demo ? "main" : p.owner_id], main: false, head: false };
+  if (p) return { role: "admin", email: user.email, name: p.name, ...(await scopesOf(store, demo ? "main" : p.owner_id)), org: demo ? "main" : p.owner_id, main: false, head: false };
   const d = drivers.data?.[0] as { id: string; org_id?: string } | undefined;
+  if (d && active.data && active.data !== d.id) {
+    const { data: card } = await db.from("drivers").select("id, org_id").eq("id", active.data).maybeSingle();
+    if (card) return { role: "driver", email: user.email, driverId: card.id, org: orgOf(card) };
+  }
   if (d) return { role: "driver", email: user.email, driverId: d.id, org: orgOf(d) };
   redirect("/login?denied=1");
 });

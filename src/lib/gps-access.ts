@@ -1,7 +1,7 @@
 import "server-only";
 import { plateDigits } from "./integrations/freetrack";
 import { getRole } from "./session";
-import { baseStore, getServiceStore, getStore, MAIN_ORG, orgOf, supabaseConfigured } from "./store";
+import { baseStore, demoView, getServiceStore, getStore, MAIN_ORG, orgOf, supabaseConfigured } from "./store";
 
 /**
  * Чи можна показати трекер із такими цифрами номера. null — усі. Наша фірма бачить
@@ -10,10 +10,10 @@ import { baseStore, getServiceStore, getStore, MAIN_ORG, orgOf, supabaseConfigur
  */
 export async function gpsFilter(): Promise<((digits: string | null) => boolean) | null> {
   const me = await getRole();
-  const base = supabaseConfigured() ? getServiceStore() : await baseStore();
+  const base = supabaseConfigured() && !(await demoView()) ? getServiceStore() : await baseStore();
   const everyone = (await base.all("vehicles")).filter((v) => v.kind === "truck" || me.org !== MAIN_ORG);
   if (me.org === MAIN_ORG) {
-    const scope = me.role === "admin" ? me.scope : [me.org];
+    const scope = me.role === "admin" ? me.gps : [me.org];
     const hidden = new Set(everyone.filter((v) => !scope.includes(orgOf(v))).map((v) => plateDigits(v.plate)));
     for (const v of everyone) if (scope.includes(orgOf(v))) hidden.delete(plateDigits(v.plate));
     return hidden.size ? (d) => !hidden.has(d) : null;

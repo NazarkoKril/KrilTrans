@@ -34,7 +34,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
   const myHandover = d.handovers.find((h) => h.status === "pending" && h.requested_by === x.id);
   const myKm = d.kmReports.filter((r) => r.driver_id === x.id).slice(0, 5);
   const month = d.today.slice(0, 7);
-  const p = draftPayslip(x, month, { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates });
+  const p = draftPayslip(x, month, d.payData);
   const bal = balance(d.ledger, x.id);
   const npOffset = payTerms(x, d.payTemplates).npOffset;
   const mine = d.ledger.filter((e) => e.driver_id === x.id).slice(0, 15);

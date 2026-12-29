@@ -124,7 +124,9 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
 
   // Екіпаж і причіп лише того самого власника, інакше кабінети змішались би.
   const sameOrg = (r: { org_id?: string }) => (r.org_id ?? "main") === (v.org_id ?? "main");
-  const crewOptions = d.drivers.filter(sameOrg);
+  const crewOptions = d.allDrivers.filter(sameOrg);
+  // На фуру партнера можна поставити й нашого водія (якщо в нього там ще немає картки).
+  const ourDrivers = v.org_id && v.org_id !== d.me.org ? d.drivers.filter((x) => (x.org_id ?? "main") === d.me.org && x.status !== "inactive" && !crewOptions.some((y) => y.linked_driver_id === x.id)) : [];
   const freeTrailers = d.trailers.filter(sameOrg).filter((t) => !d.truckByTrailer.has(t.id) || t.id === v.trailer_id);
   const busyTrailers = d.trailers.filter(sameOrg).filter((t) => d.truckByTrailer.has(t.id) && t.id !== v.trailer_id);
 
@@ -252,14 +254,16 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
                     <label className="label">Водій 1</label>
                     <select name="current_driver_id" defaultValue={v.current_driver_id ?? ""} className="field">
                       <option value="">— немає —</option>
-                      {crewOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+                      {crewOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.linked_driver_id ? " (наш)" : ""}</option>)}
+                      {ourDrivers.length > 0 && <optgroup label="Наші водії">{ourDrivers.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</optgroup>}
                     </select>
                   </div>
                   <div>
                     <label className="label">Водій 2 (якщо екіпаж із двох)</label>
                     <select name="second_driver_id" defaultValue={v.second_driver_id ?? ""} className="field">
                       <option value="">— немає —</option>
-                      {crewOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+                      {crewOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.linked_driver_id ? " (наш)" : ""}</option>)}
+                      {ourDrivers.length > 0 && <optgroup label="Наші водії">{ourDrivers.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</optgroup>}
                     </select>
                   </div>
                   <div>
@@ -375,7 +379,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
           </div>
           <Card title="Нова передача">
             <p className="mb-3 text-xs text-zinc-500">Записує новий екіпаж і пробіг у фуру, а фото й відео пошкоджень зберігаються тут.</p>
-            <HandoverForm vehicle={v} drivers={d.drivers.filter((x) => (x.org_id ?? "main") === (v.org_id ?? "main"))} />
+            <HandoverForm vehicle={v} drivers={[...crewOptions, ...ourDrivers]} />
           </Card>
         </div>
       )}
@@ -404,7 +408,7 @@ function HandoverSummary({ h, d }: { h: AppData["handovers"][number]; d: AppData
         <div className="flex flex-wrap gap-1.5">
           {failed.map((f) => <Badge key={f} tone="bg-rose-100 text-rose-800">✕ {f}</Badge>)}
         </div>
-      ) : (
+      ) : Object.keys(h.checklist).length > 0 && (
         <Badge tone="bg-emerald-100 text-emerald-800">✓ Усе перевірено, без зауважень</Badge>
       )}
       {h.notes && <p className="rounded-xl bg-zinc-50 p-3">{h.notes}</p>}
@@ -429,6 +433,13 @@ function HandoverSummary({ h, d }: { h: AppData["handovers"][number]; d: AppData
 }
 
 function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; month: string; currency: string; back: string }) {
+  if (d.me.role === "admin" && !d.me.money.includes(v.org_id ?? "main"))
+    return (
+      <Card title="Гроші">
+        <p className="text-sm text-zinc-600">Дохід і витрати цієї фури веде її власник, у ваші підсумки вони не входять. Ремонти видно на вкладці «Огляд». Увімкнути гроші можна галочкою: <Link href="/profile#owners" className="underline">Профіль → Чиї фури</Link>.</p>
+        <div className="mt-4"><Disclosure label="＋ Записати витрату на цю фуру"><ExpenseForm org={d.me.org} vehicles={[]} directions={d.directions} vehicleId={v.id} back={back} /></Disclosure></div>
+      </Card>
+    );
   const income = d.income.filter((x) => x.vehicle_id === v.id).sort((a, b) => (a.period_to < b.period_to ? 1 : -1));
   const expenses = d.expenses.filter((e) => e.vehicle_id === v.id).sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1));
   const mIncome = income.filter((x) => inMonth(x.period_to, month));
@@ -498,7 +509,7 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
 
 /** Ремонти машини: згруповані за нарядом (Carbook) чи рахунком, з пошуком по запчастині. */
 function RepairsCard({ v, d, q }: { v: Vehicle; d: AppData; q: string }) {
-  const all = d.expenses.filter((e) => e.vehicle_id === v.id && (e.category === "repair" || e.category === "parts" || e.category === "tires"));
+  const all = d.everyExpense.filter((e) => e.vehicle_id === v.id && (e.category === "repair" || e.category === "parts" || e.category === "tires"));
   const needle = q.trim().toLowerCase();
   const list = needle ? all.filter((e) => `${e.description ?? ""} ${e.supplier ?? ""}`.toLowerCase().includes(needle)) : all;
   const groups = new Map<string, typeof list>();

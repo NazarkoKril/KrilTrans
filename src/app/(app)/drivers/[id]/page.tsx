@@ -7,7 +7,7 @@ import { PayTab } from "@/components/pay-tab";
 import { updateDriverStatus } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { History } from "@/components/history";
-import { formatDate, vehicleName } from "@/lib/domain";
+import { formatDate, personOf, vehicleName } from "@/lib/domain";
 import { DRIVER_STATUS, EVENT_KIND } from "@/lib/labels";
 
 export default async function DriverPage({ params, searchParams }: PageProps<"/drivers/[id]">) {
@@ -19,8 +19,10 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
 
   const back = `/drivers/${x.id}`;
   const month = d.today.slice(0, 7);
-  const vehicle = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
-  const partnerId = vehicle ? [vehicle.current_driver_id, vehicle.second_driver_id].find((p) => p && p !== x.id) : null;
+  // Наш водій може бути на фурі партнера: там у нього окрема картка.
+  const cards = d.allDrivers.filter((y) => personOf(y) === personOf(x)).map((y) => y.id);
+  const vehicle = d.vehicles.find((v) => [v.current_driver_id, v.second_driver_id].some((y) => y && cards.includes(y)));
+  const partnerId = vehicle ? [vehicle.current_driver_id, vehicle.second_driver_id].find((p) => p && !cards.includes(p)) : null;
   const docs = d.documents.filter((doc) => doc.driver_id === x.id);
   const events = d.events.filter((e) => e.driver_id === x.id).sort((a, b) => (a.starts_on < b.starts_on ? 1 : -1));
   const tab = sp.tab === "pay" ? "pay" : "overview";
@@ -48,7 +50,17 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
         ))}
       </nav>
 
-      {tab === "pay" && <PayTab driverId={x.id} month={payMonth} />}
+      {(x.linked_driver_id || (vehicle && (vehicle.org_id ?? "main") !== (x.org_id ?? "main"))) && (
+        <p className="mb-4 rounded-2xl bg-sky-50 p-3 text-sm text-sky-950">
+          {x.linked_driver_id
+            ? <>Це картка нашого водія в кабінеті власника фури: ставку й зарплату за його фуру веде він. {d.driverById.has(x.linked_driver_id) && <Link href={`/drivers/${x.linked_driver_id}`} className="underline">Наша картка</Link>}</>
+            : <>Зараз на фурі іншого власника ({d.owners.find((o) => o.id === vehicle?.org_id)?.name}). Км на ній оплачує він за своєю ставкою, а км на наших фурах лишаються тут.</>}
+        </p>
+      )}
+
+      {tab === "pay" && d.me.role === "admin" && !d.me.pay.includes(x.org_id ?? "main") ? (
+        <Card title="Зарплата"><p className="text-sm text-zinc-600">Зарплату цього водія веде власник фури. Якщо платите ви, поставте галочку «Зарплата»: <Link href="/profile#owners" className="underline">Профіль → Чиї фури</Link>.</p></Card>
+      ) : tab === "pay" && <PayTab driverId={x.id} month={payMonth} />}
 
       {tab === "overview" && <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">

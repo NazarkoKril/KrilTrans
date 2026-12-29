@@ -239,12 +239,17 @@ function aboutTruck(table: TableName, row: unknown) {
   return LINKS.some((k) => r[k]);
 }
 
-/** Кабінети, які бачить кабінет org: наша фірма — ще й партнерів, чиї фури ведемо як свої. */
-export async function scopeOf(base: Store, org: string): Promise<string[]> {
-  if (org !== MAIN_ORG) return [org];
-  const owners = await base.all("owners").catch(() => []);
-  return [MAIN_ORG, ...owners.filter((o) => o.kind === "partner" && o.shared !== false).map((o) => o.id)];
+/** Чиї записи бачить кабінет: фури (scope), GPS, гроші в підсумках, зарплата. Свій — завжди перший. */
+export type Scopes = { scope: string[]; gps: string[]; money: string[]; pay: string[] };
+
+/** Нашій фірмі — ще й партнери, за галочками власника. Партнерові — лише його кабінет. */
+export async function scopesOf(base: Store, org: string): Promise<Scopes> {
+  if (org !== MAIN_ORG) return { scope: [org], gps: [org], money: [org], pay: [org] };
+  const shown = (await base.all("owners").catch(() => [])).filter((o) => o.kind === "partner" && o.shared !== false);
+  const pick = (ok: (o: Owner) => boolean) => [MAIN_ORG, ...shown.filter(ok).map((o) => o.id)];
+  return { scope: pick(() => true), gps: pick((o) => o.share_gps !== false), money: pick((o) => o.share_money === true), pay: pick((o) => o.share_pay === true) };
 }
+export const scopeOf = async (base: Store, org: string) => (await scopesOf(base, org)).scope;
 
 /**
  * Сховище одного кабінету (або кількох: перший — свій, решта — фури, які ведемо): читає лише його записи, нові записує йому ж.

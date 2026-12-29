@@ -3,7 +3,7 @@ import { buildDemoData } from "./demo-data";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
-const { orgOf, orgStore, sandboxStore, scopeOf } = await import("./store");
+const { orgOf, orgStore, sandboxStore, scopeOf, scopesOf } = await import("./store");
 
 describe("кабінет партнера", () => {
   const partner = "partner-demo";
@@ -65,5 +65,23 @@ describe("кабінет партнера", () => {
     const hidden = orgStore(base, await scopeOf(base, "main"));
     expect((await hidden.all("vehicles")).some((v) => v.owner_id === partner)).toBe(false);
     expect(await scopeOf(base, partner)).toEqual([partner]);
+  });
+
+  it("галочки власника: GPS, гроші й зарплата окремо", async () => {
+    const base = sandboxStore();
+    expect(await scopesOf(base, "main")).toEqual({ scope: ["main", partner], gps: ["main", partner], money: ["main"], pay: ["main"] });
+    await base.update("owners", partner, { share_gps: false, share_money: true, share_pay: true });
+    expect(await scopesOf(base, "main")).toEqual({ scope: ["main", partner], gps: ["main"], money: ["main", partner], pay: ["main", partner] });
+    await base.update("owners", partner, { shared: false });
+    expect(await scopesOf(base, "main")).toEqual({ scope: ["main"], gps: ["main"], money: ["main"], pay: ["main"] });
+  });
+
+  it("водій працює з карткою того, на чиїй він фурі", async () => {
+    const { activeDriver } = await import("./domain");
+    const drivers = [{ id: "a" }, { id: "g", linked_driver_id: "a" }] as never;
+    const on = (id: string | null) => [{ id: "v", current_driver_id: id, second_driver_id: null }] as never;
+    expect(activeDriver(drivers, on("g"), "a")?.id).toBe("g");
+    expect(activeDriver(drivers, on("a"), "a")?.id).toBe("a");
+    expect(activeDriver(drivers, on(null), "g")?.id).toBe("a");
   });
 });

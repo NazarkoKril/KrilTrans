@@ -3,6 +3,7 @@
 import { Check, Copy, Eye, KeyRound, UserPlus } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
 import { PendingButton } from "@/components/pending-button";
+import { ShareFields } from "@/components/share-fields";
 import { giveAccess, newPassword, showPassword, type IssuedLogin } from "@/lib/owner-actions";
 
 type Opt = { id: string; name: string };
@@ -130,10 +131,7 @@ export function AccessForm({ drivers, partners }: { drivers: Opt[]; partners: Op
           </div>
         )}
         {role === "partner" && isNew && (
-          <label className="flex items-start gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" name="shared" defaultChecked className="mt-0.5 size-4 shrink-0 accent-zinc-900" />
-            <span>Показувати його фури в мене й вести як свої<span className="block text-xs text-zinc-500">Без галочки вони будуть лише в його кабінеті. Можна змінити будь-коли.</span></span>
-          </label>
+          <div className="sm:col-span-2"><ShareFields /></div>
         )}
         <div className="sm:col-span-2"><PendingButton className="btn"><UserPlus className="size-4" /> Створити вхід і пароль</PendingButton></div>
       </form>

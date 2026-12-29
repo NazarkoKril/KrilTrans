@@ -30,9 +30,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const tireReqs = d.tireRequests.filter((r) => r.status === "pending");
   const waiting = pending.length + pendingKm.length + vacations.length + handoverReqs.length + tireReqs.length;
   const back = `/payroll?month=${month}`;
-  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates };
+  const data = d.payData;
 
-  const rows = d.drivers
+  const payOrgs = d.me.role === "admin" ? d.me.pay : [d.me.org];
+  const rows = d.allDrivers
+    .filter((x) => payOrgs.includes(x.org_id ?? "main"))
     .filter((x) => x.status !== "inactive" || d.ledger.some((e) => e.driver_id === x.id))
     .map((x) => {
       const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);

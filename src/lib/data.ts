@@ -14,7 +14,7 @@ export const loadAll = cache(async () => {
   const store = await getStore();
   const me = await getRole();
   // Сховище вже віддає лише те, що людина має бачити: свій кабінет і партнерів, чиї фури ведемо.
-  const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines, inbox, ledger, payslips, monthCloses, tires, tireEvents, trips, problems, kmReports, parts, tireRequests, payTemplates, owners] =
+  const [directions, allVehicles, allDrivers, documents, everyExpense, allRates, allIncome, events, handovers, changeLog, everyAct, everyActLine, inbox, allLedger, allPayslips, monthCloses, tires, tireEvents, allTrips, problems, allKmReports, parts, tireRequests, payTemplates, owners] =
     await Promise.all([
       store.all("directions"),
       store.all("vehicles"),
@@ -43,11 +43,19 @@ export const loadAll = cache(async () => {
       store.all("pay_templates").catch(() => null),
       store.all("owners").catch(() => null),
     ]);
+  // Фури партнера видно, а його гроші й зарплата входять у наші лише з відповідною галочкою.
+  const only = <T,>(orgs: string[] | null, rows: T[]) => (orgs ? rows.filter((r) => orgs.includes(orgOf(r))) : rows);
+  const money = me.role === "admin" ? me.money : null;
+  const pay = me.role === "admin" ? me.pay : null;
+  const [expenses, kmRates, income, acts, actLines, trips] = [only(money, everyExpense), only(money, allRates), only(money, allIncome), only(money, everyAct), only(money, everyActLine), only(money, allTrips)];
+  const [ledger, payslips, kmReports] = [only(pay, allLedger), only(pay, allPayslips), only(pay, allKmReports)];
+  allDrivers.sort((a, b) => a.full_name.localeCompare(b.full_name, "uk"));
+  // Наш водій на фурі партнера має там другу картку: у списках показуємо людину один раз.
+  const drivers = allDrivers.filter((x) => !x.linked_driver_id || !allDrivers.some((y) => y.id === x.linked_driver_id));
   const ownTemplates = withDefaults(payTemplates?.filter((t) => orgOf(t) === me.org), me.org);
   allVehicles.sort((a, b) => a.plate.localeCompare(b.plate));
   const vehicles = allVehicles.filter((v) => v.kind === "truck");
   const trailers = allVehicles.filter((v) => v.kind === "trailer");
-  drivers.sort((a, b) => a.full_name.localeCompare(b.full_name, "uk"));
   return {
     user,
     /** Хто дивиться: кабінет, чи це адмін нашої фірми, чи головний. */
@@ -64,8 +72,14 @@ export const loadAll = cache(async () => {
     trailers,
     allVehicles,
     drivers,
+    /** Разом з другими картками наших водіїв у кабінетах партнерів. */
+    allDrivers,
     documents,
     expenses,
+    /** Витрати всіх видимих фур, навіть тих, чиї гроші в наші підсумки не входять: для історії ремонтів. */
+    everyExpense,
+    /** Дані для розрахунку зарплати. */
+    payData: { ledger, acts: everyAct, actLines: everyActLine, allVehicles, handovers, kmReports, payTemplates: [...ownTemplates, ...withDefaults(payTemplates?.filter((t) => orgOf(t) !== me.org), "")] },
     kmRates,
     income,
     /** Акти від замовника, найновіші зверху. */
@@ -102,7 +116,7 @@ export const loadAll = cache(async () => {
     vehicleById: new Map(allVehicles.map((v) => [v.id, v])),
     /** Фура, до якої зараз прикріплено причіп. */
     truckByTrailer: new Map(vehicles.filter((v) => v.trailer_id).map((v) => [v.trailer_id!, v])),
-    driverById: new Map(drivers.map((d) => [d.id, d])),
+    driverById: new Map(allDrivers.map((d) => [d.id, d])),
     directionById: new Map(directions.map((d) => [d.id, d])),
   };
 });

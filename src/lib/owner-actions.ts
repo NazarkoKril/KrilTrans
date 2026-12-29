@@ -24,7 +24,7 @@ async function db<T>(p: Promise<T>): Promise<T> {
     return await p;
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    if (/column|relation|does not exist|schema cache|move_vehicle\(/i.test(m)) fail("Спершу оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql → Run");
+    if (/column|relation|does not exist|schema cache|move_vehicle\(/i.test(m)) fail("Спершу оновіть базу: Supabase → SQL Editor → вставте файл 0013_owner_options_guest_driver.sql → Run");
     if (/duplicate|unique/i.test(m)) fail("Така пошта вже має доступ");
     throw e;
   }
@@ -39,14 +39,19 @@ export async function saveOwner(form: FormData) {
   const note = str(form, "note");
   const all = await db(store.all("owners"));
   if (id) await store.update("owners", id, { name, note });
-  else await db(store.insert("owners", { name, note, kind: form.get("kind") === "partner" ? "partner" : "own", ...(form.get("kind") === "partner" ? { shared: form.get("shared") === "on" } : {}), sort: Math.max(0, ...all.map((o) => o.sort)) + 1 }));
+  else await db(store.insert("owners", { name, note, kind: form.get("kind") === "partner" ? "partner" : "own", ...(form.get("kind") === "partner" ? shareOf(form) : {}), sort: Math.max(0, ...all.map((o) => o.sort)) + 1 }));
   done("/profile#owners");
 }
 
-/** Показувати фури партнера в нашій фірмі й вести як свої, чи лише в його кабінеті. */
+const shareOf = (form: FormData) => {
+  const on = (k: string) => form.get(k) === "on";
+  return { shared: on("shared"), share_gps: on("share_gps"), share_money: on("share_money"), share_pay: on("share_pay") };
+};
+
+/** Галочки власника: що з його кабінету показувати в нашій фірмі. */
 export async function shareOwner(form: FormData) {
   await requireMain();
-  await db((await getStore()).update("owners", str(form, "id") ?? fail("Немає власника"), { shared: form.get("on") === "1" }));
+  await db((await getStore()).update("owners", str(form, "id") ?? fail("Немає власника"), shareOf(form)));
   done("/profile#owners");
 }
 
@@ -70,12 +75,24 @@ export async function moveVehicle(form: FormData) {
   const ids = form.getAll("vehicle_id").filter((x): x is string => typeof x === "string" && x !== "");
   if (!ids.length) fail("Позначте, які машини перенести");
   const owner = str(form, "owner_id") ?? fail("Виберіть, кому перенести");
+  await returnGuests(ids, owner);
   for (const vehicle of ids)
     await db(store.moveVehicle({ vehicle, owner, trailer: form.get("trailer") === "on", drivers: form.get("drivers") === "on", history: form.get("history") === "on" }));
   // Якщо фуру віддали власнику, якого в себе не показуємо, її сторінки в нас уже немає.
   const back = str(form, "back");
   const visible = (await store.all("vehicles")).some((v) => v.id === ids[0]);
   done(back && visible ? back : "/profile#owners");
+}
+
+/** Другі картки наших водіїв живуть лише в кабінеті партнера: з фурою вони звідти не переїжджають. */
+async function returnGuests(vehicles: string[], owner: string) {
+  const store = await baseStore();
+  const [all, drivers] = await Promise.all([store.all("vehicles"), store.all("drivers")]);
+  const guest = (id: string | null) => drivers.some((d) => d.id === id && d.linked_driver_id);
+  for (const v of all.filter((x) => vehicles.includes(x.id) && x.owner_id !== owner)) {
+    const patch = { ...(guest(v.current_driver_id) ? { current_driver_id: null } : {}), ...(guest(v.second_driver_id) ? { second_driver_id: null } : {}) };
+    if (Object.keys(patch).length) await store.update("vehicles", v.id, patch);
+  }
 }
 
 /** Дозволити GPS для машини, яку партнер додав сам. */
@@ -138,7 +155,7 @@ export async function giveAccess(_: IssuedLogin | null, form: FormData): Promise
         ...(isPartner(org) ? { org_id: org! } : {}),
       });
   } else if (role === "partner") {
-    const o = owner ?? (await db(store.insert("owners", { name, note: null, kind: "partner", shared: form.get("shared") === "on", sort: Math.max(0, ...owners.map((x) => x.sort)) + 1 })));
+    const o = owner ?? (await db(store.insert("owners", { name, note: null, kind: "partner", ...shareOf(form), sort: Math.max(0, ...owners.map((x) => x.sort)) + 1 })));
     await db(store.insert("partner_users", { email, name, owner_id: o.id }));
   } else await db(store.insert("app_admins", { email, name, is_head: false }));
   revalidatePath("/", "layout");

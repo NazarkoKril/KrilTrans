@@ -9,7 +9,7 @@ import { inboxStatus, itemDone, splitItem, stockQty, type SplitRow } from "./inb
 import { wheelPositions } from "./tires";
 import { BotDone, BotError, botContext } from "./bot/context";
 import { closeNotice, deciderName, notifyDriver, postNotice } from "./bot/notify";
-import { crewOf, formatDate, todayKyiv, vehicleName } from "./domain";
+import { crewOf, formatDate, personOf, todayKyiv, vehicleName } from "./domain";
 import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
 import { draftPayslip, FIXED_TEXT, isClosed, LEDGER_KIND, monthOf, NP_PAID_TEXT, payTerms, signedAmount, withDefaults } from "./payroll";
 import { DEFAULT_REQUIRED, isLow, lowStockText } from "./parts";
@@ -236,18 +236,19 @@ export async function updateVehicleData(form: FormData) {
  */
 export async function updateCrew(form: FormData) {
   await requireAdmin();
-  const store = await getStore();
+  const store = await crewStore();
   const id = req(form, "id");
   const all = await store.all("vehicles");
-  const drivers = await store.all("drivers");
-  const v = all.find((x) => x.id === id);
+  let drivers = await store.all("drivers");
+  const v = (await (await getStore()).all("vehicles")).find((x) => x.id === id);
   if (!v) fail("Машину не знайдено");
   const byId = new Map(all.map((x) => [x.id, x]));
   const driverName = (d: string | null) => (d ? drivers.find((x) => x.id === d)?.full_name ?? d : null);
   const vName = (x: string | null) => (x ? vehicleName(byId.get(x)) : null);
 
-  const d1 = form.has("current_driver_id") ? str(form, "current_driver_id") : v.current_driver_id;
-  let d2 = form.has("second_driver_id") ? str(form, "second_driver_id") : v.second_driver_id;
+  const d1 = form.has("current_driver_id") ? await crewCard(v, str(form, "current_driver_id")) : v.current_driver_id;
+  let d2 = form.has("second_driver_id") ? await crewCard(v, str(form, "second_driver_id")) : v.second_driver_id;
+  drivers = await store.all("drivers");
   if (d2 && d2 === d1) d2 = null;
   const trailer = form.has("trailer_id") ? str(form, "trailer_id") : v.trailer_id;
   const direction = (str(form, "direction_id") ?? v.direction_id) as DirectionId;
@@ -264,15 +265,20 @@ export async function updateCrew(form: FormData) {
     if (x?.requested_vehicle_id) await store.update("drivers", x.id, { requested_vehicle_id: null });
   }
 
-  // Водій може бути лише на одній фурі: знімаємо його з інших.
+  // Водій може бути лише на одній фурі: знімаємо його з інших, у тому числі з фури партнера.
+  const person = (x: string | null) => { const d = drivers.find((y) => y.id === x); return d ? personOf(d) : x; };
+  const here = new Set([d1, d2].filter(Boolean).map(person));
   for (const other of all.filter((x) => x.kind === "truck" && x.id !== id)) {
+    const gone = ([other.current_driver_id, other.second_driver_id]).filter((x) => x && here.has(person(x)));
+    if (!gone.length) continue;
     for (const slot of ["current_driver_id", "second_driver_id"] as const) {
       const dId = other[slot];
-      if (dId && (dId === d1 || dId === d2)) {
+      if (dId && gone.includes(dId)) {
         await store.update("vehicles", other.id, { [slot]: null });
-        await log("vehicle", other.id, slot, driverName(dId), `переведено на ${vName(id)}`);
+        await log("vehicle", other.id, slot, driverName(dId), orgOf(other) === orgOf(v) ? `переведено на ${vName(id)}` : "переведено на іншу фуру");
       }
     }
+    await noteCrew(store, other, crewOf(other).filter((x) => !gone.includes(x)));
   }
   if (trailer && trailer !== v.trailer_id) {
     const holder = all.find((x) => x.trailer_id === trailer && x.id !== id);
@@ -299,6 +305,7 @@ export async function updateCrew(form: FormData) {
     odometer_km: odometer,
     next_service_km: nextService,
   });
+  if (!form.has("noted")) await noteCrew(store, v, [d1, d2].filter((x): x is string => Boolean(x)));
 
   const directions = await store.all("directions");
   const dirName = (x: string) => directions.find((d) => d.id === x)?.name ?? x;
@@ -316,6 +323,52 @@ export async function updateCrew(form: FormData) {
   done();
 }
 
+/** Екіпаж міняє й фури партнерів, яких у себе не показуємо, тож наш адмін читає всі кабінети. */
+async function crewStore() {
+  const me = await requireAdmin();
+  return me.main && me.org === "main" ? baseStore() : getStore();
+}
+
+/**
+ * Картка водія для екіпажу цієї фури. Нашого водія можна поставити на фуру партнера:
+ * там він отримує окрему картку (лише ім'я й телефон), ставку в ній пише партнер.
+ */
+async function crewCard(v: Vehicle, driverId: string | null): Promise<string | null> {
+  if (!driverId) return null;
+  const me = await requireAdmin();
+  const store = await crewStore();
+  const drivers = await store.all("drivers");
+  const d = drivers.find((x) => x.id === driverId);
+  if (!d) fail("Водія не знайдено");
+  const org = orgOf(v);
+  if (orgOf(d) === org) return d.id;
+  // Повертаємо водія на нашу фуру: беремо його основну картку.
+  if (d.linked_driver_id && org === "main") return d.linked_driver_id;
+  if (!me.main || orgOf(d) !== "main" || d.linked_driver_id) fail("Цей водій належить іншому власнику");
+  const card = drivers.find((x) => x.linked_driver_id === d.id && orgOf(x) === org);
+  if (card) {
+    if (card.status === "inactive") await store.update("drivers", card.id, { status: "working" });
+    return card.id;
+  }
+  const made = await needDb(store.insert("drivers", {
+    full_name: d.full_name, phone: d.phone, telegram_chat_id: d.telegram_chat_id, direction_id: v.direction_id, status: "working", pay_note: null, notes: null,
+    linked_driver_id: d.id, org_id: org, checked_in_at: new Date().toISOString(),
+  }));
+  return made.id;
+}
+
+const CREW_NOTE = "Зміна екіпажу";
+
+/** Записати зміну екіпажу датою: за нею км з актів ідуть тому, хто був на фурі того дня. */
+async function noteCrew(store: Awaited<ReturnType<typeof getStore>>, v: Vehicle, to: string[]) {
+  const from = crewOf(v);
+  if (from.length === to.length && from.every((x) => to.includes(x))) return;
+  const today = todayKyiv();
+  const same = (await store.all("handovers")).filter((h) => h.vehicle_id === v.id && h.handed_on === today && h.status !== "pending" && h.status !== "rejected").at(-1);
+  if (same) return store.update("handovers", same.id, { to_driver_ids: to });
+  await store.insert("handovers", { vehicle_id: v.id, trailer_id: v.trailer_id, handed_on: today, from_driver_ids: from, to_driver_ids: to, odometer_km: null, checklist: {}, notes: CREW_NOTE, media: [] });
+}
+
 /** Передача машини: новий екіпаж, пробіг, чек-лист, фото й відео пошкоджень. */
 export async function createHandover(form: FormData) {
   await requireAdmin();
@@ -323,7 +376,7 @@ export async function createHandover(form: FormData) {
   const id = req(form, "vehicle_id");
   const v = (await store.all("vehicles")).find((x) => x.id === id);
   if (!v) fail("Машину не знайдено");
-  const to = [str(form, "to_driver_1"), str(form, "to_driver_2")].filter((x): x is string => Boolean(x));
+  const to = [await crewCard(v, str(form, "to_driver_1")), await crewCard(v, str(form, "to_driver_2"))].filter((x): x is string => Boolean(x));
 
   const media: MediaItem[] = [];
   for (const file of form.getAll("media")) {
@@ -352,6 +405,7 @@ export async function createHandover(form: FormData) {
   // Новий екіпаж і пробіг записуємо одразу у фуру.
   const crew = new FormData();
   crew.set("id", id);
+  crew.set("noted", "1");
   crew.set("current_driver_id", to[0] ?? "");
   crew.set("second_driver_id", to[1] ?? "");
   const odo = str(form, "odometer_km");
@@ -1173,7 +1227,7 @@ async function payTemplates(store: Awaited<ReturnType<typeof getStore>>, org: st
   return withDefaults(rows?.filter((t) => orgOf(t) === org), org);
 }
 
-const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте файли 0010_pay_templates_stock.sql і 0011_partners_owners.sql → Run";
+const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте найновіший файл оновлення (зараз 0013_owner_options_guest_driver.sql) → Run";
 
 /** Запис, що потребує нових колонок бази: зрозуміла підказка, якщо базу ще не оновили. */
 async function needDb<T>(p: Promise<T>): Promise<T> {
@@ -1267,12 +1321,12 @@ export async function closeMonth(form: FormData) {
   const month = req(form, "month");
   if (!/^\d{4}-\d{2}$/.test(month)) fail("Невірний місяць");
   const all = await getStore();
-  const waiting = [...(await all.all("driver_ledger")).filter((e) => e.status === "pending" && monthOf(e.on_date) <= month), ...(await all.all("km_reports")).filter((r) => r.status === "pending" && r.month <= month)];
+  const waiting = [...(await all.all("driver_ledger")).filter((e) => admin.pay.includes(orgOf(e)) && e.status === "pending" && monthOf(e.on_date) <= month), ...(await all.all("km_reports")).filter((r) => admin.pay.includes(orgOf(r)) && r.status === "pending" && r.month <= month)];
   if (waiting.length && form.get("force") !== "yes")
     fail(`Спершу вирішіть ${waiting.length} записів водіїв, що чекають на погодження`);
   // Разом зі своїм місяцем закриваємо й кабінети партнерів, чиї фури ведемо.
   const base = await baseStore();
-  for (const org of admin.scope) await closeCabinet(orgStore(base, org), org, month, admin.email);
+  for (const org of admin.pay) await closeCabinet(orgStore(base, org), org, month, admin.email);
   await log("month", month, "close", null, `місяць ${month} закрито`);
   done(`/payroll?month=${month}#close`);
 }
@@ -1320,7 +1374,7 @@ export async function reopenMonth(form: FormData) {
   const me = await requireAdmin();
   const month = req(form, "month");
   const base = await baseStore();
-  for (const org of me.scope) await reopenCabinet(orgStore(base, org), month);
+  for (const org of me.pay) await reopenCabinet(orgStore(base, org), month);
   await log("month", month, "close", "закрито", "відкрито знову");
   done(`/payroll?month=${month}#close`);
 }
@@ -2180,6 +2234,7 @@ export async function decideHandover(form: FormData) {
   const crew = [...stay, ...h.to_driver_ids].slice(0, 2);
   const f = new FormData();
   f.set("id", v.id);
+  f.set("noted", "1");
   f.set("current_driver_id", crew[0] ?? "");
   f.set("second_driver_id", crew[1] ?? "");
   if (h.odometer_km) f.set("odometer_km", String(h.odometer_km));

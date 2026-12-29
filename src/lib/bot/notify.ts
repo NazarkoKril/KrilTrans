@@ -1,7 +1,7 @@
 import "server-only";
 import { formatDate, vehicleName } from "../domain";
 import { PROBLEM_SCOPE } from "../problems";
-import { baseStore, getServiceStore, getStore, MAIN_ORG, orgOf, orgStore, scopeOf, supabaseConfigured, demoView, type Store } from "../store";
+import { baseStore, getServiceStore, getStore, MAIN_ORG, orgOf, orgStore, scopeOf, scopesOf, supabaseConfigured, demoView, type Store } from "../store";
 import { botContext } from "./context";
 import { wheelPositions } from "../tires";
 import { editMessage, esc, send, sendPhoto, type Keyboard } from "./tg";
@@ -29,10 +29,10 @@ async function noticeStore(): Promise<Store> {
  * Чати адмінів кабінету. Якщо ведемо фури партнера як свої, його сповіщення
  * отримують і наші адміни. Старий список з налаштувань (TELEGRAM_OWNER_CHAT_IDS) — лише наш.
  */
-export async function adminChats(of?: { store: Store; org: string }): Promise<string[]> {
+export async function adminChats(of?: { store: Store; org: string }, about: "scope" | "pay" = "scope"): Promise<string[]> {
   const org = of?.org ?? (await noticeOrg());
   const raw = of?.store ?? (await rawStore());
-  const orgs = org === MAIN_ORG || !(await scopeOf(raw, MAIN_ORG)).includes(org) ? [org] : [org, MAIN_ORG];
+  const orgs = org === MAIN_ORG || !(await scopesOf(raw, MAIN_ORG))[about].includes(org) ? [org] : [org, MAIN_ORG];
   const linked = (await raw.all("tg_links")).filter((l) => l.role === "admin" && l.active && l.chat_id && orgs.includes(orgOf(l))).map((l) => l.chat_id!);
   const env = (orgs.includes(MAIN_ORG) ? process.env.TELEGRAM_OWNER_CHAT_IDS ?? "" : "").split(",").map((x) => x.trim()).filter(Boolean);
   return [...new Set([...linked, ...env])];
@@ -154,7 +154,8 @@ export async function postNotice(key: string) {
   const n = await buildNotice(key, store);
   if (!n) return;
   const url = n.photo ? await store.fileUrl(n.photo) : null;
-  for (const chat of await adminChats()) {
+  // Витрати й кілометри водіїв партнера — нам, лише якщо ведемо їхню зарплату.
+  for (const chat of await adminChats(undefined, /^(ledger|km):/.test(key) ? "pay" : "scope")) {
     const sent = url ? await sendPhoto(chat, url, n.text, { buttons: n.buttons }) : await send(chat, n.text, { buttons: n.buttons });
     if (sent?.message_id) await store.insert("tg_notices", { key, chat_id: chat, message_id: sent.message_id, photo: Boolean(url), text: n.text, created_at: new Date().toISOString() });
   }
@@ -176,7 +177,7 @@ export async function notifyDriver(driverId: string | null | undefined, text: st
   if (!driverId) return;
   const store = await getStore();
   const d = (await store.all("drivers")).find((x) => x.id === driverId);
-  const chat = d?.telegram_chat_id ?? (await store.all("tg_links")).find((l) => l.driver_id === driverId && l.active && l.chat_id)?.chat_id;
+  const chat = d?.telegram_chat_id ?? (await store.all("tg_links")).find((l) => (l.driver_id === driverId || (d?.linked_driver_id && l.driver_id === d.linked_driver_id)) && l.active && l.chat_id)?.chat_id;
   if (chat) await send(chat, text, buttons ? { buttons } : {});
 }
 

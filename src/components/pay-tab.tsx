@@ -14,7 +14,7 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
   const d = await loadAll();
   const x = d.driverById.get(driverId)!;
   const back = `/drivers/${x.id}?tab=pay&month=${month}`;
-  const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates };
+  const data = d.payData;
   const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);
   const draft = draftPayslip(x, month, data);
   const p = slip ?? draft;

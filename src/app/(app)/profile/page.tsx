@@ -9,6 +9,7 @@ import { deleteOwner, revokeAccess, saveOwner } from "@/lib/owner-actions";
 import { requireAdmin } from "@/lib/session";
 import { knownPasswords } from "@/lib/passwords";
 import { baseStore } from "@/lib/store";
+import { ShareFields } from "@/components/share-fields";
 import { AccessForm, PasswordButtons } from "@/components/access";
 
 /** Профіль: хто увійшов, чиї фури і (лише для головного адміна) доступи. */
@@ -75,7 +76,7 @@ export default async function ProfilePage() {
                     <label className="flex items-start gap-2"><input type="radio" name="kind" value="partner" defaultChecked className="mt-1 accent-zinc-900" /><span><b>Партнер зі своїми фурами.</b> Окремий кабінет: йому видно лише його дані, а ваші ніколи.</span></label>
                     <label className="flex items-start gap-2"><input type="radio" name="kind" value="own" className="mt-1 accent-zinc-900" /><span><b>Наша фірма.</b> Як Назар і батько: спільні дані, власник лише для довідки.</span></label>
                   </fieldset>
-                  <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="shared" defaultChecked className="mt-1 size-4 shrink-0 accent-zinc-900" /><span>Для партнера: показувати його фури в мене й вести як свої</span></label>
+                  <div className="sm:col-span-2"><ShareFields /><p className="mt-1 text-xs text-zinc-500">Галочки діють лише для партнера.</p></div>
                   <div><PendingButton className="btn">Додати власника</PendingButton></div>
                 </form>
                 <ul className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100">
@@ -132,8 +133,8 @@ export default async function ProfilePage() {
               {me.head && (
                 <Card title="Дати доступ">
                   {known
-                    ? <AccessForm drivers={drivers.filter((x) => !x.email && x.status !== "inactive").map((x) => ({ id: x.id, name: x.full_name }))} partners={cabinets.map((o) => ({ id: o.id, name: o.name }))} />
-                    : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Щоб видавати паролі, один раз оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql → Run.</p>}
+                    ? <AccessForm drivers={drivers.filter((x) => !x.email && !x.linked_driver_id && x.status !== "inactive").map((x) => ({ id: x.id, name: x.full_name }))} partners={cabinets.map((o) => ({ id: o.id, name: o.name }))} />
+                    : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Щоб видавати паролі, один раз оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql і 0013_owner_options_guest_driver.sql → Run.</p>}
                 </Card>
               )}
             </div>

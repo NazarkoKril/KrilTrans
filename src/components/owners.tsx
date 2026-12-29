@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui";
 import { allowGps, moveVehicle, openOrg, shareOwner } from "@/lib/owner-actions";
+import { ShareFields } from "@/components/share-fields";
 import type { AppData } from "@/lib/data";
 import { vehicleName } from "@/lib/domain";
 import type { Owner, Vehicle } from "@/lib/types";
@@ -55,12 +56,17 @@ export function OwnerGroup({ owner, list, d }: { owner: Owner | null; list: Vehi
         {partner && <OpenCabinet id={owner.id} />}
       </div>
       {partner && (
-        <form action={shareOwner} className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm ${shown ? "bg-emerald-50 text-emerald-900" : "bg-zinc-100 text-zinc-700"}`}>
-          <input type="hidden" name="id" value={owner.id} />
-          <input type="hidden" name="on" value={shown ? "0" : "1"} />
-          <span className="flex items-center gap-2">{shown ? <Eye className="size-4 shrink-0" /> : <EyeOff className="size-4 shrink-0" />}{shown ? "Показується у вас, ведете як свої" : "У вас не показується, лише в його кабінеті"}</span>
-          <PendingButton className="btn-ghost py-1 text-xs">{shown ? "Сховати в мене" : "Показувати в мене"}</PendingButton>
-        </form>
+        <details className={`mb-3 rounded-xl px-3 py-2 text-sm ${shown ? "bg-emerald-50 text-emerald-950" : "bg-zinc-100 text-zinc-700"}`}>
+          <summary className="cursor-pointer">
+            {shown ? <Eye className="mr-1.5 inline size-4" /> : <EyeOff className="mr-1.5 inline size-4" />}
+            {shown ? `У вас видно: ${["фури й ремонти", owner.share_gps !== false && "GPS", owner.share_money && "гроші", owner.share_pay && "зарплата"].filter(Boolean).join(", ")}` : "У вас не показується, лише в його кабінеті"}
+          </summary>
+          <form action={shareOwner} className="mt-3 mb-1">
+            <input type="hidden" name="id" value={owner.id} />
+            <ShareFields owner={owner} />
+            <PendingButton className="btn mt-3 py-1.5 text-xs">Зберегти галочки</PendingButton>
+          </form>
+        </details>
       )}
       {list.length === 0 ? <p className="text-sm text-zinc-500">Машин ще немає. Перенесіть сюди з іншого власника або додайте нову.</p> : (
         <form action={moveVehicle}>
