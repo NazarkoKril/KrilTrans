@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
 import { wallets } from "@/lib/labels";
@@ -82,7 +83,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
           </div>
           <input name="wallet" list="wallets-q" placeholder="Звідки платили (необов'язково)" className="field" />
           <datalist id="wallets-q">{wallets(d.me.org).map((w) => <option key={w} value={w} />)}</datalist>
-          <button className="btn w-full py-3 text-base">Записати</button>
+          <PendingButton className="btn w-full py-3 text-base">Записати</PendingButton>
         </form>
       )}
 
@@ -95,7 +96,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
             <label className="label">Пробіг на одометрі, км</label>
             <input name="odometer_km" inputMode="numeric" required placeholder="452 300" className="field py-3 text-center text-3xl font-semibold tabular-nums" />
           </div>
-          <button className="btn w-full py-3 text-base">Зберегти пробіг</button>
+          <PendingButton className="btn w-full py-3 text-base">Зберегти пробіг</PendingButton>
         </form>
       )}
 

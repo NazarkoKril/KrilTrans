@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Card } from "@/components/ui";
@@ -55,14 +56,14 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
                   <input type="hidden" name="back" value={b} />
                   <TemplateFields t={t} />
                   <div className="flex items-center justify-between gap-2 sm:col-span-4">
-                    <button className="btn">Зберегти для всіх</button>
+                    <PendingButton className="btn">Зберегти для всіх</PendingButton>
                   </div>
                 </form>
                 {who.length === 0 && (
                   <form action={deletePayTemplate} className="mt-2">
                     <input type="hidden" name="id" value={t.id} />
                     <input type="hidden" name="back" value={b} />
-                    <button className="btn-ghost text-xs text-rose-700"><Trash2 className="size-3.5" /> Видалити шаблон</button>
+                    <PendingButton className="btn-ghost text-xs text-rose-700"><Trash2 className="size-3.5" /> Видалити шаблон</PendingButton>
                   </form>
                 )}
               </details>
@@ -92,7 +93,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
                 );
               })}
             </ul>
-            <button className="btn mt-3">Зберегти</button>
+            <PendingButton className="btn mt-3">Зберегти</PendingButton>
           </form>
         </Card>
         <div className="space-y-3">
@@ -102,7 +103,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
               <select name="all" className="field min-w-0 flex-1">
                 {d.ownTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
-              <button className="btn">Поставити всім</button>
+              <PendingButton className="btn">Поставити всім</PendingButton>
             </form>
             <p className="mt-2 text-xs text-zinc-500">Своя ставка окремих водіїв лишається.</p>
           </Card>}
@@ -110,7 +111,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
             <form action={savePayTemplate} className="grid gap-3 sm:grid-cols-4">
               <input type="hidden" name="back" value={b} />
               <TemplateFields />
-              <div className="sm:col-span-4"><button className="btn">Додати шаблон</button></div>
+              <div className="sm:col-span-4"><PendingButton className="btn">Додати шаблон</PendingButton></div>
             </form>
           </Card>
         </div>

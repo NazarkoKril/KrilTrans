@@ -291,13 +291,25 @@ export function orgStore(base: Store, orgs: string | string[], guard = false): S
 
 // ---------- Supabase ----------
 
+/** Старі підписи в базі («Марян (батько)», «Картка батька») показуємо по імені. Записів інших власників не чіпаємо. */
+function byName<T>(table: TableName, rows: T[]): T[] {
+  return rows.map((r) => {
+    const x = r as { id?: string; name?: string | null; wallet?: string | null; org_id?: string };
+    if (table === "owners" && x.id === "marian" && x.name) return { ...r, name: x.name.replace(/\s*\(батько\)/i, "") };
+    if (table === "app_admins" && x.name) return { ...r, name: adminName(x.name) };
+    if (x.wallet && (x.org_id ?? MAIN_ORG) === MAIN_ORG && /батька/i.test(x.wallet)) return { ...r, wallet: x.wallet.replace(/батька/i, "Маряна") };
+    return r;
+  });
+}
+export const adminName = (name: string) => (/^(тато|батько)$/i.test(name.trim()) ? "Марян" : name);
+
 function supabaseStore(client: SupabaseClient): Store {
   return {
     mode: "supabase",
     async all(table) {
       const { data, error } = await client.from(table).select("*");
       if (error) throw new Error(`${table}: ${error.message}`);
-      return data as Tables[typeof table][];
+      return byName(table, data as Tables[typeof table][]);
     },
     async insert(table, row) {
       const { data, error } = await client.from(table).insert(row as never).select().single();

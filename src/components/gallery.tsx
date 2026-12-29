@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { FileInput } from "@/components/file-input";
 import { addVehiclePhotos, setMainPhoto } from "@/lib/actions";
 import type { Vehicle } from "@/lib/types";
@@ -46,7 +47,7 @@ export function Gallery({ v, back }: { v: Vehicle; back: string }) {
         <input type="hidden" name="vehicle_id" value={v.id} />
         <input type="hidden" name="back" value={`${back}#gallery`} />
         <FileInput name="photos" accept="image/*" multiple required className="max-w-sm" />
-        <button className="btn py-1.5 text-sm">Додати фото</button>
+        <PendingButton className="btn py-1.5 text-sm">Додати фото</PendingButton>
       </form>
       <p className="mt-2 text-xs text-zinc-500">Можна вибрати кілька фото одразу. Головне фото видно в шапці і в списку автопарку.</p>
     </Card>

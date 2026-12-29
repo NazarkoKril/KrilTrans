@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { DecideCard, KmReportCard, uah } from "@/components/ledger";
 import { PayTemplates } from "@/components/pay-templates";
@@ -100,7 +101,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
             {rows.map(({ x, truck, p, draft, pendingN, final }) => (
               <tr key={x.id} className="hover:bg-zinc-50">
                 <td className="py-2"><Link href={`/drivers/${x.id}?tab=pay&month=${month}`} className="font-medium hover:underline">{x.full_name}</Link>{pendingN > 0 && <span className="ml-1 text-xs text-amber-700">· {pendingN} чекає</span>}</td>
-                <td className="py-2 text-zinc-600">{truck ? vehicleName(truck) : "—"}</td>
+                <td className="py-2 text-zinc-600">{truck ? <><Link href={`/fleet/${truck.id}`} className="hover:underline">{vehicleName(truck)}</Link>{truck.trailer_id && d.vehicleById.has(truck.trailer_id) && <Link href={`/fleet/${truck.trailer_id}`} className="block text-xs text-zinc-500 hover:underline">+ {vehicleName(d.vehicleById.get(truck.trailer_id))}</Link>}</> : "—"}</td>
                 <td className="max-w-40 truncate py-2 text-xs text-zinc-600" title={draft.template_name ?? ""}>{draft.template_name ?? "—"}{draft.np_paid > 0 && <span className="block text-[10px] text-zinc-500">пошта −{uah(draft.np_paid)}</span>}{draft.deduction > 0 && <span className="block text-[10px] text-zinc-500">−{uah(draft.deduction)} фікс.</span>}</td>
                 <td className="py-2 text-right tabular-nums">{p.km.toLocaleString("uk-UA")}{"km_source" in p && p.km_source === "screens" && <span className="ml-1 text-[10px] text-sky-700">скрін</span>}</td>
                 <td className="py-2 text-right tabular-nums">{p.km_rate ?? <span className="text-amber-700">не задано</span>}</td>
@@ -149,7 +150,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
             </div>
             <form action={reopenMonth}>
               <input type="hidden" name="month" value={month} />
-              <button className="btn-ghost text-xs">Відкрити знову</button>
+              <PendingButton className="btn-ghost text-xs">Відкрити знову</PendingButton>
             </form>
           </div>
         ) : (
@@ -160,7 +161,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
                 <input type="checkbox" name="force" value="yes" className="size-4" /> Закрити, хоч {pending.length} записів ще чекають
               </label>
             )}
-            <button className="btn">Закрити {monthName(month)}</button>
+            <PendingButton className="btn">Закрити {monthName(month)}</PendingButton>
           </form>
         )}
       </section>

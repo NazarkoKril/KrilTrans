@@ -74,7 +74,7 @@ export async function getRole(): Promise<Role> {
 
 const currentRole = cache(async (): Promise<Role> => {
   const user = await requireUser();
-  const { baseStore, demoView, orgOf, scopesOf } = await import("./store");
+  const { adminName, baseStore, demoView, orgOf, scopesOf } = await import("./store");
   const store = await baseStore();
   const email = user.email?.toLowerCase();
   const c = await cookies();
@@ -101,7 +101,7 @@ const currentRole = cache(async (): Promise<Role> => {
   ]);
   const demo = await demoView();
   const a = admins.data?.[0] as { name?: string | null; is_head?: boolean } | undefined;
-  if (a) return { role: "admin", email: user.email, name: a.name ?? null, ...(await opened()), main: true, head: Boolean(a.is_head) };
+  if (a) return { role: "admin", email: user.email, name: a.name ? adminName(a.name) : null, ...(await opened()), main: true, head: Boolean(a.is_head) };
   const p = partners.data?.[0] as { name: string; owner_id: string } | undefined;
   if (p) return { role: "admin", email: user.email, name: p.name, ...(await scopesOf(store, demo ? "main" : p.owner_id)), org: demo ? "main" : p.owner_id, main: false, head: false };
   const d = drivers.data?.[0] as { id: string; org_id?: string } | undefined;

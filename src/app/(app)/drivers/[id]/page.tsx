@@ -1,3 +1,6 @@
+import { SlidePill } from "@/components/slide-pill";
+import { Kit } from "@/components/vehicle";
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DocList } from "@/components/doc-list";
@@ -7,7 +10,7 @@ import { PayTab } from "@/components/pay-tab";
 import { updateDriverStatus } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { History } from "@/components/history";
-import { formatDate, personOf, vehicleName } from "@/lib/domain";
+import { formatDate, personOf } from "@/lib/domain";
 import { DRIVER_STATUS, EVENT_KIND } from "@/lib/labels";
 
 export default async function DriverPage({ params, searchParams }: PageProps<"/drivers/[id]">) {
@@ -42,9 +45,10 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
         action={<Badge tone={DRIVER_STATUS[x.status].tone}>{DRIVER_STATUS[x.status].label}</Badge>}
       />
 
-      <nav className="mb-5 flex gap-1 overflow-x-auto">
+      <nav className="no-scrollbar relative mb-5 flex gap-1 overflow-x-auto">
+        <SlidePill id="driver-tabs" active={tab} />
         {[["overview", "Огляд"], ["pay", "Рахунок і зарплата"]].map(([t, label]) => (
-          <Link key={t} href={t === "overview" ? back : `${back}?tab=pay`} className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-sm font-medium ${tab === t ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>
+          <Link key={t} data-on={tab === t} href={t === "overview" ? back : `${back}?tab=pay`} className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-sm font-medium ${tab === t ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>
             {label}
           </Link>
         ))}
@@ -105,12 +109,13 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
               <select name="status" defaultValue={x.status} className="field">
                 {Object.entries(DRIVER_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
               </select>
-              <button className="btn">OK</button>
+              <PendingButton className="btn">OK</PendingButton>
             </form>
             <p className="mt-3 text-sm">
               {vehicle ? (
                 <>
-                  Зараз на фурі <Link href={`/fleet/${vehicle.id}`} className="font-medium underline">{vehicleName(vehicle)}</Link>
+                  <span className="mb-1.5 block text-zinc-500">Зараз на комплекті</span>
+                  <Kit truck={vehicle} trailer={vehicle.trailer_id ? d.vehicleById.get(vehicle.trailer_id) : null} />
                   {partnerId && <span className="block text-zinc-500">в екіпажі з {d.driverById.get(partnerId)?.full_name}</span>}
                 </>
               ) : (

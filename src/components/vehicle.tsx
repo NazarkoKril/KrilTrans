@@ -1,3 +1,4 @@
+import { Container, Truck } from "lucide-react";
 import Link from "next/link";
 import { vehicleName } from "@/lib/domain";
 import type { Driver, Vehicle } from "@/lib/types";
@@ -88,6 +89,34 @@ export function Plate({ vehicle, href, className = "" }: { vehicle: Pick<Vehicle
     <Link href={href ?? `/fleet/${vehicle.id}`} className={`hover:underline ${className}`}>
       {body}
     </Link>
+  );
+}
+
+/**
+ * Комплект: фура з причепом одним блоком, а кожна половина відкриває свою машину.
+ * current — на чиїй сторінці ми зараз; links=false — лише показати (машини не з нашого кабінету).
+ */
+export function Kit({ truck, trailer, current, links = true, className = "" }: { truck?: Vehicle | null; trailer?: Vehicle | null; current?: string; links?: boolean; className?: string }) {
+  const part = (v: Vehicle) => {
+    const Icon = v.kind === "truck" ? Truck : Container;
+    const body = (
+      <>
+        <Icon className="size-4 opacity-60" />
+        <span className="truncate"><span className="font-semibold tracking-tight">{v.plate}</span>{v.alias && <span className="kit-alias"> ({v.alias})</span>}</span>
+      </>
+    );
+    if (!links) return <span key={v.id} className="kit-part">{body}</span>;
+    return (
+      <Link key={v.id} href={`/fleet/${v.id}`} data-on={current === v.id} aria-current={current === v.id ? "page" : undefined} title={v.kind === "truck" ? "Відкрити фуру" : "Відкрити причіп"} className="kit-part">
+        {body}
+      </Link>
+    );
+  };
+  return (
+    <span className={`kit ${className}`}>
+      {truck && part(truck)}
+      {trailer ? part(trailer) : <span className="kit-part kit-none"><Container className="size-4 opacity-60" /> без причепа</span>}
+    </span>
   );
 }
 

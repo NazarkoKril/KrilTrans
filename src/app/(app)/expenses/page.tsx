@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { wallets } from "@/lib/labels";
 import Link from "next/link";
 import { ActItem, ActUpload } from "@/components/acts";
@@ -99,7 +100,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                       <input type="hidden" name="back" value={`${back}#debts`} />
                       <input name="wallet" list="wallets-paid" placeholder="звідки оплатили" className="field w-48 py-1 text-xs" />
                       <datalist id="wallets-paid">{wallets(d.me.org).map((w) => <option key={w} value={w} />)}</datalist>
-                      <button className="btn py-1 text-xs">Оплачено все</button>
+                      <PendingButton className="btn py-1 text-xs">Оплачено все</PendingButton>
                     </form>
                   </details>
                 </li>

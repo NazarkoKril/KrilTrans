@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { PackageCheck, PackagePlus, Paperclip, TriangleAlert } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
@@ -82,7 +83,7 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
             <VehicleOptions d={d} />
           </select>
         </div>
-        <button className="btn-ghost">Записати все сюди</button>
+        <PendingButton className="btn-ghost">Записати все сюди</PendingButton>
       </form>
 
       <form action={saveInboxSplit} className="space-y-2">
@@ -148,7 +149,7 @@ function SplitForm({ mail, d }: { mail: InboxMail; d: AppData }) {
           <p className="text-xs text-zinc-500">
             Оберіть машину для кожної позиції. Записане раніше перенесеться, «— не записувати —» прибере витрату з машини. «÷» ділить позицію на дві частини. «На склад» — купили про запас: позиція ляже на склад, а гроші запишуться на ту машину, куди потім поставите.
           </p>
-          <button className="btn">Зберегти розподіл</button>
+          <PendingButton className="btn">Зберегти розподіл</PendingButton>
         </div>
       </form>
     </div>
@@ -193,7 +194,7 @@ function ItemForm({ mail, item, index, d }: { mail: InboxMail; item?: InboxItem;
           {EXPENSE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
-      <button className="btn">Записати</button>
+      <PendingButton className="btn">Записати</PendingButton>
     </form>
   );
 }
@@ -227,7 +228,7 @@ function MailCard({ mail, d, bare = false }: { mail: InboxMail; d: AppData; bare
       {mail.status === "review" && (
         <form action={ignoreInbox} className="text-right">
           <input type="hidden" name="id" value={mail.id} />
-          <button className="btn-ghost text-xs">Не про витрати — сховати</button>
+          <PendingButton className="btn-ghost text-xs">Не про витрати — сховати</PendingButton>
         </form>
       )}
     </article>
@@ -294,7 +295,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="unpaid" className="size-4" /> Ще не оплачено (в борг)
           </label>
-          <div className="sm:col-span-2"><button className="btn">Завантажити</button></div>
+          <div className="sm:col-span-2"><PendingButton className="btn">Завантажити</PendingButton></div>
         </form>
       </details>
 

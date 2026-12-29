@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { DocList } from "@/components/doc-list";
 import { DocumentForm } from "@/components/forms";
@@ -41,7 +42,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
       <form className="mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Номер авто (3031), прізвище, тип…" className="field max-w-sm" autoFocus={!q} />
         {attention && <input type="hidden" name="filter" value="attention" />}
-        <button className="btn-ghost">Знайти</button>
+        <PendingButton className="btn-ghost">Знайти</PendingButton>
         <Link href={attention ? "/documents" : "/documents?filter=attention"} className={attention ? "btn" : "btn-ghost"}>
           Лише ті, що закінчуються
         </Link>

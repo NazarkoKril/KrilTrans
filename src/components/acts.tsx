@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { TriangleAlert } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { confirmAct, rejectAct, uploadAct } from "@/lib/actions";
@@ -21,7 +22,7 @@ export function ActUpload({ back }: { back: string }) {
     <form action={uploadAct} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="back" value={back} />
       <FileInput name="file" accept=".xlsx,.xls,.pdf" required className="max-w-sm flex-1" />
-      <button className="btn">Завантажити акт</button>
+      <PendingButton className="btn">Завантажити акт</PendingButton>
     </form>
   );
 }
@@ -132,12 +133,12 @@ export function ActItem({
                   {vehicles.map((v) => <option key={v.id} value={v.id}>{vehicleName(v)}</option>)}
                 </select>
               </div>
-              <button className="btn">Зарахувати</button>
+              <PendingButton className="btn">Зарахувати</PendingButton>
             </form>
             <form action={rejectAct}>
               <input type="hidden" name="id" value={act.id} />
               <input type="hidden" name="back" value={back} />
-              <button className="btn-ghost">Відхилити</button>
+              <PendingButton className="btn-ghost">Відхилити</PendingButton>
             </form>
           </div>
         )}

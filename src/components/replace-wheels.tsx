@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { Send, Wrench } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { driverReplaceWheels, replaceWheels } from "@/lib/actions";
@@ -128,9 +129,9 @@ export function ReplaceWheelsForm({ units, tires, events, mode, back }: { units:
         )}
       </div>
 
-      <button className="btn w-full sm:w-auto">
+      <PendingButton className="btn w-full sm:w-auto">
         {driver ? <><Send className="size-4" /> Надіслати на погодження</> : <><Wrench className="size-4" /> Замінити вибрані</>}
-      </button>
+      </PendingButton>
     </form>
   );
 }

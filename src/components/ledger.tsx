@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { Banknote, CircleCheck, CreditCard, ImageIcon, Receipt, User } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
@@ -155,7 +156,7 @@ export function AddLedgerForm({ driver, vehicles, back }: { driver: Driver; vehi
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" name="also_expense" className="size-4" /> Це ще й витрата фури (мийка, ремонт, запчастина, яку оплатив водій)
       </label>
-      <div className="sm:col-span-2"><button className="btn">Записати</button></div>
+      <div className="sm:col-span-2"><PendingButton className="btn">Записати</PendingButton></div>
     </form>
   );
 }

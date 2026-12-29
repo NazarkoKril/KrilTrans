@@ -14,7 +14,7 @@ create table if not exists owners (
   sort int not null default 0,
   created_at timestamptz not null default now()
 );
-insert into owners (id, name, kind, sort) values ('nazar', 'Назар', 'own', 1), ('marian', 'Марян (батько)', 'own', 2)
+insert into owners (id, name, kind, sort) values ('nazar', 'Назар', 'own', 1), ('marian', 'Марян', 'own', 2)
   on conflict (id) do nothing;
 
 create table if not exists partner_users (

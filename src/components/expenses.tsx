@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { FileInput } from "@/components/file-input";
 import { attachReceipt, setExpensePaid } from "@/lib/actions";
 import { hasDocument } from "@/lib/alerts";
@@ -52,7 +53,7 @@ export function ExpenseRow({
                 <input type="hidden" name="id" value={e.id} />
                 <input type="hidden" name="back" value={back} />
                 <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" required />
-                <button className="btn py-1 text-xs">OK</button>
+                <PendingButton className="btn py-1 text-xs">OK</PendingButton>
               </form>
             </details>
           )}

@@ -55,7 +55,7 @@ export interface Vehicle {
   coupling: Coupling | null;
 }
 
-/** Власник фур: наш (Назар, батько) або партнер зі своїм окремим кабінетом. */
+/** Власник фур: наш (Назар, Марян) або партнер зі своїм окремим кабінетом. */
 export interface Owner {
   id: string;
   name: string;
@@ -165,7 +165,7 @@ export interface Expense {
   receipt_path?: string | null;
   /** Свідомо записано без чека чи рахунку. */
   no_document?: boolean;
-  /** Звідки платили: «Готівка батька», «Картка Назара», «Рахунок ФОП»… */
+  /** Звідки платили: «Готівка Маряна», «Картка Назара», «Рахунок ФОП»… */
   wallet?: string | null;
   /** Постачальник чи СТО — для боргів. */
   supplier?: string | null;

@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { Camera, CircleAlert, CircleCheck } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import { reportProblem, resolveProblem } from "@/lib/actions";
@@ -49,7 +50,7 @@ export function ProblemItem({
         <input type="hidden" name="id" value={p.id} />
         <input type="hidden" name="back" value={back} />
         {!compact && <input name="resolution" placeholder="Що зробили (необов'язково)" className="field min-w-0 flex-1 bg-white py-1.5 text-xs" />}
-        <button className="btn bg-emerald-600 py-1.5 text-xs hover:bg-emerald-700"><CircleCheck className="size-4" /> Проблема вирішена</button>
+        <PendingButton className="btn bg-emerald-600 py-1.5 text-xs hover:bg-emerald-700"><CircleCheck className="size-4" /> Проблема вирішена</PendingButton>
       </form>
     </div>
   );
@@ -82,7 +83,7 @@ export function ProblemForm({ vehicleId, hasTrailer, back, source }: { vehicleId
           </label>
         ))}
       </div>
-      <button className="btn w-full bg-rose-600 py-3 hover:bg-rose-700">Надіслати адмінам</button>
+      <PendingButton className="btn w-full bg-rose-600 py-3 hover:bg-rose-700">Надіслати адмінам</PendingButton>
     </form>
   );
 }

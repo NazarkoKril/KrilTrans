@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { X } from "lucide-react";
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
@@ -56,7 +57,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
               <label className="label">Колеса з кожного боку по осях</label>
               <input name="layout" defaultValue={axlesOf(v).join(",")} className="field w-32" />
             </div>
-            <button className="btn">Зберегти</button>
+            <PendingButton className="btn">Зберегти</PendingButton>
           </form>
           <p className="mt-2 text-xs text-zinc-500">1 — одинарні колеса, 2 — спарені. БДФ 6×2: «1,2,1». Причіп на 2 осі по одному колесу: «1,1».</p>
         </Disclosure>
@@ -84,7 +85,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 <input name="tread_mm" inputMode="decimal" placeholder="протектор, мм" className="field" />
               </div>
               <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
-              <button className="btn">Відмітити</button>
+              <PendingButton className="btn">Відмітити</PendingButton>
             </form>
 
             <Disclosure label="⇄ Замінити шину">
@@ -117,7 +118,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                 <input name="supplier" placeholder="Де купили" className="field" />
                 <input name="odometer_km" inputMode="numeric" placeholder={`Пробіг фури${v.odometer_km ? `: ${v.odometer_km}` : ""}`} className="field" />
                 <input name="date" type="date" className="field" />
-                <div className="sm:col-span-2"><button className="btn">Замінити</button></div>
+                <div className="sm:col-span-2"><PendingButton className="btn">Замінити</PendingButton></div>
               </form>
             </Disclosure>
             {rims.length > 0 && (
@@ -127,7 +128,7 @@ export function TiresTab({ v, d, pos }: { v: Vehicle; d: AppData; pos: string | 
                   <select name="id" className="field sm:col-span-2">
                     {rims.map((t) => <option key={t.id} value={t.id}>{tireTitle(t)}</option>)}
                   </select>
-                  <div className="sm:col-span-2"><button className="btn">Поставити диск</button></div>
+                  <div className="sm:col-span-2"><PendingButton className="btn">Поставити диск</PendingButton></div>
                 </form>
               </Disclosure>
             )}

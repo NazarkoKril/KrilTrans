@@ -43,7 +43,7 @@ describe("борги і без документа", () => {
   it("рахує витрати без документа по гаманцях", () => {
     const s = noDocumentSummary(
       [
-        exp({ amount: 21000, wallet: "Готівка батька", no_document: true }),
+        exp({ amount: 21000, wallet: "Готівка Маряна", no_document: true }),
         exp({ amount: 17400, no_document: true }),
         exp({ amount: 500, receipt_path: "r.jpg" }),
         exp({ amount: 700, source: "email", inbox_id: "m" }),
@@ -51,7 +51,7 @@ describe("борги і без документа", () => {
       "2026-12",
     );
     expect(s.total).toBe(38400);
-    expect(s.byWallet).toEqual([["Готівка батька", 21000], ["не вказано", 17400]]);
+    expect(s.byWallet).toEqual([["Готівка Маряна", 21000], ["не вказано", 17400]]);
   });
 });
 

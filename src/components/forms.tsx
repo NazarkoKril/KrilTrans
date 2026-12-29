@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { wallets } from "@/lib/labels";
 import { FileInput } from "@/components/file-input";
 import {
@@ -81,7 +82,7 @@ export function DocumentForm({
         <FileInput name="file" accept="image/*,application/pdf" capture="environment" />
       </div>
       <div className="sm:col-span-2">
-        <button className="btn">Зберегти документ</button>
+        <PendingButton className="btn">Зберегти документ</PendingButton>
       </div>
     </form>
   );
@@ -108,7 +109,7 @@ export function ReplaceDocumentForm({ doc, back }: { doc: DocumentRecord; back?:
         <label className="label">Новий файл</label>
         <FileInput name="file" accept="image/*,application/pdf" />
       </div>
-      <button className="btn">Замінити</button>
+      <PendingButton className="btn">Замінити</PendingButton>
     </form>
   );
 }
@@ -189,7 +190,7 @@ export function ExpenseForm({
         Вирахувати з зарплати водія
       </label>
       <div className="sm:col-span-2">
-        <button className="btn">Додати витрату</button>
+        <PendingButton className="btn">Додати витрату</PendingButton>
       </div>
     </form>
   );
@@ -234,7 +235,7 @@ export function IncomeForm({ vehicles, vehicleId, back }: { vehicles: Vehicle[];
         Якщо суму не вказати, вона порахується як км × ставка.
       </p>
       <div className="sm:col-span-2">
-        <button className="btn">Додати дохід</button>
+        <PendingButton className="btn">Додати дохід</PendingButton>
       </div>
     </form>
   );
@@ -260,7 +261,7 @@ export function RateForm({ direction, vehicles }: { direction: Direction; vehicl
         <label className="label">Діє з</label>
         <input name="valid_from" type="date" className="field" />
       </div>
-      <button className="btn">Зберегти</button>
+      <PendingButton className="btn">Зберегти</PendingButton>
     </form>
   );
 }
@@ -274,7 +275,7 @@ export function VehicleDataForm({ vehicle }: { vehicle?: Vehicle }) {
       {v && <input type="hidden" name="id" value={v.id} />}
       <input type="hidden" name="kind" value={v?.kind ?? "truck"} />
       <VehicleFields vehicle={v} truck={truck} />
-      <div className="sm:col-span-2"><button className="btn">Зберегти дані</button></div>
+      <div className="sm:col-span-2"><PendingButton className="btn">Зберегти дані</PendingButton></div>
     </form>
   );
 }
@@ -417,7 +418,7 @@ export function HandoverForm({ vehicle, drivers }: { vehicle: Vehicle; drivers: 
         <label className="label">Фото і відео пошкоджень</label>
         <FileInput name="media" accept="image/*,video/*" multiple />
       </div>
-      <div className="sm:col-span-2"><button className="btn">Зберегти передачу</button></div>
+      <div className="sm:col-span-2"><PendingButton className="btn">Зберегти передачу</PendingButton></div>
     </form>
   );
 }
@@ -475,7 +476,7 @@ export function EventForm({
         <input name="notes" className="field" placeholder="напр. хто заміняє водія" />
       </div>
       <div className="sm:col-span-2">
-        <button className="btn">Додати в календар</button>
+        <PendingButton className="btn">Додати в календар</PendingButton>
       </div>
     </form>
   );

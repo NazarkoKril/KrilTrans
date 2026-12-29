@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, Trash2 } from "lucide-react";
 import { GroupIcon } from "@/components/group-icon";
@@ -134,7 +135,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
           </details>
           <div className="sm:col-span-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-zinc-500">Є рахунок? Завантажте його у «Вхідні» й натисніть «На склад» — чек збережеться.</p>
-            <button className="btn w-full sm:w-auto">Додати</button>
+            <PendingButton className="btn w-full sm:w-auto">Додати</PendingButton>
           </div>
         </form>
       </Disclosure>
@@ -143,7 +144,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         <form className="flex gap-2" role="search">
           {group && <input type="hidden" name="group" value={group} />}
           <input name="q" defaultValue={q} placeholder="Пошук: фільтр, 315/70, фара…" className="field min-w-0 flex-1" data-live-filter="#stock-list" />
-          <button className="btn-ghost">Знайти</button>
+          <PendingButton className="btn-ghost">Знайти</PendingButton>
         </form>
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap">
           <Link href={href({ group: "", view: "" })} className={`chip shrink-0 px-3 py-1.5 text-sm ${!group && !view ? "bg-zinc-900 text-white" : ""}`}>Усе · {all.filter((r) => r.qty > 0).length}</Link>
@@ -165,7 +166,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <form action={seedRequiredStock}>
               <input type="hidden" name="back" value="/stock?view=min" />
-              <button className="btn">{required.length ? "Додати те, чого бракує з типового списку" : "Заповнити типовим списком"}</button>
+              <PendingButton className="btn">{required.length ? "Додати те, чого бракує з типового списку" : "Заповнити типовим списком"}</PendingButton>
             </form>
             <span className="text-xs text-zinc-500">Близько 20 позицій для фур і причепів, з кількістю 0. Далі впишіть, що є, фірму і ціну, або додайте свої через «＋ Додати на склад» з полем «Мінімум».</span>
           </div>
@@ -239,7 +240,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
                     <div><label className="label">Ціна за 1, ₴</label><input name="price" inputMode="decimal" className="field" placeholder={r.price ? String(r.price) : ""} /></div>
                     <div><label className="label">Фірма</label><input name="brand" defaultValue={r.part.brand ?? ""} className="field" /></div>
                     <div><label className="label">Де купили</label><input name="supplier" defaultValue={r.part.supplier ?? ""} className="field" /></div>
-                    <div className="flex items-end"><button className="btn w-full">Додати</button></div>
+                    <div className="flex items-end"><PendingButton className="btn w-full">Додати</PendingButton></div>
                   </form>
                   {(r.part.price_history?.length ?? 0) > 0 && (
                     <ul className="mt-2 space-y-0.5 text-xs text-zinc-500 tabular-nums">
@@ -260,7 +261,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
                     <div><label className="label">Од.</label><input name="unit" defaultValue={r.unit} className="field" /></div>
                     <div><label className="label">Ціна, ₴</label><input name="price" defaultValue={r.part.price ?? ""} inputMode="decimal" className="field" /></div>
                     <div><label className="label">Мінімум</label><input name="min_qty" defaultValue={r.part.min_qty ?? ""} inputMode="decimal" className="field" placeholder="—" /></div>
-                    <div className="flex items-end"><button className="btn-ghost w-full">Зберегти</button></div>
+                    <div className="flex items-end"><PendingButton className="btn-ghost w-full">Зберегти</PendingButton></div>
                   </form>
                 </details>
               )}

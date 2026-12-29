@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { Empty, PageHeader } from "@/components/ui";
 import { loadAll } from "@/lib/data";
@@ -22,7 +23,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       <PageHeader title="Пошук" subtitle="Номер фури (3031 або ВС3031), прізвище, телефон, документ, опис витрати" />
       <form className="mb-6 flex gap-2">
         <input name="q" defaultValue={q} autoFocus placeholder="Що шукаємо?" className="field max-w-md" />
-        <button className="btn">Знайти</button>
+        <PendingButton className="btn">Знайти</PendingButton>
       </form>
       {q.trim().length >= 2 && hits.length === 0 && <Empty>Нічого не знайдено за «{q}»</Empty>}
       <div className="space-y-6">

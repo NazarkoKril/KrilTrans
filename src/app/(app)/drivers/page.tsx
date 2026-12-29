@@ -1,9 +1,10 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { Badge, DirectionDot, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { createDriver } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
-import { Avatar } from "@/components/vehicle";
-import { expiryState, matches, personOf, vehicleName } from "@/lib/domain";
+import { Avatar, Kit } from "@/components/vehicle";
+import { expiryState, matches, personOf } from "@/lib/domain";
 import { DRIVER_STATUS } from "@/lib/labels";
 import type { DriverStatus } from "@/lib/types";
 
@@ -27,7 +28,7 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
       <div className="mb-4 flex flex-wrap items-start gap-2">
         <form className="flex gap-2">
           <input name="q" defaultValue={q} placeholder="Пошук: прізвище, телефон…" className="field max-w-xs" />
-          <button className="btn-ghost">Знайти</button>
+          <PendingButton className="btn-ghost">Знайти</PendingButton>
         </form>
       </div>
 
@@ -56,12 +57,12 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
               <div>
                 <label className="label">На чиїх фурах</label>
                 <select name="org_id" className="field" defaultValue="">
-                  <option value="">Наша фірма</option>
+                  <option value="">Наш ФОП</option>
                   {d.owners.filter((o) => o.kind === "partner" && o.shared !== false).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
               </div>
             )}
-            <div className="sm:col-span-2"><button className="btn">Додати</button></div>
+            <div className="sm:col-span-2"><PendingButton className="btn">Додати</PendingButton></div>
           </form>
         </Disclosure>
         {d.me.role === "admin" && d.me.head && <p className="mt-2 text-xs text-zinc-500">Щоб водій входив у свій кабінет, дайте йому пошту й пароль: <Link href="/profile#access" className="underline">Профіль → Доступи</Link></p>}
@@ -75,27 +76,27 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
               <Badge tone={DRIVER_STATUS[g.status].tone}>{DRIVER_STATUS[g.status].label}</Badge>
               <span className="text-zinc-400">{g.list.length}</span>
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {g.list.map((x) => {
                 const v = vehicleOf.get(personOf(x));
                 const bad = d.documents.filter(
                   (doc) => doc.driver_id === x.id && !doc.archived_at && ["expired", "week", "soon"].includes(expiryState(doc.expires_on, d.today)),
                 );
                 return (
-                  <Link key={x.id} href={`/drivers/${x.id}`} className="tile p-4 transition hover:-translate-y-0.5">
+                  <div key={x.id} className="tile lift relative p-4">
                     <div className="flex items-center gap-3">
                       <Avatar name={x.full_name} size="size-10" />
                       <div>
-                        <div className="font-semibold">{x.full_name}</div>
+                        <Link href={`/drivers/${x.id}`} className="font-semibold after:absolute after:inset-0 after:rounded-[1.75rem]">{x.full_name}</Link>
                         <div className="text-xs text-zinc-500">{x.phone ?? "без телефону"}</div>
                       </div>
                     </div>
-                    <div className="mt-2 flex items-center justify-between text-sm">
-                      <span className="text-zinc-600">{v ? `Фура ${vehicleName(v)}` : "без фури"}</span>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      {v ? <Kit truck={v} trailer={v.trailer_id ? d.vehicleById.get(v.trailer_id) : null} className="relative z-10" /> : <span className="text-zinc-600">без фури</span>}
                       {bad.length > 0 && <Badge tone="bg-rose-100 text-rose-800">документи: {bad.length}</Badge>}
                     </div>
                     <div className="mt-2"><DirectionDot direction={x.direction_id ? d.directionById.get(x.direction_id) : undefined} /></div>
-                  </Link>
+                  </div>
                 );
               })}
             </div>

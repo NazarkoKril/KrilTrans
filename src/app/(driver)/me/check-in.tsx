@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { RigCard } from "@/components/rig-card";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import Link from "next/link";
@@ -54,7 +55,7 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
               <label className="label">Телефон</label>
               <input name="phone" type="tel" defaultValue={driver.phone ?? ""} required placeholder="+380…" className="field" />
             </div>
-            <button className="btn w-full py-3">Далі</button>
+            <PendingButton className="btn w-full py-3">Далі</PendingButton>
           </form>
         )}
 
@@ -77,7 +78,7 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
               <label className="label">{truck ? "Інша фура? Напишіть 4 цифри номера" : "4 цифри номера фури"}</label>
               <div className="flex gap-2">
                 <input name="plate" inputMode="numeric" maxLength={8} required placeholder="3031" className="field" />
-                <button className="btn-ghost">Надіслати</button>
+                <PendingButton className="btn-ghost">Надіслати</PendingButton>
               </div>
             </form>
           </div>
@@ -117,7 +118,7 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
             <input type="hidden" name="ok" value={ok} />
             <h2 className="text-base font-semibold">Пробіг зараз</h2>
             <input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km ? `було ${truck.odometer_km.toLocaleString("uk-UA")}` : "км з одометра"} className="field py-3 text-center text-2xl font-semibold" />
-            <button className="btn w-full py-3">Прийняти машину</button>
+            <PendingButton className="btn w-full py-3">Прийняти машину</PendingButton>
           </form>
         )}
 

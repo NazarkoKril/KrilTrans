@@ -1,7 +1,7 @@
 import { ArrowRight, Eye, EyeOff, Satellite } from "lucide-react";
-import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui";
+import { Kit } from "@/components/vehicle";
 import { allowGps, moveVehicle, openOrg, shareOwner } from "@/lib/owner-actions";
 import { ShareFields } from "@/components/share-fields";
 import type { AppData } from "@/lib/data";
@@ -70,14 +70,13 @@ export function OwnerGroup({ owner, list, d }: { owner: Owner | null; list: Vehi
       )}
       {list.length === 0 ? <p className="text-sm text-zinc-500">Машин ще немає. Перенесіть сюди з іншого власника або додайте нову.</p> : (
         <form action={moveVehicle}>
-          <ul className="divide-y divide-zinc-100">
+          <ul className="stagger divide-y divide-zinc-100">
             {[...trucks, ...trailers].map((v) => (
               <li key={v.id} className="flex items-center gap-3 py-2 text-sm">
                 <input type="checkbox" name="vehicle_id" value={v.id} aria-label={`Позначити ${vehicleName(v)}`} className={check} />
                 <div className="min-w-0 flex-1">
-                  {shown ? <Link href={`/fleet/${v.id}`} className="font-medium hover:underline">{vehicleName(v)}</Link> : <span className="font-medium">{vehicleName(v)}</span>}
-                  <span className="text-zinc-500"> · {v.kind === "trailer" ? "причіп" : [v.make, v.model].filter(Boolean).join(" ")}</span>
-                  <div className="truncate text-xs text-zinc-500">{[v.trailer_id ? `причіп ${vehicleName(d.vehicleById.get(v.trailer_id))}` : null, names(v) || null].filter(Boolean).join(" · ")}</div>
+                  {v.kind === "truck" ? <Kit truck={v} trailer={v.trailer_id ? d.vehicleById.get(v.trailer_id) : null} links={shown} /> : <Kit trailer={v} links={shown} />}
+                  <div className="mt-1 truncate text-xs text-zinc-500">{[[v.make, v.model].filter(Boolean).join(" "), v.kind === "trailer" ? "окремий причіп" : names(v) || "без водія"].filter(Boolean).join(" · ")}</div>
                 </div>
                 {owner?.kind === "partner" && v.kind === "truck" && !v.gps_ok && (
                   <button formAction={allowGps} formNoValidate name="gps_vehicle" value={v.id} className="btn-ghost shrink-0 py-1 text-xs"><Satellite className="size-3.5" /> Дозволити GPS</button>

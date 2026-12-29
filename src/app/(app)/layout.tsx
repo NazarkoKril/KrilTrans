@@ -1,3 +1,4 @@
+import { SlidePill } from "@/components/slide-pill";
 import { Wordmark } from "@/components/brand";
 import { ViewTransition } from "react";
 import Link from "next/link";
@@ -43,16 +44,18 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     demoOn
       ? { label: "Вийти з демо", sub: "повернутись до справжніх даних", href: "/demo?off=1", kind: "page" as const, keys: "demo демо" }
       : { label: "Показати демо", sub: "вигадані дані, щоб подивитись усі можливості", href: "/demo", kind: "page" as const, keys: "demo демо" },
-    ...data.vehicles.map((v) => ({ label: vehicleName(v), sub: [v.make, v.model].filter(Boolean).join(" ") || undefined, href: `/fleet/${v.id}`, kind: "truck" as const, keys: v.plate.replace(/\D/g, "") })),
-    ...data.trailers.map((v) => ({ label: vehicleName(v), sub: "причіп", href: `/fleet/${v.id}`, kind: "trailer" as const, keys: v.plate.replace(/\D/g, "") })),
+    ...data.vehicles.map((v) => ({ label: vehicleName(v), sub: v.trailer_id && data.vehicleById.has(v.trailer_id) ? `+ причіп ${vehicleName(data.vehicleById.get(v.trailer_id))}` : [v.make, v.model].filter(Boolean).join(" ") || undefined, href: `/fleet/${v.id}`, kind: "truck" as const, keys: v.plate.replace(/\D/g, "") })),
+    ...data.trailers.map((v) => ({ label: vehicleName(v), sub: data.truckByTrailer.has(v.id) ? `за фурою ${vehicleName(data.truckByTrailer.get(v.id))}` : "без фури", href: `/fleet/${v.id}`, kind: "trailer" as const, keys: v.plate.replace(/\D/g, "") })),
     ...data.drivers.map((x) => ({ label: x.full_name, sub: x.phone ?? undefined, href: `/drivers/${x.id}`, kind: "driver" as const, keys: x.phone ?? "" })),
   ];
 
   const directionSwitch = (
-    <form action={setDirection} className="flex w-full shrink-0 rounded-full bg-black/[0.06] p-1 text-xs sm:text-sm lg:w-auto">
+    <form action={setDirection} className="relative flex w-full shrink-0 rounded-full bg-black/[0.06] p-1 text-xs sm:text-sm lg:w-auto">
+      <SlidePill id="direction" active={direction} className="rounded-full bg-white shadow-sm" />
       {options.map((o) => (
         <button
           key={o.id}
+          data-on={direction === o.id}
           name="direction"
           value={o.id}
           className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-medium transition sm:px-3.5 lg:flex-none ${
@@ -83,7 +86,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {cabinet && (
         <div className="flex flex-wrap items-center justify-center mx-auto max-w-7xl gap-x-3 gap-y-1 rounded-2xl bg-sky-100 px-4 py-1.5 text-center text-xs text-sky-900">
           <span>Кабінет партнера: <b>{cabinet.name}</b>. Ви бачите рівно те, що й він.</span>
-          <OpenCabinet id="main" back="/profile" label="Повернутися до своєї фірми" />
+          <OpenCabinet id="main" back="/profile" label="Повернутися до свого ФОП" />
         </div>
       )}
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">

@@ -126,10 +126,10 @@ html {
 
 /* Перший показ сторінки: вміст виринає, картки — одна за одною. */
 main > * {
-  animation: kt-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: kt-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .stagger > * {
-  animation: kt-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: kt-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .stagger > :nth-child(2) { animation-delay: 30ms; }
 .stagger > :nth-child(3) { animation-delay: 60ms; }
@@ -175,7 +175,8 @@ a.tile:hover {
 }
 a.tile:active,
 .btn-ghost:active,
-.chip:active,
+a.chip:active,
+button:active,
 summary:active {
   transform: scale(0.98);
 }
@@ -187,6 +188,170 @@ summary:active {
 .palette input:focus-visible {
   outline: none;
 }
+
+/* ---------- комплект: фура + причіп ---------- */
+.kit {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 0.8rem;
+  border: 1px solid var(--color-zinc-200);
+  background: var(--color-white);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.kit-part {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  color: var(--color-zinc-900);
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.kit-part + .kit-part {
+  border-left: 1px solid var(--color-zinc-200);
+}
+.kit-alias { font-size: 0.8em; opacity: 0.6; }
+.kit-none { color: var(--color-amber-700); font-size: 0.75rem; }
+a.kit-part:active { background: var(--color-zinc-200); }
+a.kit-part[data-on="true"] { background: var(--color-zinc-900); color: var(--color-white); }
+@media (hover: hover) {
+  a.kit-part:not([data-on="true"]):hover { background: var(--color-zinc-100); }
+}
+/* На телефоні місце віддаємо номеру й назві. */
+@media (max-width: 639px) {
+  .kit:not(.kit-wide) .kit-part { padding-inline: 0.5rem; font-size: 0.8125rem; }
+  .kit .kit-part:not(.kit-none) svg { display: none; }
+}
+.kit-wide { display: flex; }
+.kit-wide .kit-part { flex: 1 1 auto; justify-content: center; }
+/* На картці половина під курсором трохи наближається, друга стоїть. */
+.unit-half img,
+.unit-half svg { transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (hover: hover) {
+  .unit-half:hover img,
+  .unit-half:hover svg:not(.lucide) { transform: scale(1.05); }
+}
+
+/* Перемикачі: підкладка їде до вибраного пункту (components/slide-pill.tsx). */
+.slide-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 420ms cubic-bezier(0.3, 1.25, 0.5, 1), width 420ms cubic-bezier(0.3, 1.25, 0.5, 1), opacity 160ms ease;
+}
+/* У темній темі «біла» підкладка зливалась би з доріжкою. */
+html.dark .slide-pill.bg-white { background: var(--color-zinc-300); }
+@media (prefers-color-scheme: dark) {
+  html.theme-system .slide-pill.bg-white { background: var(--color-zinc-300); }
+}
+[data-pill] > [data-on] { position: relative; z-index: 1; }
+[data-pill] > [data-on="true"] { background-color: transparent; box-shadow: none; }
+
+/* ---------- галочки й перемикачі у формах ---------- */
+input[type="checkbox"]:not(.sr-only),
+input[type="radio"]:not(.sr-only) {
+  --ck: var(--color-zinc-900);
+  appearance: none;
+  display: inline-grid;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-content: center;
+  border: 1.5px solid var(--color-zinc-400);
+  border-radius: 0.4rem;
+  background: var(--color-white);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 200ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+input[type="radio"]:not(.sr-only) { border-radius: 999px; }
+input.accent-emerald-600:not(.sr-only) { --ck: var(--color-emerald-600); }
+input[type="checkbox"]:not(.sr-only)::before {
+  content: "";
+  width: 0.8rem;
+  height: 0.8rem;
+  background: var(--color-white);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 8.6 6.3 12.3 13.5 4.2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 8.6 6.3 12.3 13.5 4.2'/%3E%3C/svg%3E") center / contain no-repeat;
+  /* Галочка «малюється» зліва направо. */
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 220ms cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+input[type="radio"]:not(.sr-only)::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--color-white);
+  transform: scale(0);
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+input[type="checkbox"]:not(.sr-only):checked,
+input[type="radio"]:not(.sr-only):checked {
+  background: var(--ck);
+  border-color: var(--ck);
+}
+input[type="checkbox"]:not(.sr-only):checked::before { clip-path: inset(0); }
+input[type="radio"]:not(.sr-only):checked::before { transform: scale(1); }
+input[type="checkbox"]:not(.sr-only):active,
+input[type="radio"]:not(.sr-only):active,
+label:active > input:not(.sr-only) { transform: scale(0.86); }
+@media (hover: hover) {
+  label:hover > input[type="checkbox"]:not(.sr-only),
+  label:hover > input[type="radio"]:not(.sr-only),
+  input[type="checkbox"]:not(.sr-only):hover { border-color: var(--ck); box-shadow: 0 0 0 4px rgb(113 113 122 / 0.14); }
+}
+label:has(> input[type="checkbox"], > input[type="radio"]) { cursor: pointer; }
+/* Варіанти-«таблетки»: натиснутий трохи просідає і пружно вертається. */
+label > input.sr-only + * { transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+label:active > input.sr-only + * { transform: scale(0.95); }
+label > input.sr-only:focus-visible + * { outline: 2px solid rgb(14 165 233 / 0.6); outline-offset: 2px; }
+/* У списках позначений рядок м'яко підсвічується. */
+li { transition: background-color 180ms ease; }
+
+/* Випадні списки: своя стрілка, однакова на телефоні й комп'ютері. */
+select.field {
+  appearance: none;
+  padding-right: 2.1rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6.5 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.7rem center;
+  background-size: 1rem;
+  background-repeat: no-repeat;
+}
+
+/* Форма зберігається: на натиснутій кнопці крутиться кільце, сусідні лише пригасають. */
+.is-waiting { opacity: 0.5; pointer-events: none; }
+.is-busy {
+  position: relative;
+  pointer-events: none;
+  opacity: 0.85;
+  -webkit-text-fill-color: transparent;
+}
+.is-busy > * { opacity: 0; }
+.is-busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: kt-turn 650ms linear infinite, kt-fade-in 160ms ease-out both;
+}
+@keyframes kt-turn { to { transform: rotate(360deg); } }
+
+/* Рядки таблиць і спливаючі меню. */
+tbody tr { transition: background-color 160ms ease; }
+details.relative[open] > :not(summary) { animation: kt-pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 
 /* Список з прокруткою: смуга не налазить на суми. */
 .scroll-list {

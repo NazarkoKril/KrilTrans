@@ -1,3 +1,5 @@
+import { SlidePill } from "@/components/slide-pill";
+import { PendingButton } from "@/components/pending-button";
 import { ViewTransition } from "react";
 import { ActItem } from "@/components/acts";
 import Link from "next/link";
@@ -12,7 +14,7 @@ import { TiresTab } from "@/components/tires-tab";
 import { History } from "@/components/history";
 import { findDuplicates } from "@/lib/alerts";
 import { Badge, Card, DirectionDot, Disclosure, Empty } from "@/components/ui";
-import { Avatar, Crew, Plate, VehiclePhoto } from "@/components/vehicle";
+import { Avatar, Crew, Plate, VehiclePhoto, Kit } from "@/components/vehicle";
 import { MoveFields, OwnerBadge } from "@/components/owners";
 import { moveVehicle } from "@/lib/owner-actions";
 import { updateCrew } from "@/lib/actions";
@@ -133,6 +135,12 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
   return (
     <>
       <Link href={`/fleet${isTruck ? "" : "?tab=trailers"}`} className="mb-3 inline-block text-sm text-zinc-500 hover:underline">← Автопарк</Link>
+      {(trailer || truck) && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-zinc-500">Комплект</span>
+          <Kit truck={truck ?? v} trailer={trailer ?? v} current={v.id} />
+        </div>
+      )}
 
       {/* Шапка з фото */}
       <section className="tile mb-5 overflow-hidden">
@@ -194,10 +202,12 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
             )}
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto border-t border-zinc-100 px-3 py-2">
+        <nav className="no-scrollbar relative flex gap-1 overflow-x-auto border-t border-zinc-100 px-3 py-2">
+          <SlidePill id={isTruck ? "truck-tabs" : "trailer-tabs"} active={tab} />
           {tabs.map(([t, label]) => (
             <Link
               key={t}
+              data-on={tab === t}
               href={t === "overview" ? base : `${base}?tab=${t}`}
               className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-sm font-medium ${tab === t ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"}`}
             >
@@ -285,7 +295,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
                     </select>
                   </div>
                   <div className="flex items-end">
-                    <button className="btn w-full">Зберегти</button>
+                    <PendingButton className="btn w-full">Зберегти</PendingButton>
                   </div>
                 </form>
               </Card>
@@ -523,7 +533,7 @@ function RepairsCard({ v, d, q }: { v: Vehicle; d: AppData; q: string }) {
     <Card title={`Ремонти і запчастини: ${formatMoney(total, "UAH")}`}>
       <form className="mb-3 flex gap-2">
         <input name="rq" defaultValue={q} placeholder="Пошук: колодки, наряд 1234, СТО…" className="field py-1.5 text-sm" />
-        <button className="btn-ghost py-1.5 text-sm">Знайти</button>
+        <PendingButton className="btn-ghost py-1.5 text-sm">Знайти</PendingButton>
       </form>
       {sorted.length === 0 ? <Empty>{needle ? "Нічого не знайдено" : "Ремонтів ще не записано"}</Empty> : (
         <ul className="divide-y divide-zinc-100 text-sm">

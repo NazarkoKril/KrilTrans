@@ -57,7 +57,7 @@ npm run dev
 1. Створіть проєкт на [supabase.com](https://supabase.com) (безкоштовний тариф).
 2. **SQL Editor** → вставте весь вміст `supabase/setup.sql`, в останньому рядку замініть дві пошти на ваші → **Run**
    (це всі міграції 0001–0008 одним файлом). Адмін — лише той, чия пошта в `app_admins`.
-3. **Authentication → Users → Add user**: створіть акаунти для себе і батька з тими самими поштами.
+3. **Authentication → Users → Add user**: створіть акаунти для Назара і Маряна з тими самими поштами.
    В **Authentication → Sign In / Providers** вимкніть реєстрацію нових користувачів (Allow new users to sign up).
 4. Скопіюйте `.env.example` у `.env.local` і заповніть ключі з **Project Settings → API**.
 

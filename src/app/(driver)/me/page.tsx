@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { RigCard } from "@/components/rig-card";
 import { ArrowRightLeft, Banknote, CircleAlert, Clock, Palmtree, X, CreditCard, FileText, Gauge, LifeBuoy, Receipt, Route, Wallet } from "lucide-react";
 import { FileInput } from "@/components/file-input";
@@ -89,7 +90,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
               <div><label className="label">По</label><input name="to" type="date" required min={d.today} className="field" /></div>
             </div>
             <input name="reason" placeholder="Причина (необов'язково)" className="field" />
-            <button className="btn w-full">Надіслати запит</button>
+            <PendingButton className="btn w-full">Надіслати запит</PendingButton>
           </form>
           {myVacations.length > 0 && (
             <ul className="mt-3 space-y-1 text-xs">
@@ -131,7 +132,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
                   ))}
                 </fieldset>
                 <input name="notes" placeholder="Зауваження: подряпина, що зламано…" className="field" />
-                <button className="btn w-full">Передати</button>
+                <PendingButton className="btn w-full">Передати</PendingButton>
               </form>
             )}
           </details>
@@ -155,7 +156,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
                 <div className="mb-2">{formatDate(e.on_date)} · {e.description} · <b>{uah(Number(e.amount))}</b></div>
                 <div className="flex gap-2">
                   <FileInput name="receipt" label="Фото чека" accept="image/*,application/pdf" capture="environment" required />
-                  <button className="btn">Додати</button>
+                  <PendingButton className="btn">Додати</PendingButton>
                 </div>
               </form>
             ))}
@@ -186,7 +187,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
             <input name="no_receipt_reason" placeholder="Чому без чека: готівка на трасі, СТО без документів…" className="field mt-1 bg-white text-xs" />
           </fieldset>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="payer" value="driver" className="size-4" /> За мій рахунок (фірма не повертає)</label>
-          <button className="btn w-full py-3">Надіслати на затвердження</button>
+          <PendingButton className="btn w-full py-3">Надіслати на затвердження</PendingButton>
         </form>
       </section>
 
@@ -241,7 +242,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
               <input name="card_holder" autoComplete="cc-name" defaultValue={x.card_holder ?? x.full_name} placeholder="ПІБ власника карти" className="field" />
             </div>
           </fieldset>
-          <button className="btn w-full py-2.5">Надіслати км</button>
+          <PendingButton className="btn w-full py-2.5">Надіслати км</PendingButton>
         </form>
         {myKm.length > 0 && (
           <ul className="mt-3 space-y-1 text-xs text-zinc-600">
@@ -258,7 +259,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
           <form action={driverOdometer} className="flex gap-2">
             <input type="hidden" name="vehicle_id" value={truck.id} />
             <input name="odometer_km" inputMode="numeric" required placeholder={truck.odometer_km ? truck.odometer_km.toLocaleString("uk-UA") : "км"} className="field" />
-            <button className="btn">Зберегти</button>
+            <PendingButton className="btn">Зберегти</PendingButton>
           </form>
         </section>
       )}
@@ -303,7 +304,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/me">) {
               </div>
               <input name="note" placeholder="Коротко: цвях, порізи, тримає тиск…" className="field" />
               <FileInput name="photo" label="Фото" accept="image/*" capture="environment" />
-              <button className="btn w-full">Надіслати адміну</button>
+              <PendingButton className="btn w-full">Надіслати адміну</PendingButton>
             </form>
           )),
         )}

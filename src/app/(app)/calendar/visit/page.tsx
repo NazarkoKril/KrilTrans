@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { CalendarDays, Check, Truck, TriangleAlert } from "lucide-react";
 import { Badge, Empty, PageHeader } from "@/components/ui";
@@ -95,7 +96,7 @@ export default async function VisitPage({ searchParams }: PageProps<"/calendar/v
                 Не переносити — залиште порожнім. Наприклад, завтра: {formatDate(addDays(day, 1))}.
               </div>
             </div>
-            <button className="btn py-2.5">Зберегти</button>
+            <PendingButton className="btn py-2.5">Зберегти</PendingButton>
           </div>
         </form>
       )}
@@ -110,7 +111,7 @@ export default async function VisitPage({ searchParams }: PageProps<"/calendar/v
           <select name="kind" defaultValue="repair" className="field">
             {Object.entries(EVENT_KIND).filter(([k]) => k === "repair" || k === "service" || k === "other").map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}
           </select>
-          <button className="btn">Додати</button>
+          <PendingButton className="btn">Додати</PendingButton>
           <input name="notes" placeholder="Що саме, деталі (необов'язково)" className="field sm:col-span-3" />
         </form>
       </details>

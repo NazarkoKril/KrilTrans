@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { Badge, Empty, PageHeader } from "@/components/ui";
 import { installFromStock, issuePart } from "@/lib/actions";
@@ -134,7 +135,7 @@ export default async function StockInstallPage({ searchParams }: PageProps<"/sto
         {tire && <input type="hidden" name="id" value={tire.id} />}
         {part && <input type="hidden" name="part" value={part.id} />}
         <input name="q" defaultValue={q} placeholder="3031, Біла, Петренко…" className="field min-w-0 flex-1" autoFocus={!q} />
-        <button className="btn-ghost">Знайти</button>
+        <PendingButton className="btn-ghost">Знайти</PendingButton>
         {q && <Link href={`/stock/install?${tire ? `id=${tire.id}` : `part=${part!.id}`}`} className="btn-ghost">Усі</Link>}
       </form>
 

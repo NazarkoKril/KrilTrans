@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { VehicleFields } from "@/components/forms";
 import { Card, PageHeader } from "@/components/ui";
@@ -48,7 +49,7 @@ export default async function NewVehiclePage({ searchParams }: PageProps<"/fleet
             </div>
           )}
           <div className="sm:col-span-2">
-            <button className="btn">Додати</button>
+            <PendingButton className="btn">Додати</PendingButton>
             <p className="mt-2 text-xs text-zinc-500">Водіїв і причіп можна закріпити в картці після збереження.</p>
           </div>
         </form>

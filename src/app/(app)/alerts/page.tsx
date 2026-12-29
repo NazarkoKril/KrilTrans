@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { resolveDuplicate } from "@/lib/actions";
@@ -54,7 +55,7 @@ export default async function AlertsPage() {
                 </ul>
                 <form action={resolveDuplicate} className="mt-2">
                   {g.map((e) => <input key={e.id} type="hidden" name="id" value={e.id} />)}
-                  <button className="btn-ghost py-1 text-xs">Це різні чеки, не дубль</button>
+                  <PendingButton className="btn-ghost py-1 text-xs">Це різні чеки, не дубль</PendingButton>
                 </form>
               </div>
             ))}

@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { EventForm } from "@/components/forms";
 import { Badge, Disclosure, Empty, PageHeader } from "@/components/ui";
@@ -130,7 +131,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                             <form action={rescheduleEvent} className="flex flex-col gap-1">
                               <input type="hidden" name="id" value={e.id} />
                               <input type="date" name="starts_on" defaultValue={e.starts_on} className="field min-w-0 px-1.5 py-1 text-xs" required />
-                              <button className="btn-ghost w-full px-2 py-1 text-xs">Перенести</button>
+                              <PendingButton className="btn-ghost w-full px-2 py-1 text-xs">Перенести</PendingButton>
                             </form>
                             <form action={toggleEventDone}>
                               <input type="hidden" name="id" value={e.id} />

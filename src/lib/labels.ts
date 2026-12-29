@@ -121,4 +121,4 @@ export const DRIVER_DOC_TYPES = [
 export const EXPENSE_CHOICES = Object.entries(EXPENSE_CATEGORY).filter(([k]) => k !== "fuel") as [import("./types").ExpenseCategory, string][];
 
 /** Підказки «звідки платили». Імена нашої родини партнерові не показуємо. */
-export const wallets = (org: string) => (org === "main" ? ["Готівка батька", "Готівка Назара", "Картка батька", "Картка Назара", "Рахунок фірми", "Водій заплатив"] : ["Готівка", "Картка", "Рахунок фірми", "Водій заплатив"]);
+export const wallets = (org: string) => (org === "main" ? ["Готівка Назара", "Готівка Маряна", "Картка Назара", "Картка Маряна", "Рахунок фірми", "Водій заплатив"] : ["Готівка", "Картка", "Рахунок фірми", "Водій заплатив"]);

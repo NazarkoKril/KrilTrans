@@ -145,10 +145,10 @@ export function buildDemoData() {
   );
   const vehicles = [...trucks, ...trailers];
   for (const v of trailers) Object.assign(v, { owner_id: "nazar" });
-  // Чиї фури: більшість Назара, частина батька, дві — партнера з окремим кабінетом.
+  // Чиї фури: більшість Назара, частина Маряна, дві — партнера з окремим кабінетом.
   const owners: Owner[] = [
     { id: "nazar", name: "Назар", kind: "own", note: null, sort: 1 },
-    { id: "marian", name: "Марян (батько)", kind: "own", note: null, sort: 2 },
+    { id: "marian", name: "Марян", kind: "own", note: null, sort: 2 },
     { id: "partner-demo", name: "Петро Коваленко", kind: "partner", note: "Свої дві фури, працює через нас", sort: 3 },
   ];
   trucks.forEach((t, i) => {
@@ -379,7 +379,7 @@ export function buildDemoData() {
   for (const e of expenses.filter((x) => x.inbox_id === "m1")) Object.assign(e, { unpaid: true, supplier: "СТО «Трак-Сервіс Рівне»" });
   // Гроші без документів: готівка, мийка, дрібний ремонт.
   expenses.push(
-    { id: "e-nd-1", direction_id: "np", vehicle_id: trucks[1].id, driver_id: trucks[1].current_driver_id, category: "repair", amount: 4_500, currency: "UAH", spent_on: addDays(today, -4), description: "Автономка: ремонт на виїзді", deduct_from_driver: false, no_document: true, wallet: "Готівка батька" },
+    { id: "e-nd-1", direction_id: "np", vehicle_id: trucks[1].id, driver_id: trucks[1].current_driver_id, category: "repair", amount: 4_500, currency: "UAH", spent_on: addDays(today, -4), description: "Автономка: ремонт на виїзді", deduct_from_driver: false, no_document: true, wallet: "Готівка Маряна" },
     { id: "e-nd-2", direction_id: "np", vehicle_id: trucks[2].id, driver_id: trucks[2].current_driver_id, category: "other", amount: 600, currency: "UAH", spent_on: addDays(today, -3), description: "Мийка фури", deduct_from_driver: false, no_document: true, wallet: "Водій заплатив" },
     { id: "e-nd-3", direction_id: "np", vehicle_id: trucks[0].id, driver_id: null, category: "parts", amount: 800, currency: "UAH", spent_on: addDays(today, -1), description: "Фонарь задній", deduct_from_driver: false, no_document: true, wallet: "Готівка Назара" },
     // Той самий чек шиномонтажу, внесений ще й вручну — програма покаже як можливий дубль.

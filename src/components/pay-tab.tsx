@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { wallets } from "@/lib/labels";
 import { Eye } from "lucide-react";
 import Link from "next/link";
@@ -81,7 +82,7 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
             <div><label className="label">Сума, ₴</label><input name="amount" inputMode="decimal" defaultValue={p.closing > 0 ? p.closing : ""} required className="field w-36" /></div>
             <div><label className="label">Звідки</label><input name="wallet" list="wallets-pay" className="field w-40" placeholder="Рахунок фірми" /></div>
             <datalist id="wallets-pay">{wallets(d.me.org).map((w) => <option key={w} value={w} />)}</datalist>
-            <button className="btn">Виплачено</button>
+            <PendingButton className="btn">Виплачено</PendingButton>
           </form>
         </Card>
         <Card title="Як рахувати зарплату" action={<History entries={d.changeLog.filter((e) => (e.entity === "driver" || e.entity === "ledger") && e.entity_id === x.id)} />}>
@@ -100,12 +101,12 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
             <div><label className="label">Своя ставка, ₴ за км <span className="font-normal text-zinc-400">· якщо інша</span></label><input name="km_rate" inputMode="decimal" defaultValue={x.km_rate ?? ""} className="field" placeholder={terms.template ? String(terms.template.km_rate) : "напр. 7"} /></div>
             <div><label className="label">Своє відрахування, ₴/міс <span className="font-normal text-zinc-400">· якщо інше</span></label><input name="pay_deduction" inputMode="decimal" defaultValue={x.pay_deduction ?? ""} className="field" placeholder={terms.template ? String(terms.template.monthly_deduction) : "0"} /></div>
             <div className="sm:col-span-2"><label className="label">Пошта для входу <span className="font-normal text-zinc-400">· пароль дає головний адмін: Профіль → Доступи</span></label><input name="email" type="email" defaultValue={x.email ?? ""} className="field" placeholder="vodiy@gmail.com" /></div>
-            <div className="sm:col-span-2"><button className="btn">Зберегти</button></div>
+            <div className="sm:col-span-2"><PendingButton className="btn">Зберегти</PendingButton></div>
           </form>
           {d.mode === "demo" && (
             <form action={previewAsDriver} className="mt-3">
               <input type="hidden" name="driver_id" value={x.id} />
-              <button className="btn-ghost text-xs"><Eye className="size-4" /> Подивитися кабінет цього водія (демо)</button>
+              <PendingButton className="btn-ghost text-xs"><Eye className="size-4" /> Подивитися кабінет цього водія (демо)</PendingButton>
             </form>
           )}
           <p className="mt-2 text-xs text-zinc-500">

@@ -1,5 +1,6 @@
 "use client";
 
+import { SlidePill } from "@/components/slide-pill";
 import { Check, Copy, Eye, KeyRound, UserPlus } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
 import { PendingButton } from "@/components/pending-button";
@@ -74,7 +75,7 @@ export function PasswordButtons({ email, known }: { email: string; known: boolea
 const ROLES = [
   { id: "driver", label: "Водій", hint: "Бачить лише свій кабінет водія: фуру, витрати, зарплату." },
   { id: "partner", label: "Власник фур", hint: "Має всю програму, але лише зі своїми фурами. Ваших даних не бачить." },
-  { id: "admin", label: "Адмін", hint: "Бачить усе по вашій фірмі, але доступів не дає." },
+  { id: "admin", label: "Адмін", hint: "Бачить усе по вашому ФОП, але доступів не дає." },
 ] as const;
 
 /** Пошта + роль = готовий вхід із паролем. */
@@ -90,9 +91,10 @@ export function AccessForm({ drivers, partners }: { drivers: Opt[]; partners: Op
       <form action={action} className="grid gap-3 sm:grid-cols-2">
         <fieldset className="sm:col-span-2">
           <legend className="label">Хто це</legend>
-          <div className="flex flex-wrap gap-1 rounded-2xl bg-zinc-100 p-1">
+          <div className="relative flex flex-wrap gap-1 rounded-2xl bg-zinc-100 p-1">
+            <SlidePill id="access-role" active={role} className="rounded-xl bg-white shadow-sm" />
             {ROLES.map((r) => (
-              <label key={r.id} className={`flex-1 cursor-pointer rounded-xl px-3 py-2 text-center text-sm whitespace-nowrap has-focus-visible:ring-2 ${role === r.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}>
+              <label key={r.id} data-on={role === r.id} className={`flex-1 cursor-pointer rounded-xl px-3 py-2 text-center text-sm whitespace-nowrap has-focus-visible:ring-2 ${role === r.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}>
                 <input type="radio" name="role" value={r.id} checked={role === r.id} onChange={() => setRole(r.id)} className="sr-only" />
                 {r.label}
               </label>
@@ -125,7 +127,7 @@ export function AccessForm({ drivers, partners }: { drivers: Opt[]; partners: Op
           <div className="sm:col-span-2">
             <label className="label">На чиїх фурах</label>
             <select name="org_id" defaultValue="" className="field">
-              <option value="">Наша фірма</option>
+              <option value="">Наш ФОП</option>
               {partners.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </div>

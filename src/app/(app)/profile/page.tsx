@@ -46,7 +46,7 @@ export default async function ProfilePage() {
             {me.head ? "Головний адмін" : me.main ? "Адмін" : "Власний кабінет"}{me.email ? ` · ${me.email}` : ""}
           </div>
         </div>
-        {d.user.email && <form action={logout}><button className="btn-ghost"><LogOut className="size-4" /> Вийти</button></form>}
+        {d.user.email && <form action={logout}><PendingButton className="btn-ghost"><LogOut className="size-4" /> Вийти</PendingButton></form>}
       </section>
 
       {home && !d.ownersReady && (
@@ -73,10 +73,10 @@ export default async function ProfilePage() {
                   <div><label className="label">Новий власник</label><input name="name" required className="field" placeholder="Ім'я та прізвище" /></div>
                   <div><label className="label">Примітка</label><input name="note" className="field" placeholder="необов'язково" /></div>
                   <fieldset className="grid gap-2 text-sm sm:col-span-2">
-                    <label className="flex items-start gap-2"><input type="radio" name="kind" value="partner" defaultChecked className="mt-1 accent-zinc-900" /><span><b>Партнер зі своїми фурами.</b> Окремий кабінет: йому видно лише його дані, а ваші ніколи.</span></label>
-                    <label className="flex items-start gap-2"><input type="radio" name="kind" value="own" className="mt-1 accent-zinc-900" /><span><b>Наша фірма.</b> Як Назар і батько: спільні дані, власник лише для довідки.</span></label>
+                    <label className="flex items-start gap-2"><input type="radio" name="kind" value="partner" defaultChecked className="mt-1 accent-zinc-900" /><span><b>Інший власник.</b> Його фури працюють через вас, гроші його. Має свій кабінет і бачить лише свої дані, ваших ніколи.</span></label>
+                    <label className="flex items-start gap-2"><input type="radio" name="kind" value="own" className="mt-1 accent-zinc-900" /><span><b>Наш ФОП.</b> Як Назар і Марян: спільні дані, власник лише для довідки.</span></label>
                   </fieldset>
-                  <div className="sm:col-span-2"><ShareFields /><p className="mt-1 text-xs text-zinc-500">Галочки діють лише для партнера.</p></div>
+                  <div className="sm:col-span-2"><ShareFields /><p className="mt-1 text-xs text-zinc-500">Галочки діють лише для іншого власника.</p></div>
                   <div><PendingButton className="btn">Додати власника</PendingButton></div>
                 </form>
                 <ul className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100">
