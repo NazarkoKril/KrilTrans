@@ -87,7 +87,7 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
         {step === "wait" && (
           <div className="space-y-2 text-sm">
             <h2 className="text-base font-semibold">Чекаємо підтвердження</h2>
-            <p>Адміни отримали повідомлення, що ви на {driver.requested_vehicle_id ? vehicleName(d.vehicleById.get(driver.requested_vehicle_id)) : "іншій фурі"}. Щойно вони підтвердять, відкрийте цю сторінку ще раз і продовжите з огляду машини.</p>
+            <p>Адміни отримали повідомлення, що ви на іншій фурі. Поки вони не підтвердять, її даних тут не буде. Щойно вони підтвердять, відкрийте цю сторінку ще раз і продовжите з огляду машини.</p>
           </div>
         )}
 

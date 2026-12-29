@@ -1,11 +1,12 @@
-import { ArrowRightLeft, CircleCheck, LifeBuoy, Palmtree } from "lucide-react";
-import { decideHandover, decideTireRequest, decideVacation } from "@/lib/actions";
+import { ArrowRightLeft, CircleCheck, LifeBuoy, Palmtree, Truck } from "lucide-react";
+import { decideHandover, decideTireRequest, decideTruckRequest, decideVacation } from "@/lib/actions";
 import type { AppData } from "@/lib/data";
 import { daysBetween, formatDate, vehicleName } from "@/lib/domain";
 import { HANDOVER_CHECKS } from "@/lib/labels";
 import { wheelPositions } from "@/lib/tires";
 import { Swipe } from "@/components/swipe";
-import type { CalendarEvent, Handover, TireRequest } from "@/lib/types";
+import { Kit } from "@/components/vehicle";
+import type { CalendarEvent, Driver, Handover, TireRequest } from "@/lib/types";
 
 /** Запит водія на відпустку: погодити чи відмовити. */
 export function VacationCard({ e, d, back }: { e: CalendarEvent; d: AppData; back: string }) {
@@ -63,6 +64,36 @@ export function HandoverRequestCard({ h, d, back }: { h: Handover; d: AppData; b
       </div>
     </form>
     </Swipe>
+  );
+}
+
+/** Водій пересідає на іншу фуру: поставити на вільне місце, замість когось або відмовити. */
+export function TruckRequestCard({ x, d, back }: { x: Driver; d: AppData; back: string }) {
+  const v = d.vehicleById.get(x.requested_vehicle_id!);
+  if (!v) return null;
+  const now = d.vehicles.find((y) => y.current_driver_id === x.id || y.second_driver_id === x.id);
+  const slots = [v.current_driver_id, v.second_driver_id];
+  const name = (id: string | null) => (id ? d.driverById.get(id)?.full_name ?? "водія" : null);
+  return (
+    <form action={decideTruckRequest} className="rounded-2xl border border-sky-200 bg-sky-50/50 p-3 text-sm">
+      <input type="hidden" name="id" value={x.id} />
+      <input type="hidden" name="vehicle" value={v.id} />
+      <input type="hidden" name="back" value={back} />
+      <div className="flex items-start gap-2">
+        <Truck className="mt-0.5 size-4 shrink-0 text-sky-600" />
+        <div className="min-w-0">
+          <div className="font-semibold">{x.full_name} пересідає на іншу фуру</div>
+          <Kit truck={v} trailer={v.trailer_id ? d.vehicleById.get(v.trailer_id) : null} className="my-1.5" />
+          <div className="text-xs text-zinc-600">Зараз: {now ? vehicleName(now) : "без фури"} · на тій фурі: {slots.map(name).filter(Boolean).join(", ") || "нікого"}</div>
+          <div className="text-xs text-zinc-600">Поки не підтвердите, водій її даних не бачить.</div>
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {slots.includes(null) && <button name="decision" value="free" className="btn py-1.5 text-xs"><CircleCheck className="size-4" /> {slots.some(Boolean) ? "Другим водієм" : "Підтвердити"}</button>}
+        {slots.map((s, i) => s && <button key={i} name="decision" value={i} className="btn py-1.5 text-xs">Замість: {name(s)}</button>)}
+        <button name="decision" value="reject" className="btn-ghost py-1.5 text-xs text-rose-700">Відхилити</button>
+      </div>
+    </form>
   );
 }
 

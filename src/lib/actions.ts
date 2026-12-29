@@ -16,7 +16,7 @@ import { DEFAULT_REQUIRED, isLow, lowStockText } from "./parts";
 import { applyNote, parseUploadNote, PROBLEM_SCOPE, unitsOfDriver } from "./problems";
 import { notifyAdmins, tgEscape } from "./telegram";
 import { getRole, requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
-import { baseStore, createSupabaseServerClient, orgStore, getOrgStore, getStore, orgOf, supabaseConfigured } from "./store";
+import { baseStore, createSupabaseServerClient, orgStore, getOrgStore, findTruckForDriver, getStore, orgOf, supabaseConfigured } from "./store";
 import type {
   ChangeLog,
   Coupling,
@@ -1227,7 +1227,7 @@ async function payTemplates(store: Awaited<ReturnType<typeof getStore>>, org: st
   return withDefaults(rows?.filter((t) => orgOf(t) === org), org);
 }
 
-const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте найновіший файл оновлення (зараз 0013_owner_options_guest_driver.sql) → Run";
+const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте найновіший файл оновлення (зараз 0014_driver_only_own_truck.sql) → Run";
 
 /** Запис, що потребує нових колонок бази: зрозуміла підказка, якщо базу ще не оновили. */
 async function needDb<T>(p: Promise<T>): Promise<T> {
@@ -2100,12 +2100,51 @@ export async function checkInTruck(form: FormData) {
   }
   const digits = (str(form, "plate") ?? "").replace(/\D/g, "");
   if (digits.length !== 4) fail("Напишіть 4 цифри номера фури");
-  const trucks = (await store.all("vehicles")).filter((v) => v.kind === "truck" && v.plate.replace(/\D/g, "").includes(digits));
+  const trucks = await findTruckForDriver(digits);
   if (trucks.length !== 1) fail(trucks.length ? "Таких фур кілька, зверніться до адміна" : `Фуру з номером ${digits} не знайдено`);
-  const x = (await store.all("drivers")).find((d) => d.id === me.driverId);
+  if (crewOf(trucks[0]).includes(me.driverId)) fail("Ви вже на цій фурі");
   await store.update("drivers", me.driverId, { requested_vehicle_id: trucks[0].id });
-  await notifyAdmins(`🚚 ${tgEscape(x?.full_name ?? "Водій")} каже, що він на фурі ${tgEscape(vehicleName(trucks[0]))}. Підтвердіть зміною екіпажу в програмі.`);
+  await postNotice(`truck:${me.driverId}`);
   done("/me?step=wait");
+}
+
+/**
+ * Водій пересідає на іншу фуру (змінний або перший вхід): адмін вирішує одним натиском.
+ * place: free — на вільне місце, 0/1 — замість першого чи другого водія, reject — відмовити.
+ */
+export async function decideTruckRequest(form: FormData) {
+  const admin = await requireAdmin();
+  const store = await getStore();
+  const id = req(form, "id");
+  const x = (await store.all("drivers")).find((d) => d.id === id);
+  // Старе повідомлення могло бути про іншу фуру: тоді на нову воно водія не поставить.
+  if (!x?.requested_vehicle_id || !x.requested_vehicle_id.startsWith(req(form, "vehicle"))) fail("Цей запит уже не діє");
+  const v = (await store.all("vehicles")).find((y) => y.id === x.requested_vehicle_id);
+  if (!v) fail("Машину не знайдено");
+  const place = str(form, "decision");
+  const back = str(form, "back") ?? "/payroll#approvals";
+  const who = await deciderName(admin.email);
+  if (place === "reject") {
+    await store.update("drivers", id, { requested_vehicle_id: null });
+    await closeNotice(`truck:${id}`, `✕ ${who}: відхилено`);
+    await notifyDriver(id, "✕ Адмін не підтвердив іншу фуру. За вами лишається попередня.");
+    return done(back);
+  }
+  const slots: (string | null)[] = [v.current_driver_id, v.second_driver_id];
+  const i = place === "0" ? 0 : place === "1" ? 1 : slots.indexOf(null);
+  if (i < 0) fail("На фурі вже двоє водіїв: виберіть, замість кого");
+  const replaced = slots[i];
+  slots[i] = id;
+  const f = new FormData();
+  f.set("id", v.id);
+  f.set("current_driver_id", slots[0] ?? "");
+  f.set("second_driver_id", slots[1] ?? "");
+  await updateCrew(f);
+  await store.update("drivers", id, { requested_vehicle_id: null });
+  await closeNotice(`truck:${id}`, `✓ ${who}: ${vehicleName(v)} підтверджено`);
+  await notifyDriver(id, `✓ Ви на фурі ${tgEscape(vehicleName(v))}. Огляньте машину і впишіть пробіг.`);
+  if (replaced) await notifyDriver(replaced, `🔁 Фуру ${tgEscape(vehicleName(v))} прийняв ${tgEscape(x.full_name)}.`);
+  done(back);
 }
 
 /** Крок 3: огляд машини. «Все ок» — далі, «Є проблема» — відкривається проблема. */

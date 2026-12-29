@@ -552,8 +552,8 @@ async function onButton(c: Ctx, data: string, m: TgMessage) {
     return step(c, st, { text: "", photo: null, caption: "", button: data.slice(2) });
   }
   if (c.link?.role !== "admin") return;
-  const [kind, a, b] = data.split(":");
-  const key = { L: "ledger", K: "km", V: "vacation", H: "handover", T: "tires", P: "problem" }[kind];
+  const [kind, a, b, extra] = data.split(":");
+  const key = { C: "truck", L: "ledger", K: "km", V: "vacation", H: "handover", T: "tires", P: "problem" }[kind];
   if (!key) return;
   const id = kind === "P" ? a : b;
   if (!(await buildNotice(`${key}:${id}`, c.store))) {
@@ -569,6 +569,11 @@ async function onButton(c: Ctx, data: string, m: TgMessage) {
     return send(c.chat, "Що зробили? Коротко, або «Без опису».", { buttons: [[{ text: "Без опису", data: "f:skip" }], ...CANCEL] });
   }
   const decision = a === "a" ? "approve" : a === "r" ? "reject" : a;
+  if (kind === "C") {
+    const r = await run(A.decideTruckRequest, { id, vehicle: extra ?? "", decision: a === "r" ? "reject" : a === "a" ? "free" : a });
+    if (!r.ok) return send(c.chat, `✕ ${esc(r.error)}`);
+    return;
+  }
   const action = { L: A.decideLedger, K: A.decideKmReport, V: A.decideVacation, H: A.decideHandover, T: A.decideTireRequest }[kind as "L" | "K" | "V" | "H" | "T"];
   const r = await run(action, { id, decision });
   if (!r.ok) return send(c.chat, `✕ ${esc(r.error)}`);
@@ -666,6 +671,7 @@ async function approvals(c: Ctx) {
     ...(await s.all("driver_ledger")).filter((e) => e.status === "pending" && pay(e)).map((e) => `ledger:${e.id}`),
     ...(await s.all("km_reports")).filter((e) => e.status === "pending" && pay(e)).map((e) => `km:${e.id}`),
     ...(await s.all("handovers")).filter((e) => e.status === "pending").map((e) => `handover:${e.id}`),
+    ...(await s.all("drivers")).filter((x) => x.requested_vehicle_id).map((x) => `truck:${x.id}`),
     ...(await s.all("calendar_events")).filter((e) => e.status === "pending").map((e) => `vacation:${e.id}`),
     ...(await s.all("tire_requests")).filter((e) => e.status === "pending").map((e) => `tires:${e.id}`),
   ];

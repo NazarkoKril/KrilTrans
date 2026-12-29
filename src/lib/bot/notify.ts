@@ -98,6 +98,24 @@ export async function buildNotice(key: string, store?: Store): Promise<Notice | 
       buttons: [[{ text: "✓ Погодити", data: `V:a:${id}` }, { text: "Відмовити", data: `V:r:${id}` }], ...more],
     };
   }
+  if (kind === "truck") {
+    const x = who(id);
+    const v = veh(x?.requested_vehicle_id);
+    if (!x || !v) return null;
+    const now = vehicles.find((y) => y.current_driver_id === id || y.second_driver_id === id);
+    const slots = [v.current_driver_id, v.second_driver_id];
+    const cb = (a: string) => `C:${a}:${id}:${v.id.slice(0, 8)}`;
+    return {
+      text: [`🚚 <b>${esc(x.full_name)}</b> пересідає на ${esc(vehicleName(v))}`, `Зараз: ${now ? esc(vehicleName(now)) : "без фури"}`, `На тій фурі: ${esc(slots.map((s) => who(s)?.full_name).filter(Boolean).join(", ") || "нікого")}`, "Поки не підтвердите, водій її даних не бачить."].join("\n"),
+      photo: null,
+      buttons: [
+        ...(slots.includes(null) ? [[{ text: slots.some(Boolean) ? "✓ Другим водієм" : "✓ Підтвердити", data: cb("a") }]] : []),
+        ...slots.flatMap((s, i) => (s ? [[{ text: `✓ Замість: ${who(s)?.full_name ?? "водія"}`, data: cb(String(i)) }]] : [])),
+        [{ text: "Відхилити", data: cb("r") }],
+        ...more,
+      ],
+    };
+  }
   if (kind === "handover") {
     const h = (await s.all("handovers")).find((x) => x.id === id);
     if (!h || h.status !== "pending") return null;

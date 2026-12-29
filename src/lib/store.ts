@@ -405,6 +405,17 @@ export async function getOrgStore(): Promise<Store> {
   return orgStore(await baseStore(), (await getRole()).org);
 }
 
+/**
+ * Знайти фуру за номером, який назвав водій. База йому чужих машин не показує, тому питає програма
+ * і повертає лише саму фуру для запиту адміну, а не її дані водієві.
+ */
+export async function findTruckForDriver(digits: string) {
+  const { getRole } = await import("./session");
+  const service = !botContext() && supabaseConfigured() && process.env.SUPABASE_SERVICE_ROLE_KEY && !(await demoView());
+  const store = service ? orgStore(getServiceStore(), (await getRole()).org) : await getStore();
+  return (await store.all("vehicles")).filter((v) => v.kind === "truck" && v.plate.replace(/\D/g, "").includes(digits));
+}
+
 /** Сховище з сервісним ключем для фонових задач (нагадування). Обходить RLS. */
 export function getServiceStore(): Store {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

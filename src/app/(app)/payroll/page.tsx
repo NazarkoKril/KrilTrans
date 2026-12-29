@@ -2,7 +2,7 @@ import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { DecideCard, KmReportCard, uah } from "@/components/ledger";
 import { PayTemplates } from "@/components/pay-templates";
-import { HandoverRequestCard, TireRequestCard, VacationCard } from "@/components/requests";
+import { HandoverRequestCard, TireRequestCard, TruckRequestCard, VacationCard } from "@/components/requests";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { closeMonth, reopenMonth } from "@/lib/actions";
 import { debtsBySupplier, findDuplicates, noDocumentSummary } from "@/lib/alerts";
@@ -29,7 +29,8 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const vacations = d.events.filter((e) => e.status === "pending");
   const handoverReqs = d.handovers.filter((h) => h.status === "pending");
   const tireReqs = d.tireRequests.filter((r) => r.status === "pending");
-  const waiting = pending.length + pendingKm.length + vacations.length + handoverReqs.length + tireReqs.length;
+  const truckReqs = d.allDrivers.filter((x) => x.requested_vehicle_id && d.vehicleById.has(x.requested_vehicle_id));
+  const waiting = truckReqs.length + pending.length + pendingKm.length + vacations.length + handoverReqs.length + tireReqs.length;
   const back = `/payroll?month=${month}`;
   const data = d.payData;
 
@@ -73,6 +74,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
         <h2 className="mb-2 text-base font-semibold">Чекають на погодження: {waiting}</h2>
         {waiting === 0 ? <Empty>Усе вирішено</Empty> : (
           <div className="grid gap-3 lg:grid-cols-2">
+            {truckReqs.map((x) => <TruckRequestCard key={x.id} x={x} d={d} back={`${back}#approvals`} />)}
             {pending.map((e) => <DecideCard key={e.id} e={e} driver={d.driverById.get(e.driver_id)} vehicles={d.allVehicles} back={`${back}#approvals`} />)}
             {pendingKm.map((r) => <KmReportCard key={r.id} r={r} driver={d.driverById.get(r.driver_id)} back={`${back}#approvals`} />)}
             {handoverReqs.map((h) => <HandoverRequestCard key={h.id} h={h} d={d} back={`${back}#approvals`} />)}

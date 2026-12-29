@@ -235,10 +235,10 @@ export function buildAlerts(d: AlertInput): Alert[] {
     out.push({
       id: `req-${x.id}`,
       level: "warn",
-      group: "Екіпаж",
-      title: `${x.full_name} каже, що він на ${vehicleName(vById.get(x.requested_vehicle_id!))}`,
-      detail: "Підтвердіть, змінивши екіпаж фури",
-      href: `/fleet/${x.requested_vehicle_id}`,
+      group: "Погодження",
+      title: `${x.full_name} пересідає на ${vehicleName(vById.get(x.requested_vehicle_id!))}`,
+      detail: "Підтвердіть або відхиліть",
+      href: "/payroll#approvals",
     });
   }
 
