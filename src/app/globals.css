@@ -292,6 +292,10 @@ a.kit-part[data-on="true"] { background: var(--color-zinc-900); color: var(--col
 .back:active { color: var(--color-white); transform: scale(0.95); }
 .back:active::before { transform: scale(16); }
 
+@media print {
+  .back, #kt-splash { display: none !important; }
+}
+
 /* Перемикачі: підкладка їде до вибраного пункту (components/slide-pill.tsx). */
 .slide-pill {
   position: absolute;

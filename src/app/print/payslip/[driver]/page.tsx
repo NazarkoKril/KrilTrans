@@ -1,3 +1,4 @@
+import { PrintSheet } from "@/components/print-sheet";
 import { BackLink } from "@/components/back-button";
 import { notFound } from "next/navigation";
 import { PayslipTable } from "@/components/ledger";
@@ -7,6 +8,7 @@ import { formatDate, vehicleName } from "@/lib/domain";
 import { draftPayslip } from "@/lib/payroll";
 import { getRole } from "@/lib/session";
 
+export const metadata = { title: "Розрахунковий лист" };
 export const dynamic = "force-dynamic";
 
 /** Розрахунковий лист водія для друку чи PDF. Водій бачить лише свій. */
@@ -24,7 +26,7 @@ export default async function PayslipPrint({ params, searchParams }: PageProps<"
   const truck = d.vehicles.find((v) => v.current_driver_id === x.id || v.second_driver_id === x.id);
   const label = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("uk-UA", { month: "long", year: "numeric", timeZone: "UTC" });
   return (
-    <div className="mx-auto max-w-2xl bg-white p-6 text-[13px] text-black print:p-0">
+    <PrintSheet className="max-w-2xl">
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <div className="text-xs text-zinc-500">KrilTrans · розрахунковий лист</div>
@@ -42,6 +44,6 @@ export default async function PayslipPrint({ params, searchParams }: PageProps<"
         <div className="border-t border-zinc-400 pt-1">Видав</div>
         <div className="border-t border-zinc-400 pt-1">Отримав, з розрахунком згоден</div>
       </div>
-    </div>
+    </PrintSheet>
   );
 }

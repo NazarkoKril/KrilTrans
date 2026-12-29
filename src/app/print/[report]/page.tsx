@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { BackLink } from "@/components/back-button";
+import { PrintSheet } from "@/components/print-sheet";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
 import { formatDate } from "@/lib/domain";
@@ -13,6 +14,13 @@ export const dynamic = "force-dynamic";
 
 const fmt = (v: CellValue, money?: boolean) =>
   v === null ? "" : typeof v === "number" ? v.toLocaleString("uk-UA", { maximumFractionDigits: money ? 2 : 2, minimumFractionDigits: money ? 2 : 0 }) : v;
+
+/** Назва сторінки стає назвою PDF-файлу. */
+export async function generateMetadata({ params, searchParams }: PageProps<"/print/[report]">) {
+  const [{ report }, sp] = await Promise.all([params, searchParams]);
+  const name = typeof sp.name === "string" && sp.name.trim() ? sp.name.trim().slice(0, 80) : report in REPORTS ? REPORTS[report as ReportId] : "Таблиця";
+  return { title: typeof sp.month === "string" ? `${name} ${sp.month}` : name };
+}
 
 /** Версія звіту для друку: «Зберегти як PDF» у вікні друку дає PDF. */
 export default async function PrintPage({ params, searchParams }: PageProps<"/print/[report]">) {
@@ -29,13 +37,11 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
   const r = old?.snapshot ?? made?.report ?? buildReport(report as ReportId, d, { month: q.get("month") ?? undefined });
   const wide = r.sheets.some((s) => s.columns.length > 6);
   return (
-    <div className="mx-auto max-w-6xl bg-white p-6 text-[13px] text-black print:p-0">
-      {/* Широка таблиця друкується на аркуші впоперек. */}
-      <style>{`@page { size: A4 ${wide ? "landscape" : "portrait"}; margin: 12mm; } @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }`}</style>
+    <PrintSheet wide={wide} className="max-w-6xl">
       <BackLink href={made ? `/report?${q}` : "/report"} className="mb-5">{old ? "До таблиць" : "Змінити таблицю"}</BackLink>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-xs text-zinc-500">KrilTrans · {old ? `з історії, зроблено ${stamp(old.created_at)}` : `сформовано ${formatDate(d.today)}`}</div>
+          <div className="text-xs text-zinc-500 print:hidden">KrilTrans · {old ? `з історії, зроблено ${stamp(old.created_at)}` : `сформовано ${formatDate(d.today)}`}</div>
           <h1 className="text-2xl font-semibold">{r.title}</h1>
         </div>
         <PrintButton query={made ? q.toString() : undefined} />
@@ -88,6 +94,6 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
           ))}
         </div>
       )}
-    </div>
+    </PrintSheet>
   );
 }
