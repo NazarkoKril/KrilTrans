@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ExportLinks } from "@/components/print-button";
 import { Badge, DirectionDot, Empty, PageHeader } from "@/components/ui";
 import { Crew, Plate, VehiclePhoto } from "@/components/vehicle";
+import { OwnerBadge } from "@/components/owners";
 import { ProblemItem } from "@/components/problems";
 import { loadAll } from "@/lib/data";
 import { openProblemsByUnit } from "@/lib/problems";
@@ -18,12 +19,14 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
   const tab = sp.tab === "trailers" ? "trailers" : "trucks";
   const status = typeof sp.status === "string" ? (sp.status as VehicleStatus) : null;
   const d = await loadAll();
+  const owner = d.owners.length > 1 && typeof sp.owner === "string" ? sp.owner : "";
 
   const problems = openProblemsByUnit(d.problems);
   // «З проблемами»: фури й причепи разом, щоб одразу бачити всю зчепку.
   const source = onlyProblems ? [...d.vehicles, ...d.trailers].filter((v) => problems.has(v.id)) : tab === "trucks" ? d.vehicles : d.trailers;
   const list = inDirection(source, d.direction)
     .filter((v) => !status || v.status === status)
+    .filter((v) => !owner || (owner === "none" ? !v.owner_id : v.owner_id === owner))
     .filter((v) => matches([v.plate, v.alias, v.make, v.model, v.vin], q));
 
   const problemCount = new Set(d.problems.filter((p) => p.status === "open").map((p) => p.id)).size;
@@ -64,6 +67,13 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
             <option value="">Усі статуси</option>
             {Object.entries(VEHICLE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
+          {d.owners.length > 1 && (
+            <select name="owner" defaultValue={owner} aria-label="Власник" className="field w-auto">
+              <option value="">Усі власники</option>
+              {d.owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              <option value="none">Не вказано</option>
+            </select>
+          )}
           <button className="btn-ghost">Знайти</button>
         </form>
       </div>
@@ -108,7 +118,7 @@ export default async function FleetPage({ searchParams }: PageProps<"/fleet">) {
                         {v.kind === "trailer" && v.axles && ` · ${v.axles} осі`}
                       </div>
                     </div>
-                    <DirectionDot direction={d.directionById.get(v.direction_id)} />
+                    <span className="flex flex-col items-end gap-1"><DirectionDot direction={d.directionById.get(v.direction_id)} /><OwnerBadge v={v} d={d} /></span>
                   </div>
 
                   {v.kind === "truck" ? (

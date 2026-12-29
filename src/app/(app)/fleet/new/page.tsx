@@ -26,6 +26,15 @@ export default async function NewVehiclePage({ searchParams }: PageProps<"/fleet
               {d.directions.map((dir) => <option key={dir.id} value={dir.id}>{dir.name}</option>)}
             </select>
           </div>
+          {d.owners.length > 1 && (
+            <div>
+              <label className="label">Власник</label>
+              <select name="owner_id" className="field" defaultValue="">
+                <option value="">Не вказано</option>
+                {d.owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </div>
+          )}
           {kind === "truck" && (
             <div className="grid grid-cols-2 gap-2">
               <div>

@@ -1,3 +1,4 @@
+import { wallets } from "@/lib/labels";
 import Link from "next/link";
 import { ActItem, ActUpload } from "@/components/acts";
 import { ExpenseForm, IncomeForm, RateForm } from "@/components/forms";
@@ -68,7 +69,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           <IncomeForm vehicles={d.vehicles} back="/expenses" />
         </Disclosure>
         <Disclosure label="＋ Внести витрату">
-          <ExpenseForm vehicles={d.allVehicles} directions={d.directions} back="/expenses" />
+          <ExpenseForm org={d.me.org} vehicles={d.allVehicles} directions={d.directions} back="/expenses" />
         </Disclosure>
       </div>
 
@@ -97,7 +98,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                       {g.items.map((e) => <input key={e.id} type="hidden" name="id" value={e.id} />)}
                       <input type="hidden" name="back" value={`${back}#debts`} />
                       <input name="wallet" list="wallets-paid" placeholder="звідки оплатили" className="field w-48 py-1 text-xs" />
-                      <datalist id="wallets-paid">{["Рахунок фірми", "Готівка батька", "Картка Назара"].map((w) => <option key={w} value={w} />)}</datalist>
+                      <datalist id="wallets-paid">{wallets(d.me.org).map((w) => <option key={w} value={w} />)}</datalist>
                       <button className="btn py-1 text-xs">Оплачено все</button>
                     </form>
                   </details>
@@ -182,9 +183,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           const km = income.reduce((s, x) => s + x.km, 0);
           const fromActs = income.filter((x) => x.act_id).length;
           const estimated = income.filter((x) => x.amount == null).length;
-          const trucks = d.vehicles.filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
+          const trucks = d.ourVehicles.filter((v) => v.kind === "truck").filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
           const generalRate = rateOn(d.kmRates, dir.id, "", d.today);
-          const ownRates = d.vehicles
+          const ownRates = d.ourVehicles
             .filter((v) => v.direction_id === dir.id)
             .map((v) => ({ v, r: rateOn(d.kmRates, dir.id, v.id, d.today) }))
             .filter(({ r }) => r && r.vehicle_id);

@@ -4,7 +4,7 @@ import { addDays, crewOf, daysBetween, formatDate, todayKyiv, vehicleName } from
 import { EXPENSE_CATEGORY, HANDOVER_CHECKS } from "../labels";
 import { draftPayslip, payTerms, withDefaults } from "../payroll";
 import { phoneKey, unitsOfDriver } from "../problems";
-import { getStore, type Store } from "../store";
+import { getStore, orgOf, type Store } from "../store";
 import type { Driver, TgLink, Vehicle } from "../types";
 import { BotDone, BotError, botContext, type BotActor } from "./context";
 import { appUrl, buildNotice, notifyDriver } from "./notify";
@@ -128,7 +128,12 @@ export async function handleUpdate(u: TgUpdate) {
     }
     const ctx: Ctx = { store, chat, link, driver, vehicles: await store.all("vehicles"), today: todayKyiv() };
     const bot = botContext();
-    if (bot && link) bot.actor = actorOf(link);
+    if (bot && link) {
+      // Далі людина бачить лише свій кабінет: нашу фірму або свого партнера.
+      bot.actor = actorOf(link);
+      ctx.store = await getStore();
+      ctx.vehicles = await ctx.store.all("vehicles");
+    }
 
     if (!link) return await onStranger(ctx, u, from, drivers);
     if (u.callback_query) {
@@ -143,7 +148,8 @@ export async function handleUpdate(u: TgUpdate) {
 }
 
 function actorOf(l: TgLink): BotActor {
-  return l.role === "driver" && l.driver_id ? { role: "driver", email: l.email, driverId: l.driver_id, name: l.name } : { role: "admin", email: l.email, name: l.name };
+  const org = orgOf(l);
+  return l.role === "driver" && l.driver_id ? { role: "driver", email: l.email, driverId: l.driver_id, name: l.name, org } : { role: "admin", email: l.email, name: l.name, org };
 }
 
 const menuOf = (c: Ctx) => (c.link?.role === "admin" ? ADMIN_MENU : DRIVER_MENU);
@@ -170,11 +176,13 @@ async function onStranger(c: Ctx, u: TgUpdate, from: TgUser, drivers: Driver[]) 
   if (m?.contact) {
     if (m.contact.user_id && m.contact.user_id !== from.id) return send(c.chat, "Надішліть свій номер кнопкою нижче, не чужий.", { askContact: "📱 Поділитися номером" });
     const key = phoneKey(m.contact.phone_number);
-    const d = drivers.find((x) => x.status !== "inactive" && phoneKey(x.phone) === key);
+    // Якщо номер записаний і в нас, і в партнера, водій — наш.
+    const same = drivers.filter((x) => x.status !== "inactive" && phoneKey(x.phone) === key);
+    const d = same.find((x) => orgOf(x) === "main") ?? same[0];
     if (!d) {
       const name = [m.contact.first_name, m.contact.last_name].filter(Boolean).join(" ");
       const url = appUrl("/drivers");
-      for (const chat of await (await import("./notify")).adminChats(c.store)) {
+      for (const chat of await (await import("./notify")).adminChats()) {
         await send(chat, `🙋 Новий водій хоче увійти в бот: <b>${esc(name || "без імені")}</b>, ${esc(m.contact.phone_number)}.\nДодайте його в програмі з цим номером, і він зможе увійти.`, url ? { buttons: [[{ text: "Водії", url }]] } : {});
       }
       return send(c.chat, "Не знайшов вас серед водіїв. Я передав адміну ваш номер: коли він вас додасть, натисніть /start ще раз.", { removeMenu: true });
@@ -184,10 +192,12 @@ async function onStranger(c: Ctx, u: TgUpdate, from: TgUser, drivers: Driver[]) 
     if (existing) await c.store.update("tg_links", existing.id, row);
     else await c.store.insert("tg_links", { ...row, created_at: new Date().toISOString() });
     await c.store.update("drivers", d.id, { telegram_chat_id: c.chat });
-    c.link = { id: existing?.id ?? "", ...row, created_at: "" };
+    c.link = { id: existing?.id ?? "", ...row, created_at: "", org_id: orgOf(d) };
     c.driver = d;
     const bot = botContext();
     if (bot) bot.actor = actorOf(c.link);
+    c.store = await getStore();
+    c.vehicles = await c.store.all("vehicles");
     if (!d.checked_in_at) return startCheckIn(c);
     return home(c, `Вітаю, ${esc(d.full_name.split(" ")[1] ?? d.full_name)}! Тепер витрати, проблеми й км можна надсилати тут.`);
   }
@@ -582,7 +592,7 @@ function periodButtons(today: string): Keyboard {
 /** Водій на шаблоні «З бронюванням від НП»: питаємо, скільки пошта виплатила сама. */
 async function npDriver(c: Ctx) {
   const rows = await c.store.all("pay_templates").catch(() => null);
-  return payTerms(c.driver!, withDefaults(rows)).npOffset;
+  return payTerms(c.driver!, withDefaults(rows, orgOf(c.driver))).npOffset;
 }
 
 function askPay(c: Ctx) {

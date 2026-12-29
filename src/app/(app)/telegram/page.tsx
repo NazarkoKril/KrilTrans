@@ -8,25 +8,27 @@ import { ADMIN_MENU, DRIVER_MENU } from "@/lib/bot/handler";
 import { botStatus } from "@/lib/bot/setup";
 import { loadAll } from "@/lib/data";
 import { formatDate } from "@/lib/domain";
-import { getStore, supabaseConfigured } from "@/lib/store";
+import { getOrgStore, supabaseConfigured } from "@/lib/store";
 import { requireAdmin } from "@/lib/session";
 
 /** Telegram-бот: підключення, хто прив'язаний, перевірка без справжнього бота і приклади. */
 export default async function TelegramPage({ searchParams }: PageProps<"/telegram">) {
-  await requireAdmin();
+  const me = await requireAdmin();
+  // Бот один на всіх: під'єднує його лише наша фірма, партнер прив'язує до нього себе й своїх водіїв.
+  const main = me.main && me.org === "main";
   const sp = await searchParams;
   const d = await loadAll();
-  const store = await getStore();
+  const store = await getOrgStore();
   const links = (await store.all("tg_links")).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const status = await botStatus();
   const demo = !supabaseConfigured();
   const code = typeof sp.code === "string" ? sp.code : null;
   const err = typeof sp.err === "string" ? sp.err : null;
-  const activeDrivers = d.drivers.filter((x) => x.status !== "inactive");
+  const activeDrivers = d.ourDrivers.filter((x) => x.status !== "inactive");
   const linkedIds = new Set(links.filter((l) => l.active && l.driver_id).map((l) => l.driver_id));
   const newDriver = activeDrivers.find((x) => !linkedIds.has(x.id) && !x.checked_in_at && x.phone) ?? activeDrivers.find((x) => !linkedIds.has(x.id) && x.phone);
   const newTruck = newDriver ? d.vehicles.find((v) => v.current_driver_id === newDriver.id || v.second_driver_id === newDriver.id) : undefined;
-  const examples = await buildExamples(newDriver?.phone ? { phone: newDriver.phone, odometer: newTruck?.odometer_km ?? null } : null);
+  const examples = !main ? [] : await buildExamples(newDriver?.phone ? { phone: newDriver.phone, odometer: newTruck?.odometer_km ?? null } : null);
   const adminLink = links.find((l) => l.role === "admin" && l.chat_id === ADMIN_CHAT) ?? links.find((l) => l.role === "admin" && l.chat_id);
   const simDrivers = activeDrivers
     .filter((x) => x.phone)
@@ -49,7 +51,7 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
       {sp.connected && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">✓ Бот під’єднано. Напишіть йому /start.</p>}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Підключення">
+        {main && <Card title="Підключення">
           <ol className="space-y-2 text-sm">
             {step(status.token, <>Створити бота в <b>@BotFather</b> і вставити токен у налаштування хостингу як <code className="rounded bg-zinc-100 px-1">TELEGRAM_BOT_TOKEN</code> (не в чат).</>)}
             {!demo && step(Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY), <>Сервісний ключ бази в <code className="rounded bg-zinc-100 px-1">SUPABASE_SERVICE_ROLE_KEY</code>: бот пише в базу від свого імені.</>)}
@@ -63,13 +65,13 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
             <button className="btn" disabled={!status.token}><Power className="size-4" /> {status.webhook ? "Під’єднати ще раз" : "Під’єднати бота"}</button>
           </form>
           {!status.token && <p className="mt-2 text-xs text-zinc-500">{demo ? "Це демо: справжнього бота немає. Перевірте, як він працює, у телефонах нижче." : "Без токена бот мовчить, а все видно в дзвіночку програми."}</p>}
-        </Card>
+        </Card>}
 
         <Card title="Хто в боті">
           <form action={createAdminCode} className="mb-3 flex flex-wrap items-end gap-2 rounded-2xl bg-zinc-50 p-3">
             <div className="min-w-0 flex-1">
               <label className="label">Адмін (ім’я в повідомленнях)</label>
-              <input name="name" placeholder="Назар" className="field" />
+              <input name="name" placeholder={main ? "Назар" : "Ваше ім'я"} className="field" />
             </div>
             <PendingButton className="btn"><KeyRound className="size-4" /> Код для входу</PendingButton>
           </form>
@@ -104,6 +106,8 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
         </Card>
       </div>
 
+      {/* Симулятор і приклади працюють на демо-даних нашої фірми, тому партнер їх не бачить. */}
+      {main && <>
       <section data-demo-hide="" className="mt-6">
         <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold"><Bot className="size-5 text-sky-600" /> Перевірити бота тут</h2>
         <p className="mb-3 text-sm text-zinc-500">
@@ -126,6 +130,7 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
           ))}
         </div>
       </section>
+      </>}
 
       <section className="mt-8 grid gap-4 md:grid-cols-2">
         <Card title="Меню водія">

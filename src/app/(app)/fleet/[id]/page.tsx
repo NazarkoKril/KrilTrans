@@ -13,6 +13,8 @@ import { History } from "@/components/history";
 import { findDuplicates } from "@/lib/alerts";
 import { Badge, Card, DirectionDot, Disclosure, Empty } from "@/components/ui";
 import { Avatar, Crew, Plate, VehiclePhoto } from "@/components/vehicle";
+import { MoveFields, OwnerBadge, PartnerMoney } from "@/components/owners";
+import { moveVehicle } from "@/lib/owner-actions";
 import { updateCrew } from "@/lib/actions";
 import { loadAll, type AppData } from "@/lib/data";
 import { expenseTotal, formatDate, formatMoney, incomeAmount, inMonth, revenueFor, vehicleName } from "@/lib/domain";
@@ -81,6 +83,17 @@ function DataCard({ v, d }: { v: Vehicle; d: AppData }) {
           <VehicleDataForm vehicle={v} />
         </Disclosure>
       </div>
+      {d.owners.length > 1 && (
+        <div className="mt-3">
+          <Disclosure label={`Власник: ${d.owners.find((o) => o.id === v.owner_id)?.name ?? "не вказано"}`}>
+            <form action={moveVehicle}>
+              <input type="hidden" name="vehicle_id" value={v.id} />
+              <input type="hidden" name="back" value={`/fleet/${v.id}`} />
+              <MoveFields owners={d.owners} except={v.owner_id} />
+            </form>
+          </Disclosure>
+        </div>
+      )}
     </Card>
   );
 }
@@ -129,6 +142,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
               <Badge tone={VEHICLE_STATUS[v.status].tone}>{VEHICLE_STATUS[v.status].label}</Badge>
               <span className="chip">{VEHICLE_KIND[v.kind]}</span>
               <DirectionDot direction={direction} />
+              <OwnerBadge v={v} d={d} />
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">
               <Plate vehicle={v} href={false} />
@@ -412,6 +426,7 @@ function HandoverSummary({ h, d }: { h: AppData["handovers"][number]; d: AppData
 }
 
 function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; month: string; currency: string; back: string }) {
+  if (v.org_id && v.org_id !== d.me.org) return <PartnerMoney org={v.org_id} d={d} back={back} />;
   const income = d.income.filter((x) => x.vehicle_id === v.id).sort((a, b) => (a.period_to < b.period_to ? 1 : -1));
   const expenses = d.expenses.filter((e) => e.vehicle_id === v.id).sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1));
   const mIncome = income.filter((x) => inMonth(x.period_to, month));
@@ -463,7 +478,7 @@ function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; mon
               {expenses.map((e) => <ExpenseRow key={e.id} e={e} back={back} duplicate={dupIds.has(e.id)} />)}
             </ul>
           )}
-          <div className="mt-4"><Disclosure label="＋ Додати витрату"><ExpenseForm vehicles={[]} directions={d.directions} vehicleId={v.id} back={back} /></Disclosure></div>
+          <div className="mt-4"><Disclosure label="＋ Додати витрату"><ExpenseForm org={d.me.org} vehicles={[]} directions={d.directions} vehicleId={v.id} back={back} /></Disclosure></div>
         </Card>
       </div>
       <Card title="Цей місяць">

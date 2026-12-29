@@ -6,6 +6,7 @@ import { buildDemoData } from "./demo-data";
 import { botContext } from "./bot/context";
 import type {
   Act,
+  AppAdmin,
   ActLineRow,
   CalendarEvent,
   Direction,
@@ -18,7 +19,9 @@ import type {
   InboxMail,
   KmRate,
   KmReport,
+  Owner,
   Part,
+  PartnerUser,
   PayTemplate,
   LedgerEntry,
   MonthClose,
@@ -61,6 +64,9 @@ export interface Tables {
   parts: Part;
   pay_templates: PayTemplate;
   tire_requests: TireRequest;
+  owners: Owner;
+  partner_users: PartnerUser;
+  app_admins: AppAdmin;
   tg_links: TgLink;
   tg_sessions: TgSession;
   tg_notices: TgNotice;
@@ -79,6 +85,16 @@ export interface Store {
   remove(table: TableName, id: string): Promise<void>;
   uploadFile(path: string, file: File): Promise<string | null>;
   fileUrl(path: string): Promise<string | null>;
+  /** Віддати машину іншому власнику (між кабінетами разом з її записами). */
+  moveVehicle(m: VehicleMove): Promise<void>;
+}
+
+export interface VehicleMove {
+  vehicle: string;
+  owner: string | null;
+  trailer: boolean;
+  drivers: boolean;
+  history: boolean;
 }
 
 export const supabaseConfigured = () =>
@@ -103,7 +119,13 @@ export function demoFile(path: string) {
 }
 
 function demoDb(): DemoDb {
-  globalForDemo.__kriltransDemo ??= buildDemoData() as unknown as DemoDb;
+  if (!globalForDemo.__kriltransDemo) {
+    const db = buildDemoData() as unknown as DemoDb;
+    globalForDemo.__kriltransDemo = db;
+    for (const t of Object.keys(db) as TableName[]) if (!["vehicles", "drivers", "acts", "owners", "partner_users", "app_admins"].includes(t)) for (const r of db[t]) if (t !== "act_lines") demoOrg(db, t, r);
+    for (const r of db.acts) demoOrg(db, "acts", r);
+    for (const r of db.act_lines) demoOrg(db, "act_lines", r);
+  }
   return globalForDemo.__kriltransDemo;
 }
 
@@ -116,6 +138,7 @@ function memoryStore(db: () => DemoDb): Store {
   },
   async insert(table, row) {
     const full = { id: crypto.randomUUID(), ...row } as Tables[typeof table];
+    demoOrg(db(), table, full);
     ((db()[table] ??= [] as never) as unknown[]).push(full);
     return full;
   },
@@ -123,6 +146,7 @@ function memoryStore(db: () => DemoDb): Store {
     const rows = (db()[table] ?? []) as unknown as { id: string }[];
     const row = rows.find((r) => r.id === id);
     if (row) Object.assign(row, patch);
+    if (row && table === "vehicles") demoOrg(db(), table, row);
   },
   async remove(table, id) {
     const rows = (db()[table] ?? []) as unknown as { id: string }[];
@@ -137,7 +161,52 @@ function memoryStore(db: () => DemoDb): Store {
   async fileUrl() {
     return null;
   },
+  async moveVehicle(m) {
+    demoMove(db(), m);
+  },
   };
+}
+
+type Rec = Record<string, unknown>;
+
+/** Демо повторює правило бази: запис належить кабінету машини чи водія. */
+function demoOrg(db: DemoDb, table: TableName, row: unknown) {
+  const r = row as Rec;
+  const v = db.vehicles.find((x) => x.id === (r.vehicle_id ?? r.trailer_id));
+  const d = db.drivers.find((x) => x.id === r.driver_id);
+  if (table === "vehicles") r.org_id = db.owners.find((o) => o.id === r.owner_id && o.kind === "partner")?.id ?? MAIN_ORG;
+  else if (table === "change_log") r.org_id = orgOf([...db.vehicles, ...db.drivers].find((x) => x.id === r.entity_id) ?? r);
+  else if (table === "act_lines") r.org_id = orgOf(db.acts.find((a) => a.id === r.act_id) ?? r);
+  else {
+    const own = ["driver_ledger", "payslips", "km_reports", "tg_links"].includes(table) ? d ?? v : v ?? d;
+    if (own) r.org_id = orgOf(own);
+  }
+}
+
+/** Демо-версія функції бази move_vehicle(). */
+function demoMove(db: DemoDb, m: VehicleMove) {
+  const v = db.vehicles.find((x) => x.id === m.vehicle);
+  if (!v) return;
+  const org = db.owners.find((o) => o.id === m.owner && o.kind === "partner")?.id ?? MAIN_ORG;
+  const units = [v.id, ...(m.trailer && v.trailer_id ? [v.trailer_id] : [])];
+  const crew = m.drivers ? [v.current_driver_id, v.second_driver_id].filter(Boolean) : [];
+  const same = org === orgOf(v);
+  for (const u of db.vehicles.filter((x) => units.includes(x.id))) Object.assign(u, { owner_id: m.owner, org_id: org, gps_ok: true });
+  if (same) return;
+  if (!m.trailer) v.trailer_id = null;
+  if (!m.drivers) Object.assign(v, { current_driver_id: null, second_driver_id: null });
+  for (const o of db.vehicles.filter((x) => !units.includes(x.id) && x.trailer_id && units.includes(x.trailer_id))) o.trailer_id = null;
+  for (const d of db.drivers.filter((x) => crew.includes(x.id))) Object.assign(d, { org_id: org, pay_template_id: null, km_rate: null, pay_deduction: null });
+  const move = (t: TableName, ok: (r: Rec) => boolean) => (db[t] as unknown as Rec[] | undefined)?.filter(ok).forEach((r) => (r.org_id = org));
+  const mine = (r: Rec) => units.includes(r.vehicle_id as string);
+  move("documents", (r) => mine(r) || crew.includes(r.driver_id as string));
+  move("tires", mine);
+  move("problems", (r) => mine(r) && r.status === "open");
+  if (!m.history) return;
+  for (const t of ["expenses", "income", "acts", "trips", "tire_events", "problems", "handovers", "calendar_events", "tire_requests"] as const) move(t, mine);
+  for (const t of ["driver_ledger", "payslips", "km_reports"] as const) move(t, (r) => crew.includes(r.driver_id as string));
+  const acts = db.acts.filter((a) => units.includes(a.vehicle_id ?? "")).map((a) => a.id);
+  move("act_lines", (r) => acts.includes(r.act_id as string));
 }
 
 const demoStore = memoryStore(demoDb);
@@ -146,6 +215,46 @@ const demoStore = memoryStore(demoDb);
 export function sandboxStore(): Store {
   const copy = structuredClone(demoDb());
   return memoryStore(() => copy);
+}
+
+// ---------- кабінети: наша фірма і партнери ----------
+
+export const MAIN_ORG = "main";
+export const orgOf = (row: unknown) => (row as { org_id?: string | null }).org_id ?? MAIN_ORG;
+
+/** Спільні таблиці без кабінету: доступ до них визначає роль, а не org_id. */
+const NO_ORG = new Set<TableName>(["directions", "tg_sessions", "owners", "partner_users", "app_admins"]);
+
+/**
+ * Сховище одного кабінету: читає лише його записи, нові записує йому ж.
+ * Для партнера це другий замок: перший — правила RLS у самій базі.
+ */
+export function orgStore(base: Store, org: string, guard = false): Store {
+  /** Сервісний ключ (бот) обходить RLS, тому перевіряємо самі, що запис із цього кабінету. */
+  const check = async (table: TableName, id: string) => {
+    if (!guard || NO_ORG.has(table)) return;
+    const row = (await base.all(table)).find((r) => (r as { id?: string }).id === id);
+    if (row && orgOf(row) !== org) throw new Error(`${table}: чужий запис`);
+  };
+  return {
+    ...base,
+    async update(table, id, patch) {
+      await check(table, id);
+      return base.update(table, id, patch);
+    },
+    async remove(table, id) {
+      await check(table, id);
+      return base.remove(table, id);
+    },
+    async all(table) {
+      const rows = await base.all(table);
+      return NO_ORG.has(table) ? rows : rows.filter((r) => orgOf(r) === org);
+    },
+    insert(table, row) {
+      if (NO_ORG.has(table) || org === MAIN_ORG) return base.insert(table, row);
+      return base.insert(table, { ...row, org_id: org, ...(table === "vehicles" ? { owner_id: org } : {}) } as typeof row);
+    },
+  };
 }
 
 // ---------- Supabase ----------
@@ -179,6 +288,10 @@ function supabaseStore(client: SupabaseClient): Store {
     async fileUrl(path) {
       const { data } = await client.storage.from("documents").createSignedUrl(path, 60 * 10);
       return data?.signedUrl ?? null;
+    },
+    async moveVehicle(m) {
+      const { error } = await client.rpc("move_vehicle", { p_vehicle: m.vehicle, p_owner: m.owner, p_trailer: m.trailer, p_drivers: m.drivers, p_history: m.history });
+      if (error) throw new Error(`move_vehicle: ${error.message}`);
     },
   };
 }
@@ -214,8 +327,8 @@ export async function demoView(): Promise<boolean> {
   }
 }
 
-/** Сховище для поточного користувача (або демо, якщо Supabase не налаштовано). */
-export async function getStore(): Promise<Store> {
+/** Сховище без поділу на кабінети. Лише щоб визначити, хто увійшов; для даних — getStore(). */
+export async function baseStore(): Promise<Store> {
   const bot = botContext();
   if (bot?.store) return bot.store as Store;
   if (bot) {
@@ -224,6 +337,28 @@ export async function getStore(): Promise<Store> {
   }
   if (!supabaseConfigured() || (await demoView())) return demoStore;
   return supabaseStore(await createSupabaseServerClient());
+}
+
+/**
+ * Сховище для поточного користувача (або демо, якщо Supabase не налаштовано).
+ * Партнер і водії — лише свій кабінет. Адміну нашої фірми доступне все,
+ * а коли він відкрив кабінет партнера — лише той кабінет.
+ */
+export async function getStore(): Promise<Store> {
+  const base = await baseStore();
+  const bot = botContext();
+  if (bot) return bot.actor ? orgStore(base, bot.actor.org, true) : base;
+  const { getRole } = await import("./session");
+  const me = await getRole();
+  return me.role === "admin" && me.main && me.org === MAIN_ORG ? base : orgStore(base, me.org);
+}
+
+/** Строго один кабінет, і для нашої фірми теж: зарплата, закриття місяця, склад, сповіщення. */
+export async function getOrgStore(): Promise<Store> {
+  const bot = botContext();
+  if (bot) return getStore();
+  const { getRole } = await import("./session");
+  return orgStore(await baseStore(), (await getRole()).org);
 }
 
 /** Сховище з сервісним ключем для фонових задач (нагадування). Обходить RLS. */

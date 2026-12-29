@@ -1,3 +1,4 @@
+import { wallets } from "@/lib/labels";
 import { FileInput } from "@/components/file-input";
 import {
   createDocument,
@@ -112,14 +113,14 @@ export function ReplaceDocumentForm({ doc, back }: { doc: DocumentRecord; back?:
   );
 }
 
-export const WALLETS = ["Готівка батька", "Готівка Назара", "Картка батька", "Картка Назара", "Рахунок фірми", "Водій заплатив"];
-
 export function ExpenseForm({
   vehicles,
   directions,
   vehicleId,
   back,
+  org,
 }: {
+  org: string;
   vehicles: Vehicle[];
   directions: Direction[];
   vehicleId?: string;
@@ -171,8 +172,8 @@ export function ExpenseForm({
       </div>
       <div>
         <label className="label">Звідки платили</label>
-        <input name="wallet" list="wallets" className="field" placeholder="напр. Готівка батька" />
-        <datalist id="wallets">{WALLETS.map((w) => <option key={w} value={w} />)}</datalist>
+        <input name="wallet" list="wallets" className="field" placeholder={`напр. ${wallets(org)[0]}`} />
+        <datalist id="wallets">{wallets(org).map((w) => <option key={w} value={w} />)}</datalist>
       </div>
       <div className="sm:col-span-2">
         <label className="label">Фото чека чи рахунку</label>

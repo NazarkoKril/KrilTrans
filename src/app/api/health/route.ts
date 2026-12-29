@@ -8,6 +8,7 @@ const TABLES = [
   "inbox", "handovers", "change_log", "calendar_events", "reminder_log", "vehicle_direction_history",
   "driver_ledger", "payslips", "month_closes", "tires", "tire_events", "trips", "problems", "km_reports",
   "parts", "tire_requests", "tg_links", "tg_sessions", "tg_notices", "app_admins",
+  "pay_templates", "owners", "partner_users",
 ];
 
 /**

@@ -1,3 +1,4 @@
+import { wallets } from "@/lib/labels";
 import { Eye } from "lucide-react";
 import Link from "next/link";
 import { AddLedgerForm, DecideCard, KmReportCard, LedgerList, PayFormula, PayslipTable, uah } from "@/components/ledger";
@@ -79,7 +80,7 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
             <input type="hidden" name="back" value={back} />
             <div><label className="label">Сума, ₴</label><input name="amount" inputMode="decimal" defaultValue={p.closing > 0 ? p.closing : ""} required className="field w-36" /></div>
             <div><label className="label">Звідки</label><input name="wallet" list="wallets-pay" className="field w-40" placeholder="Рахунок фірми" /></div>
-            <datalist id="wallets-pay">{["Рахунок фірми", "Готівка батька", "Картка Назара"].map((w) => <option key={w} value={w} />)}</datalist>
+            <datalist id="wallets-pay">{wallets(d.me.org).map((w) => <option key={w} value={w} />)}</datalist>
             <button className="btn">Виплачено</button>
           </form>
         </Card>

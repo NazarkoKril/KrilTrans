@@ -22,8 +22,8 @@ function TemplateFields({ t }: { t?: PayTemplate }) {
 
 /** Шаблони зарплати: змінити ставки для всіх одразу і швидко розставити, хто на якому. */
 export function PayTemplates({ d, back }: { d: AppData; back: string }) {
-  const active = d.drivers.filter((x) => x.status !== "inactive");
-  const usage = (id: string) => d.drivers.filter((x) => x.pay_template_id === id);
+  const active = d.ourDrivers.filter((x) => x.status !== "inactive");
+  const usage = (id: string) => d.ourDrivers.filter((x) => x.pay_template_id === id);
   const b = `${back}#templates`;
   return (
     <section id="templates" className="mb-6 scroll-mt-24">
@@ -95,7 +95,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
           </form>
         </Card>
         <div className="space-y-3">
-          <Card title="Один шаблон усім">
+          {d.payTemplates.length > 0 && <Card title="Один шаблон усім">
             <form action={assignPayTemplates} className="flex flex-wrap gap-2">
               <input type="hidden" name="back" value={b} />
               <select name="all" className="field min-w-0 flex-1">
@@ -104,7 +104,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
               <button className="btn">Поставити всім</button>
             </form>
             <p className="mt-2 text-xs text-zinc-500">Своя ставка окремих водіїв лишається.</p>
-          </Card>
+          </Card>}
           <Card title="Новий шаблон">
             <form action={savePayTemplate} className="grid gap-3 sm:grid-cols-4">
               <input type="hidden" name="back" value={b} />

@@ -1,15 +1,37 @@
 import "server-only";
 import { formatDate, vehicleName } from "../domain";
 import { PROBLEM_SCOPE } from "../problems";
-import { getStore, type Store } from "../store";
+import { getServiceStore, getStore, MAIN_ORG, orgStore, supabaseConfigured, demoView, type Store } from "../store";
+import { botContext } from "./context";
 import { wheelPositions } from "../tires";
 import { editMessage, esc, send, sendPhoto, type Keyboard } from "./tg";
 
-/** Чати адмінів: прив'язані в програмі + старий список з налаштувань (TELEGRAM_OWNER_CHAT_IDS). */
-export async function adminChats(store?: Store): Promise<string[]> {
-  const s = store ?? (await getStore());
+/** Кабінет, у якому щось сталося: сповіщення йдуть лише його адмінам. */
+async function noticeOrg(): Promise<string> {
+  const bot = botContext();
+  if (bot) return bot.actor?.org ?? MAIN_ORG;
+  return (await (await import("../session")).getRole()).org;
+}
+
+/**
+ * Сховище для сповіщень: один кабінет. Водій у базі не бачить, хто з адмінів
+ * прив'язаний до бота, тож читаємо сервісним ключем.
+ */
+async function noticeStore(): Promise<Store> {
+  const org = await noticeOrg();
+  const service = !botContext() && supabaseConfigured() && process.env.SUPABASE_SERVICE_ROLE_KEY && !(await demoView());
+  return orgStore(service ? getServiceStore() : await getStore(), org);
+}
+
+/**
+ * Чати адмінів одного кабінету. Старий список з налаштувань
+ * (TELEGRAM_OWNER_CHAT_IDS) — лише для нашої фірми.
+ */
+export async function adminChats(of?: { store: Store; org: string }): Promise<string[]> {
+  const org = of?.org ?? (await noticeOrg());
+  const s = of ? orgStore(of.store, of.org) : await noticeStore();
   const linked = (await s.all("tg_links")).filter((l) => l.role === "admin" && l.active && l.chat_id).map((l) => l.chat_id!);
-  const env = (process.env.TELEGRAM_OWNER_CHAT_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const env = (org === MAIN_ORG ? process.env.TELEGRAM_OWNER_CHAT_IDS ?? "" : "").split(",").map((x) => x.trim()).filter(Boolean);
   return [...new Set([...linked, ...env])];
 }
 
@@ -125,11 +147,11 @@ export async function buildNotice(key: string, store?: Store): Promise<Notice | 
 
 /** Надіслати адмінам те, що чекає рішення, і запам'ятати повідомлення, щоб потім прибрати кнопки. */
 export async function postNotice(key: string) {
-  const store = await getStore();
+  const store = await noticeStore();
   const n = await buildNotice(key, store);
   if (!n) return;
   const url = n.photo ? await store.fileUrl(n.photo) : null;
-  for (const chat of await adminChats(store)) {
+  for (const chat of await adminChats()) {
     const sent = url ? await sendPhoto(chat, url, n.text, { buttons: n.buttons }) : await send(chat, n.text, { buttons: n.buttons });
     if (sent?.message_id) await store.insert("tg_notices", { key, chat_id: chat, message_id: sent.message_id, photo: Boolean(url), text: n.text, created_at: new Date().toISOString() });
   }

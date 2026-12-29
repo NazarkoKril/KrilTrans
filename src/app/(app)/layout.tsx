@@ -5,13 +5,14 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getRole } from "@/lib/session";
 import { BottomNav, MobileExtraNav, TopNav } from "@/components/nav";
-import { logout, setDirection } from "@/lib/actions";
+import { setDirection } from "@/lib/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CommandPalette, PaletteButton, type PaletteItem } from "@/components/command-palette";
 import { vehicleName } from "@/lib/domain";
 import { buildAlerts } from "@/lib/alerts";
 import { loadAll } from "@/lib/data";
 import { demoView } from "@/lib/store";
+import { OpenCabinet } from "@/components/owners";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,8 @@ function Logo() {
 }
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  if ((await getRole()).role === "driver") redirect("/me");
+  const me = await getRole();
+  if (me.role === "driver") redirect("/me");
   const data = await loadAll();
   const { direction, directions, mode, user } = data;
   const urgent = buildAlerts(data).filter((a) => a.level !== "info").length;
@@ -35,7 +37,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const themeButton = <ThemeToggle initial={theme} />;
   const demoOn = await demoView();
+  const cabinet = me.main && me.org !== "main" ? data.owners.find((o) => o.id === me.org) : undefined;
   const paletteItems: PaletteItem[] = [
+    { label: "Профіль", sub: me.main ? "чиї фури, доступи" : "мій вхід", href: "/profile", kind: "page" as const, keys: "профіль власники доступи" },
     demoOn
       ? { label: "Вийти з демо", sub: "повернутись до справжніх даних", href: "/demo?off=1", kind: "page" as const, keys: "demo демо" }
       : { label: "Показати демо", sub: "вигадані дані, щоб подивитись усі можливості", href: "/demo", kind: "page" as const, keys: "demo демо" },
@@ -64,7 +68,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const iconBtn = "relative flex size-9 items-center justify-center rounded-full text-zinc-500 hover:bg-white hover:text-zinc-900";
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen" data-cabinet={`${me.org}:${me.email ?? ""}${demoOn ? ":demo" : ""}`}>
       {demoOn ? (
         <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
           Демо: дані вигадані, щоб подивитись, як усе працює. Справжня база не змінюється.{" "}
@@ -76,6 +80,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
       )}
       <header className="vt-header z-10 space-y-2.5 bg-[color-mix(in_oklab,var(--paper)_82%,transparent)] px-4 py-3 backdrop-blur-xl lg:sticky lg:top-0 lg:space-y-3 lg:px-8 lg:pt-4">
+      {cabinet && (
+        <div className="flex flex-wrap items-center justify-center mx-auto max-w-7xl gap-x-3 gap-y-1 rounded-2xl bg-sky-100 px-4 py-1.5 text-center text-xs text-sky-900">
+          <span>Кабінет партнера: <b>{cabinet.name}</b>. Ви бачите рівно те, що й він.</span>
+          <OpenCabinet id="main" back="/profile" label="Повернутися до своєї фірми" />
+        </div>
+      )}
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <Link href="/" className="order-1" aria-label="KrilTrans — на головну">
             <span className="lg:hidden"><Wordmark className="h-5 w-auto" /></span>
@@ -98,13 +108,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               )}
             </Link>
             {themeButton}
-            {mode === "supabase" && (
-              <form action={logout} className="hidden lg:block">
-                <button title={user.email ? `Вийти (${user.email})` : "Вийти"} className={iconBtn}>
-                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg>
-                </button>
-              </form>
-            )}
+            <Link href="/profile" title={user.email ? `Профіль (${user.email})` : "Профіль"} aria-label="Профіль" className={iconBtn}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" /></svg>
+            </Link>
           </div>
         </div>
         <div className="mx-auto hidden max-w-7xl lg:block">

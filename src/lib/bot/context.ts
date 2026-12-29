@@ -2,7 +2,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /** Хто діє від імені бота: адмін чи водій, прив'язаний до Telegram. */
-export type BotActor = { role: "admin"; email: string | null; name: string } | { role: "driver"; email: string | null; driverId: string; name: string };
+export type BotActor = ({ role: "admin"; email: string | null; name: string } | { role: "driver"; email: string | null; driverId: string; name: string }) & { /** Кабінет: "main" або id партнера. */ org: string };
 
 /** Що бот надсилає в Telegram (для перевірки без справжнього бота). */
 export type BotCall = { method: string; payload: Record<string, unknown>; id?: number };

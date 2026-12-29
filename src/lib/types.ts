@@ -42,6 +42,12 @@ export interface Vehicle {
   odometer_km: number | null;
   next_service_km: number | null;
   gps_source: string | null;
+  /** Чия машина: id з таблиці owners. Порожньо — ще не вказано. */
+  owner_id?: string | null;
+  /** Кабінет, якому належить машина: "main" або id партнера. */
+  org_id?: string;
+  /** Адмін дозволив показувати цю машину на GPS у кабінеті партнера. */
+  gps_ok?: boolean;
   /** Схема коліс: кількість коліс з кожного боку на кожній осі, напр. [1, 2, 1]. */
   tire_layout?: number[] | null;
   // причіп
@@ -49,7 +55,34 @@ export interface Vehicle {
   coupling: Coupling | null;
 }
 
+/** Власник фур: наш (Назар, батько) або партнер зі своїм окремим кабінетом. */
+export interface Owner {
+  id: string;
+  name: string;
+  kind: "own" | "partner";
+  note: string | null;
+  sort: number;
+}
+
+/** Вхід партнера: пошта, з якою він бачить лише кабінет свого власника. */
+export interface PartnerUser {
+  id: string;
+  email: string;
+  name: string;
+  owner_id: string;
+}
+
+/** Адмін нашої фірми. Головний (is_head) дає і забирає доступи. */
+export interface AppAdmin {
+  id: string;
+  email: string;
+  name: string | null;
+  is_head: boolean;
+}
+
 export interface Driver {
+  /** Кабінет: "main" або id партнера. */
+  org_id?: string;
   id: string;
   full_name: string;
   phone: string | null;
@@ -576,6 +609,8 @@ export interface KmReport {
 /** Хто прив'язаний до бота: адмін (за кодом) чи водій (за номером телефону). */
 export interface TgLink {
   id: string;
+  /** Кабінет: адміну партнера приходить лише його. */
+  org_id?: string;
   role: "admin" | "driver";
   /** Одноразовий код для адміна, поки не прив'язався. */
   code: string | null;

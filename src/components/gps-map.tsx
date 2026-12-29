@@ -1,5 +1,6 @@
 "use client";
 
+import { gpsCacheKey } from "@/lib/gps-cache";
 import "leaflet/dist/leaflet.css";
 import Link from "next/link";
 import {
@@ -246,12 +247,11 @@ function DayReport({
 }
 
 /** Останні дані GPS у браузері: показуємо їх одразу, поки сервер тягне свіжі. */
-const CACHE_KEY = "kt-gps-last";
 let cacheStr: string | null = null;
 let cacheVal: Resp | null = null;
 const gpsCache = {
   get(): Resp | null {
-    const s = localStorage.getItem(CACHE_KEY);
+    const s = localStorage.getItem(gpsCacheKey());
     if (s !== cacheStr) {
       cacheStr = s;
       try {
@@ -264,7 +264,8 @@ const gpsCache = {
   },
   save(r: Resp) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(r));
+      for (const k of Object.keys(localStorage)) if (k.startsWith("kt-gps-last") && k !== gpsCacheKey()) localStorage.removeItem(k);
+      localStorage.setItem(gpsCacheKey(), JSON.stringify(r));
     } catch {
       /* немає місця — не страшно */
     }

@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
 import { demoView } from "@/lib/store";
+import { gpsDigits } from "@/lib/gps-access";
 import { freetrackConfigured, freetrackSnapshotFast, plateDigits, type FtAlarm, type FtUnit } from "@/lib/integrations/freetrack";
 import { vehicleName } from "@/lib/domain";
 import { wialonConfigured, wialonUnits } from "@/lib/integrations/wialon";
@@ -71,6 +72,9 @@ export async function GET() {
     else if (b.status === "rejected") errors.push(b.reason instanceof Error ? b.reason.message : String(b.reason));
     if (!units.length && errors.length) return NextResponse.json({ ok: false, error: errors.join(" · ") }, { status: 502 });
   }
+  // Партнер бачить лише свої фури, решта трекерів із сервера не виходить.
+  const allowed = demo ? null : await gpsDigits();
+  if (allowed) units = units.filter((u) => allowed.has(plateDigits(u.name)));
   const byDigits = new Map(d.vehicles.map((v) => [plateDigits(v.plate), v]));
   const points: GpsPoint[] = units.map((u) => {
     const v = byDigits.get(plateDigits(u.name));

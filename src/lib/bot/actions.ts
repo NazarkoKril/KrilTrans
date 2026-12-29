@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "../session";
-import { getStore, sandboxStore, supabaseConfigured, type Store } from "../store";
+import { requireAdmin, requireMain } from "../session";
+import { getOrgStore, sandboxStore, supabaseConfigured, type Store } from "../store";
 import { runInBot, type BotCall } from "./context";
 import { handleUpdate, type TgUpdate } from "./handler";
 import { connectWebhook } from "./setup";
@@ -19,7 +19,7 @@ export async function createAdminCode(form: FormData) {
   const name = String(form.get("name") ?? "").trim() || admin.email?.split("@")[0] || "Адмін";
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => alphabet[b % alphabet.length]).join("");
-  await (await getStore()).insert("tg_links", {
+  await (await getOrgStore()).insert("tg_links", {
     role: "admin", code, chat_id: null, tg_user_id: null, tg_username: null, driver_id: null, name, email: admin.email, active: true, created_at: new Date().toISOString(), linked_at: null,
   });
   back(`?code=${code}`);
@@ -28,7 +28,7 @@ export async function createAdminCode(form: FormData) {
 /** Вимкнути чи ввімкнути людину в боті. Звільнений водій одразу перестає бути почутим. */
 export async function toggleLink(form: FormData) {
   await requireAdmin();
-  const store = await getStore();
+  const store = await getOrgStore();
   const id = String(form.get("id"));
   const l = (await store.all("tg_links")).find((x) => x.id === id);
   if (l) {
@@ -41,7 +41,7 @@ export async function toggleLink(form: FormData) {
 /** Видалити людину з бота назовсім (наприклад, зайвий код). */
 export async function deleteLink(form: FormData) {
   await requireAdmin();
-  const store = await getStore();
+  const store = await getOrgStore();
   const id = String(form.get("id"));
   const l = (await store.all("tg_links")).find((x) => x.id === id);
   if (l) {
@@ -53,7 +53,7 @@ export async function deleteLink(form: FormData) {
 
 /** Під'єднати бота до програми (webhook). */
 export async function connectBot() {
-  await requireAdmin();
+  await requireMain();
   const err = await connectWebhook();
   back(err ? `?err=${encodeURIComponent(err)}` : "?connected=1");
 }
@@ -76,7 +76,7 @@ export type SimInput = { chat: string; name: string; text?: string; data?: strin
 
 /** Надіслати боту повідомлення від імені когось і повернути, що бот відповів (усім чатам). */
 export async function simulateBot(input: SimInput): Promise<BotCall[]> {
-  await requireAdmin();
+  await requireMain();
   const store = simStore(input.reset);
   const outbox: BotCall[] = [];
   const from = { id: Number(input.chat.replace(/\D/g, "")) || 1, first_name: input.name };

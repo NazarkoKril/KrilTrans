@@ -2,7 +2,7 @@ import { addDays, todayKyiv } from "./domain";
 import { actKm, parseAct } from "./act";
 import { wheelPositions } from "./tires";
 import { ACT_ROWS } from "./__fixtures__/act-sample";
-import type {
+import type { AppAdmin, Owner, PartnerUser,
   TgLink,
   TgNotice,
   TgSession,
@@ -144,6 +144,19 @@ export function buildDemoData() {
     { ...trailers[1], id: "t18", plate: "AA 9918 XK", alias: "П-18", status: "repair", direction_id: "np" },
   );
   const vehicles = [...trucks, ...trailers];
+  for (const v of trailers) Object.assign(v, { owner_id: "nazar" });
+  // Чиї фури: більшість Назара, частина батька, дві — партнера з окремим кабінетом.
+  const owners: Owner[] = [
+    { id: "nazar", name: "Назар", kind: "own", note: null, sort: 1 },
+    { id: "marian", name: "Марян (батько)", kind: "own", note: null, sort: 2 },
+    { id: "partner-demo", name: "Петро Коваленко", kind: "partner", note: "Свої дві фури, працює через нас", sort: 3 },
+  ];
+  trucks.forEach((t, i) => {
+    const owner = i === 11 || i === 12 ? "partner-demo" : i >= 7 && i <= 10 ? "marian" : "nazar";
+    const org = owner === "partner-demo" ? owner : "main";
+    for (const v of [t, trailers.find((x) => x.id === t.trailer_id)]) if (v) Object.assign(v, { owner_id: owner, org_id: org, gps_ok: true });
+    if (org !== "main") for (const x of drivers.filter((y) => y.id === t.current_driver_id || y.id === t.second_driver_id)) Object.assign(x, { org_id: org, pay_template_id: null, km_rate: 7 });
+  });
 
   // Терміни документів розкидані так, щоб були і прострочені, і ті, що скоро закінчуються.
   const offsets = [120, 9, 200, 45, -3, 13, 300, 6, 80, 160, 30, 250];
@@ -531,6 +544,12 @@ export function buildDemoData() {
   }] : [];
 
   return {
+    owners,
+    partner_users: [{ id: "pu-1", email: "petro@example.com", name: "Петро Коваленко", owner_id: "partner-demo" }] satisfies PartnerUser[],
+    app_admins: [
+      { id: "aa-1", email: "nazar@example.com", name: "Назар", is_head: true },
+      { id: "aa-2", email: "marian@example.com", name: "Марян", is_head: false },
+    ] satisfies AppAdmin[],
     directions,
     drivers,
     vehicles,

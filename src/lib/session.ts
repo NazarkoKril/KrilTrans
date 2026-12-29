@@ -45,47 +45,95 @@ const currentUser = cache(async (): Promise<{ email: string | null }> => {
   return { email: (data.claims.email as string | undefined) ?? null };
 });
 
-export type Role = { role: "admin"; email: string | null } | { role: "driver"; email: string | null; driverId: string };
+/**
+ * org — кабінет, з яким людина зараз працює ("main" — наша фірма, інакше id партнера).
+ * main — адмін нашої фірми; head — головний, лише він керує доступами.
+ */
+export type Role =
+  | { role: "admin"; email: string | null; name: string | null; org: string; main: boolean; head: boolean }
+  | { role: "driver"; email: string | null; driverId: string; org: string };
 
 const AS_DRIVER_COOKIE = "kt_as_driver";
+const ORG_COOKIE = "kt_org";
 
 /**
- * Хто увійшов. Водій — той, чия пошта вписана в картці водія; усі інші
- * облікові записи (їх створюєте ви з батьком) — адміни.
+ * Хто увійшов: адмін нашої фірми (app_admins), партнер (partner_users) або
+ * водій (його пошта в картці водія). Чужий акаунт нічого не бачить.
  * У демо можна подивитися програму очима водія (перемикач у кабінеті).
  */
 export async function getRole(): Promise<Role> {
   const bot = botContext()?.actor;
-  if (bot) return bot.role === "driver" ? { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId } : { role: "admin", email: bot.email ?? bot.name };
+  if (bot)
+    return bot.role === "driver"
+      ? { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId, org: bot.org }
+      : { role: "admin", email: bot.email ?? bot.name, name: bot.name, org: bot.org, main: bot.org === "main", head: false };
   return currentRole();
 }
 
 const currentRole = cache(async (): Promise<Role> => {
   const user = await requireUser();
-  const { getStore } = await import("./store");
-  // Водіїв і список адмінів питаємо одночасно — на один обмін з базою менше.
-  const [drivers, admins] = await Promise.all([
-    (await getStore()).all("drivers"),
-    supabaseConfigured() ? createSupabaseServerClient().then((c) => c.from("app_admins").select("email").limit(1)) : null,
-  ]);
-  if (!supabaseConfigured()) {
-    const as = (await cookies()).get(AS_DRIVER_COOKIE)?.value;
-    const d = as ? drivers.find((x) => x.id === as) : undefined;
-    return d ? { role: "driver", email: null, driverId: d.id } : { role: "admin", email: null };
-  }
+  const { baseStore, demoView, orgOf } = await import("./store");
+  const store = await baseStore();
   const email = user.email?.toLowerCase();
-  const d = email ? drivers.find((x) => x.email?.toLowerCase() === email) : undefined;
-  if (d) return { role: "driver", email: user.email, driverId: d.id };
-  // Адмін — лише той, чия пошта в списку app_admins (див. міграцію 0008). Чужий акаунт нічого не бачить.
-  if (!admins?.data?.length) redirect("/login?denied=1");
-  return { role: "admin", email: user.email };
+  const c = await cookies();
+  // Адмін нашої фірми може відкрити кабінет партнера, щоб бачити програму його очима.
+  const opened = async () => {
+    const want = c.get(ORG_COOKIE)?.value;
+    if (!want || want === "main") return "main";
+    return (await store.all("owners").catch(() => [])).find((o) => o.id === want && o.kind === "partner")?.id ?? "main";
+  };
+  if (!supabaseConfigured()) {
+    const as = c.get(AS_DRIVER_COOKIE)?.value;
+    const d = as ? (await store.all("drivers")).find((x) => x.id === as) : undefined;
+    return d ? { role: "driver", email: null, driverId: d.id, org: orgOf(d) } : { role: "admin", email: null, name: "Назар", org: await opened(), main: true, head: true };
+  }
+  if (!email) redirect("/login?denied=1");
+  // Ролі беремо зі справжньої бази, навіть коли увімкнено демо. Усе питаємо одночасно — один обмін з базою.
+  const db = await createSupabaseServerClient();
+  const [admins, partners, drivers] = await Promise.all([
+    db.from("app_admins").select("*").ilike("email", likeExact(email)).limit(1),
+    db.from("partner_users").select("*").ilike("email", likeExact(email)).limit(1),
+    db.from("drivers").select("*").ilike("email", likeExact(email)).limit(1),
+  ]);
+  const demo = await demoView();
+  const a = admins.data?.[0] as { name?: string | null; is_head?: boolean } | undefined;
+  if (a) return { role: "admin", email: user.email, name: a.name ?? null, org: await opened(), main: true, head: Boolean(a.is_head) };
+  const p = partners.data?.[0] as { name: string; owner_id: string } | undefined;
+  if (p) return { role: "admin", email: user.email, name: p.name, org: demo ? "main" : p.owner_id, main: false, head: false };
+  const d = drivers.data?.[0] as { id: string; org_id?: string } | undefined;
+  if (d) return { role: "driver", email: user.email, driverId: d.id, org: orgOf(d) };
+  redirect("/login?denied=1");
 });
+
+/** Пошта для точного пошуку без огляду на великі літери: «_» і «%» — звичайні символи. */
+const likeExact = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /** Дії й сторінки адміна. Водія відправляє в його кабінет. */
 export async function requireAdmin() {
   const r = await getRole();
   if (r.role !== "admin") redirect("/me");
   return r;
+}
+
+/** Лише адміни нашої фірми: власники фур, бот, доступи. Партнера повертає на головну. */
+export async function requireMain() {
+  const r = await requireAdmin();
+  if (!r.main) redirect("/");
+  return r;
+}
+
+/** Лише головний адмін: додати чи забрати доступ. */
+export async function requireHead() {
+  const r = await requireMain();
+  if (!r.head) redirect("/profile");
+  return r;
+}
+
+/** Відкрити кабінет партнера ("main" — повернутися до своєї фірми). */
+export async function saveOrg(org: string) {
+  const c = await cookies();
+  if (org === "main") c.delete(ORG_COOKIE);
+  else c.set(ORG_COOKIE, org, { path: "/", sameSite: "lax", httpOnly: true, maxAge: 60 * 60 * 12 });
 }
 
 export async function requireDriver() {

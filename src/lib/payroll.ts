@@ -96,9 +96,12 @@ export const DEFAULT_PAY_TEMPLATES: PayTemplate[] = [
   { id: "own", name: "Зі своїм бронюванням", km_rate: 7.5, monthly_deduction: 0, np_offset: false, note: "Просто ставка за км", sort: 3 },
 ];
 
-/** Шаблони з бази, а якщо таблиці ще немає чи вона порожня — стандартні три. */
-export const withDefaults = (rows: PayTemplate[] | null | undefined) =>
-  (rows?.length ? rows : DEFAULT_PAY_TEMPLATES).map((t) => ({ ...t, km_rate: Number(t.km_rate), monthly_deduction: Number(t.monthly_deduction ?? 0) })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "uk"));
+/**
+ * Шаблони з бази, а якщо таблиці ще немає чи вона порожня — стандартні три.
+ * Партнер починає з порожнього списку: наші ставки йому не показуємо.
+ */
+export const withDefaults = (rows: PayTemplate[] | null | undefined, org = "main") =>
+  (rows?.length ? rows : org === "main" ? DEFAULT_PAY_TEMPLATES : []).map((t) => ({ ...t, km_rate: Number(t.km_rate), monthly_deduction: Number(t.monthly_deduction ?? 0) })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "uk"));
 
 export interface PayTerms {
   template: PayTemplate | null;

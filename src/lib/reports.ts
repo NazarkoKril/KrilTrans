@@ -47,7 +47,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
     const perTruck: ReportSheet[] = dirs.map((dir) => {
       const expenses = d.expenses.filter((e) => e.direction_id === dir.id && inMonth(e.spent_on, month));
       const income = d.income.filter((x) => x.direction_id === dir.id && inMonth(x.period_to, month));
-      const trucks = d.vehicles.filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
+      const trucks = d.ourVehicles.filter((v) => v.kind === "truck").filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
       const rows: CellValue[][] = trucks.map((v) => {
         const vi = income.filter((x) => x.vehicle_id === v.id);
         const ve = expenses.filter((e) => e.vehicle_id === v.id || (e.vehicle_id && e.vehicle_id === v.trailer_id));
@@ -175,6 +175,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
           { header: "Причіп", width: 18 },
           { header: "Пробіг, км", width: 12 },
           { header: "ТО на, км", width: 12 },
+          ...(d.owners.length > 1 ? [{ header: "Власник", width: 20 }] : []),
         ],
         rows: d.vehicles.filter((v) => visible(v.direction_id)).map((v) => [
           vehicleName(v),
@@ -185,6 +186,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
           v.trailer_id ? vehicleName(d.vehicleById.get(v.trailer_id)) : null,
           v.odometer_km,
           v.next_service_km,
+          ...(d.owners.length > 1 ? [d.owners.find((o) => o.id === v.owner_id)?.name ?? null] : []),
         ]),
       },
       {
@@ -195,6 +197,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
           { header: "Рік", width: 6 },
           { header: "Осей", width: 6 },
           { header: "На фурі", width: 22 },
+          ...(d.owners.length > 1 ? [{ header: "Власник", width: 20 }] : []),
         ],
         rows: d.trailers.filter((v) => visible(v.direction_id)).map((t) => [
           vehicleName(t),
@@ -202,6 +205,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
           t.year,
           t.axles,
           d.truckByTrailer.get(t.id) ? vehicleName(d.truckByTrailer.get(t.id)) : "вільний",
+          ...(d.owners.length > 1 ? [d.owners.find((o) => o.id === t.owner_id)?.name ?? null] : []),
         ]),
       },
       {

@@ -1,6 +1,6 @@
 import { FileInput } from "@/components/file-input";
 import Link from "next/link";
-import { WALLETS } from "@/components/forms";
+import { wallets } from "@/lib/labels";
 import { createExpense, setOdometer } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
 import { vehicleName } from "@/lib/domain";
@@ -81,7 +81,7 @@ export default async function QuickPage({ searchParams }: PageProps<"/quick">) {
             <FileInput name="receipt" label="Фото чека" accept="image/*" capture="environment" />
           </div>
           <input name="wallet" list="wallets-q" placeholder="Звідки платили (необов'язково)" className="field" />
-          <datalist id="wallets-q">{WALLETS.map((w) => <option key={w} value={w} />)}</datalist>
+          <datalist id="wallets-q">{wallets(d.me.org).map((w) => <option key={w} value={w} />)}</datalist>
           <button className="btn w-full py-3 text-base">Записати</button>
         </form>
       )}

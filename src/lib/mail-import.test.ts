@@ -21,6 +21,7 @@ function fakeStore(vehicles: Partial<Vehicle>[]): Store & { db: Record<string, u
     async remove(t, id) { db[t] = (db[t] ?? []).filter((r) => (r as { id: string }).id !== id); },
     async uploadFile() { return null; },
     async fileUrl() { return null; },
+    async moveVehicle() {},
   } as Store & { db: Record<string, unknown[]> };
 }
 

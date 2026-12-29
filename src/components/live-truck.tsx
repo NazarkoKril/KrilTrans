@@ -1,5 +1,6 @@
 "use client";
 
+import { gpsCacheKey } from "@/lib/gps-cache";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { RIG_SVG, RIG_VIEWBOX } from "@/components/rig-svg";
@@ -9,7 +10,7 @@ type Resp = { ok: boolean; demo?: boolean; points?: GpsPoint[] };
 
 const readCache = (): GpsPoint[] => {
   try {
-    const r = JSON.parse(localStorage.getItem("kt-gps-last") ?? "null") as Resp | null;
+    const r = JSON.parse(localStorage.getItem(gpsCacheKey()) ?? "null") as Resp | null;
     return r?.ok ? (r.points ?? []) : [];
   } catch {
     return [];

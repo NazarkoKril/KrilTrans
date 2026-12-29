@@ -1,9 +1,11 @@
 import { PageHeader } from "@/components/ui";
 import { GpsMap } from "@/components/gps-map";
+import { requireAdmin } from "@/lib/session";
 import { GPS_SOURCES as SOURCES } from "@/lib/gps-sources";
 
 /** GPS: карта й список фур з FreeTrack, а нижче кнопки, щоб відкрити сайти GPS окремо. */
-export default function GpsPage() {
+export default async function GpsPage() {
+  const me = await requireAdmin();
   return (
     <>
       <PageHeader title="GPS" subtitle="Де зараз фури. Оновлюється кожні 20 секунд." />
@@ -12,7 +14,7 @@ export default function GpsPage() {
         <GpsMap />
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3">
+      {me.main && me.org === "main" && <div className="mb-6 grid grid-cols-2 gap-3">
         {Object.entries(SOURCES).map(([id, s]) => (
           <a key={id} href={s.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-2xl bg-zinc-900 p-3 text-white sm:p-4 shadow-lg transition active:scale-[0.98]">
             <span className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-white/15 sm:flex">
@@ -25,7 +27,7 @@ export default function GpsPage() {
             <span className="text-2xl">↗</span>
           </a>
         ))}
-      </div>
+      </div>}
     </>
   );
 }
