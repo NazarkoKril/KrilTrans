@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { VehicleFields } from "@/components/forms";
@@ -11,7 +12,7 @@ export default async function NewVehiclePage({ searchParams }: PageProps<"/fleet
   const d = await loadAll();
   return (
     <>
-      <Link href="/fleet" className="mb-2 inline-block text-sm text-zinc-500 hover:underline">← Автопарк</Link>
+      <BackLink href="/fleet">Автопарк</BackLink>
       <PageHeader title={kind === "truck" ? "Нова фура (БДФ)" : "Новий причіп (БДФ-причіп)"} />
       <div className="mb-4 flex gap-2">
         <Link href="/fleet/new?kind=truck" className={kind === "truck" ? "btn" : "btn-ghost"}>Фура</Link>

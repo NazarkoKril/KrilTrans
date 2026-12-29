@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { notFound } from "next/navigation";
 import { PayslipTable } from "@/components/ledger";
 import { PrintButton } from "@/components/print-button";
@@ -33,7 +34,7 @@ export default async function PayslipPrint({ params, searchParams }: PageProps<"
             {slip ? `Місяць закрито ${formatDate(slip.closed_at.slice(0, 10))}${slip.closed_by ? `, ${slip.closed_by}` : ""}` : "Попередній розрахунок: місяць ще не закрито"}
           </div>
         </div>
-        <PrintButton />
+        <span className="flex flex-wrap items-center justify-end gap-2 print:hidden"><BackLink href={role.role === "driver" ? "/me" : `/drivers/${x.id}?tab=pay&month=${month}`} className="">Назад</BackLink><PrintButton /></span>
       </div>
       <p className="mb-3">Км з актів: <b>{p.km.toLocaleString("uk-UA")}</b> × ставка <b>{p.km_rate ?? "—"} ₴</b> = <b>{p.km_pay.toLocaleString("uk-UA")} ₴</b></p>
       <PayslipTable p={p} />

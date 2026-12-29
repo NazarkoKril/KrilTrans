@@ -50,7 +50,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
       <PageHeader
         title="Гроші"
         action={
-          <ExportLinks report="money" query={`?month=${month}`} />
+          <ExportLinks report="money" query={`&month=${month}`} />
         }
         subtitle={
           <span className="flex items-center gap-3">

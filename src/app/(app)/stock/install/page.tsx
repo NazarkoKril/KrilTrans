@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { Badge, Empty, PageHeader } from "@/components/ui";
@@ -122,13 +123,13 @@ export default async function StockInstallPage({ searchParams }: PageProps<"/sto
 
   return (
     <>
+      <BackLink href={back}>Склад</BackLink>
       <PageHeader
         title={tire ? "На яку машину поставити?" : "На яку машину видати?"}
         subtitle="Знайдіть фуру за номером, назвою чи водієм. Причіп, який зараз за нею, видно одразу під нею."
       />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-50 px-4 py-3">
         <span className="font-medium">{title}</span>
-        <Link href={back} className="text-sm text-zinc-500 hover:underline">← на склад</Link>
       </div>
 
       <form className="mb-4 flex gap-2">

@@ -1,6 +1,8 @@
 "use client";
 
-import { Printer } from "lucide-react";
+import Link from "next/link";
+import { Printer, TableProperties } from "lucide-react";
+
 export function PrintButton() {
   return (
     <button onClick={() => window.print()} className="btn print:hidden">
@@ -9,12 +11,11 @@ export function PrintButton() {
   );
 }
 
-/** Кнопки «Excel» і «PDF» для будь-якого звіту. */
+/** Веде в конструктор: там вибирають, що саме піде в Excel чи PDF. */
 export function ExportLinks({ report, query = "" }: { report: string; query?: string }) {
   return (
-    <span className="flex flex-wrap gap-2 print:hidden">
-      <a href={`/export/${report}${query}`} className="btn-ghost">⬇ Excel</a>
-      <a href={`/print/${report}${query}`} target="_blank" className="btn-ghost"><Printer className="size-4" /> PDF</a>
-    </span>
+    <Link href={`/report?t=${report}${query}`} className="btn-ghost print:hidden">
+      <TableProperties className="size-4" /> Таблиця: Excel і PDF
+    </Link>
   );
 }

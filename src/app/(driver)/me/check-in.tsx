@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { PendingButton } from "@/components/pending-button";
 import { RigCard } from "@/components/rig-card";
 import { CircleAlert, CircleCheck } from "lucide-react";
@@ -126,8 +127,8 @@ export function CheckIn({ step, driver, truck, trailer, d, ok }: { step: string;
           <p className="text-sm text-amber-700">Спершу адмін має закріпити за вами фуру.</p>
         )}
 
-        <div className="flex justify-between border-t border-zinc-100 pt-3 text-sm">
-          {prev ? <Link href={prev} className="text-zinc-600 underline">← Назад</Link> : step === "wait" ? <Link href="/me?step=truck" className="text-zinc-600 underline">← Назад</Link> : <span />}
+        <div className="flex items-center justify-between border-t border-zinc-100 pt-3 text-sm">
+          {prev ? <BackLink href={prev} className="">Назад</BackLink> : step === "wait" ? <BackLink href="/me?step=truck" className="">Назад</BackLink> : <span />}
           {!first && <Link href="/me" className="text-zinc-500 underline">Скасувати</Link>}
         </div>
       </section>

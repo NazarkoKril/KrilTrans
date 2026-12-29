@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
 import { CalendarDays, Check, Truck, TriangleAlert } from "lucide-react";
@@ -28,13 +29,13 @@ export default async function VisitPage({ searchParams }: PageProps<"/calendar/v
 
   return (
     <>
+      <BackLink href={`/calendar?from=${day}`}>Календар</BackLink>
       <PageHeader
         title={`${vehicleName(v)}`}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" /> {formatDate(day)}</span>
             {trailer && <span className="inline-flex items-center gap-1.5"><Truck className="size-4" /> причіп {vehicleName(trailer)}</span>}
-            <Link href={`/calendar?from=${day}`} className="underline">← календар</Link>
           </span>
         }
       />

@@ -2,7 +2,8 @@ import writeExcelFile from "write-excel-file/node";
 import { NextResponse } from "next/server";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
-import { buildReport, REPORTS, type ReportId } from "@/lib/reports";
+import { buildReport, REPORTS, type CellValue, type ReportId } from "@/lib/reports";
+import { buildTable } from "@/lib/tables";
 
 export const dynamic = "force-dynamic";
 
@@ -10,17 +11,25 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request, ctx: RouteContext<"/export/[report]">) {
   await requireAdmin();
   const { report } = await ctx.params;
-  if (!(report in REPORTS)) return new NextResponse("Невідомий звіт", { status: 404 });
+  if (report !== "table" && !(report in REPORTS)) return new NextResponse("Невідомий звіт", { status: 404 });
   const url = new URL(req.url);
-  const r = buildReport(report as ReportId, await loadAll(), { month: url.searchParams.get("month") ?? undefined });
+  const d = await loadAll();
+  const r = report === "table" ? buildTable(d, url.searchParams) : buildReport(report as ReportId, d, { month: url.searchParams.get("month") ?? undefined });
   const bold = { fontWeight: "bold" as const };
+  const head = { ...bold, backgroundColor: "#E4E4E7", wrap: true, alignVertical: "center" as const };
+  const line = { ...bold, backgroundColor: "#F4F4F5" };
+  const number = (c: { money?: boolean; plain?: boolean } | undefined, v: CellValue) => (typeof v !== "number" || c?.plain ? {} : { format: c?.money ? "#,##0.00" : "#,##0.##" });
   const sheets = r.sheets.map((s) => ({
     sheet: s.name.slice(0, 31),
+    stickyRowsCount: 1,
     columns: s.columns.map((c) => ({ width: c.width ?? 14 })),
     data: [
-      s.columns.map((c) => ({ value: c.header, ...bold })),
-      ...s.rows.map((row) => row.map((v, i) => (v === null ? null : { value: v, ...(s.columns[i]?.money && typeof v === "number" ? { format: "#,##0.00" } : {}) }))),
-      ...(s.total ? [s.total.map((v, i) => (v === null ? null : { value: v, ...bold, ...(s.columns[i]?.money && typeof v === "number" ? { format: "#,##0.00" } : {}) }))] : []),
+      s.columns.map((c) => ({ value: c.header, ...head })),
+      ...s.rows.map((row, n) => {
+        const style = s.strong?.includes(n) ? line : {};
+        return row.map((v, i) => (v === null ? (s.strong?.includes(n) ? { value: "", ...line } : null) : { value: v, ...style, ...number(s.columns[i], v) }));
+      }),
+      ...(s.total ? [s.total.map((v, i) => (v === null ? null : { value: v, ...line, ...number(s.columns[i], v) }))] : []),
     ],
   }));
   const buffer = await writeExcelFile(sheets as never).toBuffer();

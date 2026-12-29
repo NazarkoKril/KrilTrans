@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { TrailerPicker } from "@/components/trailer-forms";
 import { trailerOptions, trailerOut } from "@/lib/trailers";
 import { SlidePill } from "@/components/slide-pill";
@@ -134,7 +135,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
 
   return (
     <>
-      <Link href={`/fleet${isTruck ? "" : "?tab=trailers"}`} className="mb-3 inline-block text-sm text-zinc-500 hover:underline">← Автопарк</Link>
+      <BackLink href={`/fleet${isTruck ? "" : "?tab=trailers"}`}>{isTruck ? "Автопарк" : "Причепи"}</BackLink>
       {(trailer || truck) && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-zinc-500">Комплект</span>

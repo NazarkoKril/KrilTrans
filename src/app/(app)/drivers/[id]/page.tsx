@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-button";
 import { SlidePill } from "@/components/slide-pill";
 import { Kit } from "@/components/vehicle";
 import { PendingButton } from "@/components/pending-button";
@@ -33,7 +34,7 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
 
   return (
     <>
-      <Link href="/drivers" className="mb-2 inline-block text-sm text-zinc-500 hover:underline">← Водії</Link>
+      <BackLink href="/drivers">Водії</BackLink>
       <PageHeader
         title={x.full_name}
         subtitle={

@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
+import { BackLink } from "@/components/back-button";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
 import { formatDate } from "@/lib/domain";
 import { buildReport, REPORTS, type CellValue, type ReportId } from "@/lib/reports";
+import { buildTable } from "@/lib/tables";
 
 export const dynamic = "force-dynamic";
 
@@ -13,14 +15,20 @@ const fmt = (v: CellValue, money?: boolean) =>
 /** Версія звіту для друку: «Зберегти як PDF» у вікні друку дає PDF. */
 export default async function PrintPage({ params, searchParams }: PageProps<"/print/[report]">) {
   const { report } = await params;
-  if (!(report in REPORTS)) notFound();
+  if (report !== "table" && !(report in REPORTS)) notFound();
   const sp = await searchParams;
   await requireAdmin();
   const d = await loadAll();
-  const r = buildReport(report as ReportId, d, { month: typeof sp.month === "string" ? sp.month : undefined });
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) for (const x of [v].flat()) if (x !== undefined) q.append(k, x);
+  const r = report === "table" ? buildTable(d, q) : buildReport(report as ReportId, d, { month: q.get("month") ?? undefined });
+  const wide = r.sheets.some((s) => s.columns.length > 6);
   return (
-    <div className="mx-auto max-w-5xl bg-white p-6 text-[13px] text-black print:p-0">
-      <div className="mb-4 flex items-start justify-between gap-4">
+    <div className="mx-auto max-w-6xl bg-white p-6 text-[13px] text-black print:p-0">
+      {/* Широка таблиця друкується на аркуші впоперек. */}
+      <style>{`@page { size: A4 ${wide ? "landscape" : "portrait"}; margin: 12mm; } @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }`}</style>
+      <BackLink href={report === "table" ? `/report?${q}` : "/report"} className="mb-5">Змінити таблицю</BackLink>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="text-xs text-zinc-500">KrilTrans · сформовано {formatDate(d.today)}</div>
           <h1 className="text-2xl font-semibold">{r.title}</h1>
@@ -28,8 +36,8 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
         <PrintButton />
       </div>
       {r.sheets.map((s) => (
-        <section key={s.name} className="mb-8 break-inside-avoid-page">
-          <h2 className="mb-2 text-base font-semibold">{s.name}</h2>
+        <section key={s.name} className="mb-8 overflow-x-auto print:overflow-visible">
+          {r.sheets.length > 1 && <h2 className="mb-2 text-base font-semibold">{s.name}</h2>}
           {s.rows.length === 0 ? (
             <p className="text-zinc-500">Немає даних</p>
           ) : (
@@ -37,15 +45,15 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
               <thead>
                 <tr>
                   {s.columns.map((c) => (
-                    <th key={c.header} className={`border-b-2 border-black px-1.5 py-1 text-left text-xs font-semibold ${c.money ? "text-right" : ""}`}>{c.header}</th>
+                    <th key={c.header} className={`border-b-2 border-black px-1.5 py-1 text-xs font-semibold ${c.money || c.plain || s.rows.some((r) => typeof r[s.columns.indexOf(c)] === "number") ? "text-right" : "text-left"}`}>{c.header}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {s.rows.map((row, i) => (
-                  <tr key={i} className="border-b border-zinc-200">
+                  <tr key={i} className={`border-b border-zinc-200 ${s.strong?.includes(i) ? "bg-zinc-100 font-semibold" : ""}`}>
                     {row.map((v, j) => (
-                      <td key={j} className={`px-1.5 py-1 ${typeof v === "number" ? "text-right tabular-nums" : ""}`}>{fmt(v, s.columns[j]?.money)}</td>
+                      <td key={j} className={`px-1.5 py-1 ${typeof v === "number" ? "text-right tabular-nums" : ""}`}>{s.columns[j]?.plain ? v : fmt(v, s.columns[j]?.money)}</td>
                     ))}
                   </tr>
                 ))}

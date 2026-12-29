@@ -31,7 +31,7 @@ export default async function DriverLayout({ children }: { children: React.React
           )}
         </span>
       </header>
-      <main className="mx-auto max-w-xl px-4 pt-5 pb-16"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap">{children}</ViewTransition></main>
+      <main className="mx-auto max-w-xl px-4 pt-5 pb-16"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap"><div>{children}</div></ViewTransition></main>
     </div>
   );
 }

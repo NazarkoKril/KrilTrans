@@ -236,6 +236,62 @@ a.kit-part[data-on="true"] { background: var(--color-zinc-900); color: var(--col
   .unit-half:hover svg:not(.lucide) { transform: scale(1.05); }
 }
 
+/* ---------- кнопка «Назад» ---------- */
+.back {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--color-zinc-200);
+  background: var(--color-white);
+  padding: 0.3125rem 1.25rem 0.3125rem 0.3125rem;
+  color: var(--color-zinc-900);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 20px -12px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+  transition: color 260ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 260ms ease;
+}
+.back-dot {
+  position: relative;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  color: var(--color-white);
+}
+/* Чорний кружечок під стрілкою розливається на всю кнопку. */
+.back::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0.3125rem;
+  top: 0.3125rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: var(--color-zinc-900);
+  transition: transform 460ms cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+/* Стрілка виїжджає ліворуч, а друга заїжджає їй услід. */
+.back-dot svg { grid-area: 1 / 1; transition: transform 380ms cubic-bezier(0.3, 0.8, 0.3, 1); }
+.back-dot svg:last-child { transform: translateX(2.25rem); }
+@media (hover: hover) {
+  .back:hover { color: var(--color-white); transform: translateX(-3px); }
+  .back:hover::before { transform: scale(16); }
+  .back:hover .back-dot svg:first-child { transform: translateX(-2.25rem); }
+  .back:hover .back-dot svg:last-child { transform: none; }
+}
+.back:active { color: var(--color-white); transform: scale(0.95); }
+.back:active::before { transform: scale(16); }
+
 /* Перемикачі: підкладка їде до вибраного пункту (components/slide-pill.tsx). */
 .slide-pill {
   position: absolute;

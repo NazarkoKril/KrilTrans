@@ -61,7 +61,7 @@ export default async function ProfilePage() {
                 <h2 className="text-lg font-semibold">Чиї фури</h2>
                 <p className="text-sm text-zinc-500">Довідка для вас і бухгалтера. Власника видно і в автопарку, і в Excel.</p>
               </div>
-              <ExportLinks report="fleet" />
+              <ExportLinks report="owners" />
             </div>
             <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
               {noOwner.length > 0 && <OwnerGroup owner={null} list={noOwner} d={view} />}

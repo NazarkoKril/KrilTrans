@@ -7,8 +7,10 @@ import type { Expense } from "./types";
 export type CellValue = string | number | null;
 export interface ReportSheet {
   name: string;
-  columns: { header: string; width?: number; money?: boolean }[];
+  columns: { header: string; width?: number; money?: boolean; /** Число без розділювача тисяч (рік). */ plain?: boolean }[];
   rows: CellValue[][];
+  /** Номери рядків, які виділяємо: заголовки груп і підсумки. */
+  strong?: number[];
   /** Підсумковий рядок. */
   total?: CellValue[];
 }

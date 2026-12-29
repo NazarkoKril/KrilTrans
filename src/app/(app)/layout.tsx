@@ -40,6 +40,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const demoOn = await demoView();
   const cabinet = me.main && me.org !== "main" ? data.owners.find((o) => o.id === me.org) : undefined;
   const paletteItems: PaletteItem[] = [
+    { label: "Конструктор таблиць", sub: "Excel і PDF: зібрати свою таблицю", href: "/report", kind: "page" as const, keys: "excel pdf звіт друк таблиця експорт" },
     { label: "Профіль", sub: me.main ? "чиї фури, доступи" : "мій вхід", href: "/profile", kind: "page" as const, keys: "профіль власники доступи" },
     demoOn
       ? { label: "Вийти з демо", sub: "повернутись до справжніх даних", href: "/demo?off=1", kind: "page" as const, keys: "demo демо" }
@@ -121,7 +122,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <MobileExtraNav />
       </header>
-      <main className="px-4 pt-4 pb-28 lg:px-8 lg:pt-8 lg:pb-12"><div className="mx-auto max-w-7xl"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap">{children}</ViewTransition></div></main>
+      <main className="px-4 pt-4 pb-28 lg:px-8 lg:pt-8 lg:pb-12"><div className="mx-auto max-w-7xl"><ViewTransition name="page" enter="page-in" exit="page-out" default="page-swap"><div>{children}</div></ViewTransition></div></main>
       <Link
         href="/quick"
         title="Швидко внести: витрата, пробіг, фото"
