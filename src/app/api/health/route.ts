@@ -32,7 +32,8 @@ export async function GET() {
   const tables: Record<string, string> = {};
   await Promise.all(
     TABLES.map(async (t) => {
-      const { error } = await db.from(t).select("*", { count: "exact", head: true });
+      // Не head: на відсутню таблицю такий запит мовчки відповідає без помилки.
+      const { error } = await db.from(t).select("*").limit(1);
       tables[t] = error ? `помилка: ${error.message || error.code}` : "ok";
     }),
   );
