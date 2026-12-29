@@ -2139,11 +2139,11 @@ export async function decideTruckRequest(form: FormData) {
   f.set("id", v.id);
   f.set("current_driver_id", slots[0] ?? "");
   f.set("second_driver_id", slots[1] ?? "");
-  await updateCrew(f);
-  await store.update("drivers", id, { requested_vehicle_id: null });
   await closeNotice(`truck:${id}`, `✓ ${who}: ${vehicleName(v)} підтверджено`);
   await notifyDriver(id, `✓ Ви на фурі ${tgEscape(vehicleName(v))}. Огляньте машину і впишіть пробіг.`);
   if (replaced) await notifyDriver(replaced, `🔁 Фуру ${tgEscape(vehicleName(v))} прийняв ${tgEscape(x.full_name)}.`);
+  // Останнім: updateCrew сам знімає запит і завершує дію.
+  await updateCrew(f);
   done(back);
 }
 

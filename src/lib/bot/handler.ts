@@ -251,7 +251,7 @@ async function start(c: Ctx, action: string) {
   }
   if (!admin) {
     if (!c.driver) return home(c);
-    if (["paid", "problem", "odo", "truck"].includes(action) && !mine?.truck) return send(c.chat, "За вами ще не закріплено фуру. Зверніться до адміна.");
+    if (["paid", "problem", "odo", "truck"].includes(action) && !mine?.truck) return send(c.chat, "За вами зараз немає фури. Вкажіть, на якій ви, і адмін підтвердить.", { buttons: SWITCH });
     switch (action) {
       case "paid":
         await s("amount");
@@ -480,7 +480,7 @@ async function step(c: Ctx, st: State, i: Input) {
     case "checkin:plate": {
       const r = await run(A.checkInTruck, { answer: "other", plate: i.text });
       if (!r.ok) return send(c.chat, `✕ ${esc(r.error)}`);
-      return home(c, "✓ Передав адміну. Коли він підтвердить, натисніть /start, і закінчимо огляд.");
+      return home(c, c.driver?.checked_in_at ? "✓ Передав адміну. Коли він підтвердить, я напишу вам." : "✓ Передав адміну. Коли він підтвердить, натисніть /start, і закінчимо огляд.");
     }
     case "checkin:check":
       if (b === "ok") return checkInKm(c);
@@ -543,6 +543,10 @@ async function onButton(c: Ctx, data: string, m: TgMessage) {
   if (data === "x") {
     await editMessage(c.chat, m.message_id, "Скасовано.");
     return home(c);
+  }
+  if (data === "sw" && c.driver && c.link?.role !== "admin") {
+    await setState(c.store, c.chat, { flow: "checkin", step: "plate", d: {} });
+    return send(c.chat, "Напишіть 4 цифри номера фури, на яку пересідаєте. Дані по ній з'являться, коли адмін підтвердить.", { buttons: CANCEL });
   }
   if (data.startsWith("f:")) {
     // Кнопки кроку зникають після натискання, щоб не натиснути старе.
@@ -634,6 +638,9 @@ async function balance(c: Ctx) {
   ].filter(Boolean).join("\n"));
 }
 
+/** Змінний водій пересідає: сам лише просить, ставить адмін. */
+const SWITCH: Keyboard = [[{ text: "🔁 Я на іншій фурі", data: "sw" }]];
+
 async function truckCard(c: Ctx) {
   const { truck, trailer } = unitsOfDriver(c.vehicles, c.driver!.id);
   if (!truck) return send(c.chat, "За вами ще не закріплено фуру.");
@@ -643,7 +650,7 @@ async function truckCard(c: Ctx) {
     `Пробіг: ${truck.odometer_km?.toLocaleString("uk-UA") ?? "—"} км${truck.next_service_km && truck.odometer_km ? ` · до ТО ${(truck.next_service_km - truck.odometer_km).toLocaleString("uk-UA")} км` : ""}`,
     trailer ? `Причіп: ${esc(vehicleName(trailer))}${trailer.axles ? `, ${trailer.axles} осі` : ""}` : "Без причепа",
     docs.length ? `\n📄 Скоро закінчуються:\n${docs.map((x) => `• ${esc(x.doc_type)} — до ${formatDate(x.expires_on)}`).join("\n")}` : "📄 Документи в порядку на 30 днів",
-  ].join("\n"));
+  ].join("\n"), { buttons: SWITCH });
 }
 
 async function startCheckIn(c: Ctx) {
