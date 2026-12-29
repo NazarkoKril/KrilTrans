@@ -41,7 +41,11 @@ export interface TableConfig {
   only: Record<string, string[]>;
   /** Рядки, які сховали хрестиком. */
   hide: string[];
+  /** Рядки для підпису внизу, через кому. Порожньо — без підпису. */
+  sign: string;
 }
+
+export const signers = (sign: string) => sign.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 6);
 
 const CUSTOM = "x:";
 export const isCustom = (key: string) => key.startsWith(CUSTOM);
@@ -162,6 +166,7 @@ export function configToQuery(cfg: TableConfig, month?: string): string {
   if (cfg.group) q.set("g", cfg.group);
   for (const [k, vals] of Object.entries(cfg.only)) for (const v of vals) q.append("f", `${k}=${v}`);
   for (const h of cfg.hide) q.append("h", h);
+  if (cfg.sign.trim()) q.set("sign", cfg.sign);
   if (month) q.set("month", month);
   return q.toString();
 }
@@ -186,10 +191,11 @@ export function configFromQuery(q: URLSearchParams, presets: TableConfig[]): Tab
     group: q.get("g") ?? "",
     only,
     hide: q.getAll("h"),
+    sign: (q.get("sign") ?? "").slice(0, 120),
   };
 }
 
-const preset = (id: string, set: string, title: string, cols: string[], more: Partial<TableConfig> = {}): TableConfig => ({ preset: id, set, title, cols, sort: "", desc: false, group: "", only: {}, hide: [], ...more });
+const preset = (id: string, set: string, title: string, cols: string[], more: Partial<TableConfig> = {}): TableConfig => ({ preset: id, set, title, cols, sort: "", desc: false, group: "", only: {}, hide: [], sign: "", ...more });
 
 export const PRESETS: TableConfig[] = [
   preset("fleet", "trucks", "Дані по фурах", ["truck", "make", "year", "status", "drivers", "trailer", "km", "service"], { sort: "truck" }),
@@ -202,3 +208,22 @@ export const PRESETS: TableConfig[] = [
   preset("expenses", "expenses", "Витрати", ["date", "unit", "category", "what", "supplier", "wallet", "amount"], { sort: "date" }),
   preset("debts", "debts", "Борги", ["supplier", "count", "oldest", "amount"], { sort: "oldest" }),
 ];
+
+/** «29.12.2026, 19:20» за Києвом. */
+export const stamp = (iso: string) => new Date(iso).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Шаблон чи запис історії для браузера, без самої таблиці. */
+export interface SavedItem {
+  id: string;
+  kind: "template" | "history";
+  name: string;
+  note: string | null;
+  q: string;
+  month: string | null;
+  formats: string | null;
+  count: number | null;
+  by: string | null;
+  at: string;
+  /** Чи збережено саму таблицю, якою вона була. */
+  full: boolean;
+}

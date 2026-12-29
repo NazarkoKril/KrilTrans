@@ -1,11 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { noteLocal } from "@/lib/local-tables";
+import { rememberPdf } from "@/lib/table-actions";
 import { Printer, TableProperties } from "lucide-react";
 
-export function PrintButton() {
+/** З `query` друк записується в історію таблиць. */
+export function PrintButton({ query }: { query?: string }) {
+  const print = () => {
+    if (query) {
+      noteLocal(query, "PDF");
+      void rememberPdf(query).catch(() => {});
+    }
+    window.print();
+  };
   return (
-    <button onClick={() => window.print()} className="btn print:hidden">
+    <button onClick={print} className="btn print:hidden">
       <Printer className="size-4" /> Друк / зберегти PDF
     </button>
   );

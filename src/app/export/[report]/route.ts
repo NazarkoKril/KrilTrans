@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
 import { buildReport, REPORTS, type CellValue, type ReportId } from "@/lib/reports";
+import { fromHistory, remember } from "@/lib/saved-tables";
 import { buildTable } from "@/lib/tables";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +14,12 @@ export async function GET(req: Request, ctx: RouteContext<"/export/[report]">) {
   const { report } = await ctx.params;
   if (report !== "table" && !(report in REPORTS)) return new NextResponse("Невідомий звіт", { status: 404 });
   const url = new URL(req.url);
+  const old = report === "table" ? await fromHistory(url.searchParams.get("from")) : null;
+  if (url.searchParams.has("from") && !old) return new NextResponse("Цього запису вже немає в історії", { status: 404 });
   const d = await loadAll();
-  const r = report === "table" ? buildTable(d, url.searchParams) : buildReport(report as ReportId, d, { month: url.searchParams.get("month") ?? undefined });
+  const made = report === "table" && !old ? buildTable(d, url.searchParams) : null;
+  if (made) await remember(made, "Excel");
+  const r = old?.snapshot ?? made?.report ?? buildReport(report as ReportId, d, { month: url.searchParams.get("month") ?? undefined });
   const bold = { fontWeight: "bold" as const };
   const head = { ...bold, backgroundColor: "#E4E4E7", wrap: true, alignVertical: "center" as const };
   const line = { ...bold, backgroundColor: "#F4F4F5" };
@@ -32,6 +37,7 @@ export async function GET(req: Request, ctx: RouteContext<"/export/[report]">) {
       ...(s.total ? [s.total.map((v, i) => (v === null ? null : { value: v, ...line, ...number(s.columns[i], v) }))] : []),
     ],
   }));
+  for (const s of r.sign ?? []) sheets[0].data.push([], [{ value: `${s}: ____________________     Дата: ______________` }]);
   const buffer = await writeExcelFile(sheets as never).toBuffer();
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

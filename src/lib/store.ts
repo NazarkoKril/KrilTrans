@@ -23,6 +23,7 @@ import type {
   Part,
   PartnerUser,
   PayTemplate,
+  SavedTable,
   LedgerEntry,
   MonthClose,
   Payslip,
@@ -70,6 +71,7 @@ export interface Tables {
   tg_links: TgLink;
   tg_sessions: TgSession;
   tg_notices: TgNotice;
+  saved_tables: SavedTable;
 }
 export type TableName = keyof Tables;
 

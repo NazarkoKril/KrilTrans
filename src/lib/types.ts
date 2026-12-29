@@ -373,6 +373,24 @@ export interface LedgerEntry {
  * Шаблон нарахування зарплати. Рахується так:
  * км × ставка − фіксоване відрахування за місяць − те, що Нова пошта виплатила водію сама.
  */
+/** Шаблон конструктора таблиць або запис в історії зроблених файлів. */
+export interface SavedTable {
+  org_id?: string;
+  id: string;
+  kind: "template" | "history";
+  name: string;
+  note: string | null;
+  /** Налаштування таблиці, без місяця (див. table-config.ts). */
+  query: string;
+  month: string | null;
+  formats: string | null;
+  row_count: number | null;
+  /** Готова таблиця такою, якою її зробили. */
+  snapshot: import("./reports").Report | null;
+  created_by: string | null;
+  created_at: string;
+}
+
 export interface PayTemplate {
   org_id?: string;
   id: string;

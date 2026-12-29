@@ -5,7 +5,7 @@ import { COUPLING, DRIVER_STATUS, EXPENSE_CATEGORY, VEHICLE_STATUS } from "./lab
 import { draftPayslip } from "./payroll";
 import { openProblemsByUnit } from "./problems";
 import type { CellValue, Report } from "./reports";
-import { configFromQuery, PRESETS, toSheet, type TableCol, type TableRow, type TableSet } from "./table-config";
+import { applyTable, configFromQuery, configToQuery, PRESETS, signers, toSheet, type TableCol, type TableRow, type TableSet } from "./table-config";
 import type { DirectionId, DocumentRecord, Expense, Vehicle } from "./types";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -311,10 +311,11 @@ export function presetsFor(d: AppData) {
 }
 
 /** Своя таблиця з конструктора: той самий вигляд іде в Excel і на друк. */
-export function buildTable(d: AppData, q: URLSearchParams): Report {
+export function buildTable(d: AppData, q: URLSearchParams) {
   const month = monthParam(q.get("month"), d.today);
   const cfg = configFromQuery(q, presetsFor(d));
   const set = tableSets(d, month).find((s) => s.id === cfg.set)!;
   const label = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("uk-UA", { month: "long", year: "numeric", timeZone: "UTC" });
-  return { title: set.month ? `${cfg.title}: ${label}` : cfg.title, file: `kriltrans-${cfg.preset}-${set.month ? month : d.today}`, sheets: [toSheet(set, cfg)] };
+  const report: Report = { title: set.month ? `${cfg.title}: ${label}` : cfg.title, file: `kriltrans-${cfg.preset}-${set.month ? month : d.today}`, sheets: [toSheet(set, cfg)], ...(signers(cfg.sign).length ? { sign: signers(cfg.sign) } : {}) };
+  return { report, name: cfg.title, query: configToQuery(cfg), month: set.month ? month : null, count: applyTable(set, cfg).count };
 }

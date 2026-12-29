@@ -5,6 +5,8 @@ import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
 import { formatDate } from "@/lib/domain";
 import { buildReport, REPORTS, type CellValue, type ReportId } from "@/lib/reports";
+import { fromHistory } from "@/lib/saved-tables";
+import { stamp } from "@/lib/table-config";
 import { buildTable } from "@/lib/tables";
 
 export const dynamic = "force-dynamic";
@@ -21,19 +23,22 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
   const d = await loadAll();
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) for (const x of [v].flat()) if (x !== undefined) q.append(k, x);
-  const r = report === "table" ? buildTable(d, q) : buildReport(report as ReportId, d, { month: q.get("month") ?? undefined });
+  const old = report === "table" ? await fromHistory(q.get("from")) : null;
+  if (q.has("from") && !old) notFound();
+  const made = report === "table" && !old ? buildTable(d, q) : null;
+  const r = old?.snapshot ?? made?.report ?? buildReport(report as ReportId, d, { month: q.get("month") ?? undefined });
   const wide = r.sheets.some((s) => s.columns.length > 6);
   return (
     <div className="mx-auto max-w-6xl bg-white p-6 text-[13px] text-black print:p-0">
       {/* Широка таблиця друкується на аркуші впоперек. */}
       <style>{`@page { size: A4 ${wide ? "landscape" : "portrait"}; margin: 12mm; } @media print { thead { display: table-header-group; } tr { break-inside: avoid; } }`}</style>
-      <BackLink href={report === "table" ? `/report?${q}` : "/report"} className="mb-5">Змінити таблицю</BackLink>
+      <BackLink href={made ? `/report?${q}` : "/report"} className="mb-5">{old ? "До таблиць" : "Змінити таблицю"}</BackLink>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-xs text-zinc-500">KrilTrans · сформовано {formatDate(d.today)}</div>
+          <div className="text-xs text-zinc-500">KrilTrans · {old ? `з історії, зроблено ${stamp(old.created_at)}` : `сформовано ${formatDate(d.today)}`}</div>
           <h1 className="text-2xl font-semibold">{r.title}</h1>
         </div>
-        <PrintButton />
+        <PrintButton query={made ? q.toString() : undefined} />
       </div>
       {r.sheets.map((s) => (
         <section key={s.name} className="mb-8 overflow-x-auto print:overflow-visible">
@@ -71,6 +76,18 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
           )}
         </section>
       ))}
+      {r.sign && (
+        <div className="mt-12 grid break-inside-avoid gap-x-10 gap-y-10 sm:grid-cols-2 print:grid-cols-2">
+          {r.sign.map((x) => (
+            <div key={x} className="flex items-end gap-2">
+              <span className="font-medium">{x}</span>
+              <span className="flex-1 border-b border-black" />
+              <span className="text-zinc-500">дата</span>
+              <span className="w-24 border-b border-black" />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

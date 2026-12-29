@@ -3,6 +3,7 @@ import { TableBuilder } from "@/components/table-builder";
 import { PageHeader } from "@/components/ui";
 import { loadAll } from "@/lib/data";
 import { requireAdmin } from "@/lib/session";
+import { savedItems } from "@/lib/saved-tables";
 import { configFromQuery } from "@/lib/table-config";
 import { monthParam, presetsFor, tableSets } from "@/lib/tables";
 
@@ -26,12 +27,13 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
   const month = monthParam(q.get("month"), d.today);
   const presets = presetsFor(d);
   const initial = configFromQuery(q, presets);
+  const library = await savedItems();
   const [href, label] = BACK[initial.preset] ?? ["/fleet", "Автопарк"];
   return (
     <>
       <BackLink href={href}>{label}</BackLink>
       <PageHeader title="Таблиця" subtitle="Виберіть, що показати, складіть стовпці як вам зручно і заберіть в Excel або PDF" />
-      <TableBuilder sets={tableSets(d, month)} presets={presets} initial={initial} month={month} org={d.me.org} />
+      <TableBuilder sets={tableSets(d, month)} presets={presets} initial={initial} month={month} org={d.me.org} library={library} main={d.me.role === "admin" && d.me.main} />
     </>
   );
 }

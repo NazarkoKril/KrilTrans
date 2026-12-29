@@ -1304,7 +1304,7 @@ async function payTemplates(store: Awaited<ReturnType<typeof getStore>>, org: st
   return withDefaults(rows?.filter((t) => orgOf(t) === org), org);
 }
 
-const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте найновіший файл оновлення (зараз 0014_driver_only_own_truck.sql) → Run";
+const NEED_DB = "Спершу оновіть базу: Supabase → SQL Editor → вставте найновіший файл оновлення (зараз 0015_saved_tables.sql) → Run";
 
 /** Запис, що потребує нових колонок бази: зрозуміла підказка, якщо базу ще не оновили. */
 async function needDb<T>(p: Promise<T>): Promise<T> {

@@ -15,7 +15,7 @@ const set: TableSet = {
     { id: "4", cur: "₴", v: { truck: "D", owner: "Назар", sum: 2.5 } },
   ],
 };
-const cfg: TableConfig = { preset: "money", set: "money", title: "Т/1", cols: ["truck", "sum"], sort: "", desc: false, group: "", only: {}, hide: [] };
+const cfg: TableConfig = { preset: "money", set: "money", title: "Т/1", cols: ["truck", "sum"], sort: "", desc: false, group: "", only: {}, hide: [], sign: "" };
 const ids = (c: Partial<TableConfig>) => applyTable(set, { ...cfg, ...c }).blocks.flatMap((b) => b.rows.map((r) => r.id));
 
 describe("конструктор таблиць", () => {
@@ -34,7 +34,7 @@ describe("конструктор таблиць", () => {
     expect(applyTable(set, { ...cfg, only: { owner: ["Назар"] } }).cols[1].label).toBe("Сума, ₴");
   });
   it("адреса зберігає всі налаштування, і свої стовпці теж", () => {
-    const full = { ...cfg, preset: "money", cols: ["truck", customKey("Підпис, дата = так")], sort: "sum", desc: true, group: "owner", only: { owner: ["Назар", "A=B, C"] }, hide: ["1", "2"] };
+    const full = { ...cfg, preset: "money", cols: ["truck", customKey("Підпис, дата = так")], sort: "sum", desc: true, group: "owner", only: { owner: ["Назар", "A=B, C"] }, hide: ["1", "2"], sign: "Склав, Перевірив" };
     expect(configFromQuery(new URLSearchParams(configToQuery(full)), PRESETS)).toEqual(full);
   });
   it("аркуш: групи й підсумки виділені, назва без заборонених знаків", () => {

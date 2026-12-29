@@ -17,6 +17,8 @@ export interface ReportSheet {
 export interface Report {
   title: string;
   file: string;
+  /** Хто підписує внизу: «Склав», «Перевірив». */
+  sign?: string[];
   sheets: ReportSheet[];
 }
 
