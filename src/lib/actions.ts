@@ -10,12 +10,12 @@ import { wheelPositions } from "./tires";
 import { BotDone, BotError, botContext } from "./bot/context";
 import { closeNotice, deciderName, notifyDriver, postNotice } from "./bot/notify";
 import { crewOf, formatDate, personOf, todayKyiv, vehicleName } from "./domain";
-import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, VEHICLE_STATUS } from "./labels";
+import { DRIVER_STATUS, EXPENSE_CATEGORY, HANDOVER_CHECKS, TRAILER_OUT, VEHICLE_STATUS, type TrailerOut } from "./labels";
 import { draftPayslip, FIXED_TEXT, isClosed, LEDGER_KIND, monthOf, NP_PAID_TEXT, payTerms, signedAmount, withDefaults } from "./payroll";
 import { DEFAULT_REQUIRED, isLow, lowStockText } from "./parts";
 import { applyNote, parseUploadNote, PROBLEM_SCOPE, unitsOfDriver } from "./problems";
 import { notifyAdmins, tgEscape } from "./telegram";
-import { getRole, requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
+import { getRole, requireAdmin, requireDriver, requireMain, requireUser, saveDirection, setPreviewDriver } from "./session";
 import { baseStore, createSupabaseServerClient, orgStore, getOrgStore, findTruckForDriver, getStore, orgOf, supabaseConfigured } from "./store";
 import type {
   ChangeLog,
@@ -280,13 +280,6 @@ export async function updateCrew(form: FormData) {
     }
     await noteCrew(store, other, crewOf(other).filter((x) => !gone.includes(x)));
   }
-  if (trailer && trailer !== v.trailer_id) {
-    const holder = all.find((x) => x.trailer_id === trailer && x.id !== id);
-    if (holder) {
-      await store.update("vehicles", holder.id, { trailer_id: null });
-      await log("vehicle", holder.id, "trailer_id", vName(trailer), `переставлено на ${vName(id)}`);
-    }
-  }
   if (direction !== v.direction_id) {
     await store.insert("vehicle_direction_history", {
       vehicle_id: id,
@@ -300,7 +293,6 @@ export async function updateCrew(form: FormData) {
     status,
     current_driver_id: d1,
     second_driver_id: d2,
-    trailer_id: trailer,
     direction_id: direction,
     odometer_km: odometer,
     next_service_km: nextService,
@@ -312,15 +304,100 @@ export async function updateCrew(form: FormData) {
   await log("vehicle", id, "status", VEHICLE_STATUS[v.status].label, VEHICLE_STATUS[status].label);
   await log("vehicle", id, "current_driver_id", driverName(v.current_driver_id), driverName(d1));
   await log("vehicle", id, "second_driver_id", driverName(v.second_driver_id), driverName(d2));
-  await log("vehicle", id, "trailer_id", vName(v.trailer_id), vName(trailer));
-  if (trailer !== v.trailer_id) {
-    if (v.trailer_id) await log("vehicle", v.trailer_id, "trailer_id", vName(id), null);
-    if (trailer) await log("vehicle", trailer, "trailer_id", null, vName(id));
-  }
   await log("vehicle", id, "direction_id", dirName(v.direction_id), dirName(direction));
   await log("vehicle", id, "odometer_km", v.odometer_km?.toString() ?? null, odometer?.toString() ?? null);
   await log("vehicle", id, "next_service_km", v.next_service_km?.toString() ?? null, nextService?.toString() ?? null);
+  await hitch(store, id, trailer, form);
   done();
+}
+
+/**
+ * Поставити на фуру причіп (або зняти: trailer = null). Каже адмінам і водіям, з якої фури
+ * його забрали, а старий іде туди, куди вибрали: old_to = swap (на ту фуру), free, repair, sale, sold, other.
+ */
+async function hitch(store: Awaited<ReturnType<typeof getStore>>, truckId: string, trailer: string | null, form: FormData) {
+  const all = await store.all("vehicles");
+  const get = (x: string | null) => all.find((y) => y.id === x);
+  const v = get(truckId);
+  if (!v) fail("Машину не знайдено");
+  const old = get(v.trailer_id);
+  if ((old?.id ?? null) === trailer) return;
+  const next = get(trailer);
+  if (trailer && (!next || next.kind !== "trailer")) fail("Причіп не знайдено");
+  if (next && orgOf(next) !== orgOf(v)) fail("Цей причіп в іншому кабінеті. Спершу віддайте його власнику фури в «Профіль → Чиї фури».");
+  const holder = next && all.find((x) => x.trailer_id === next.id && x.id !== v.id);
+  const pick = str(form, "old_to");
+  const swap = pick === "swap" && Boolean(old && holder);
+  const out = pick && pick in TRAILER_OUT ? (pick as TrailerOut) : "free";
+  const why = [TRAILER_OUT[out].label.toLowerCase(), str(form, "old_note")].filter(Boolean).join(" · ");
+
+  // Один причіп — одна фура: спершу відчіпляємо, потім чіпляємо.
+  if (old) await store.update("vehicles", v.id, { trailer_id: null });
+  if (holder) await store.update("vehicles", holder.id, { trailer_id: null });
+  if (next) {
+    await store.update("vehicles", v.id, { trailer_id: next.id });
+    await store.update("vehicles", next.id, { status: v.status });
+  }
+  if (old && swap) await store.update("vehicles", holder!.id, { trailer_id: old.id });
+  if (old) await store.update("vehicles", old.id, { status: swap ? holder!.status : TRAILER_OUT[out].status });
+
+  const n = (x?: Vehicle | null) => (x ? vehicleName(x) : null);
+  await log("vehicle", v.id, "trailer_id", n(old), n(next));
+  if (next) await log("vehicle", next.id, "trailer_id", n(holder), n(v));
+  if (holder) await log("vehicle", holder.id, "trailer_id", n(next), swap ? n(old) : `переставлено на ${n(v)}`);
+  if (old) await log("vehicle", old.id, "trailer_id", n(v), swap ? n(holder) : null);
+  if (old && !swap) await log("vehicle", old.id, "trailer_out", null, why);
+
+  const text = [
+    next ? `🔗 Причіп <b>${tgEscape(n(next)!)}</b> тепер за фурою <b>${tgEscape(n(v)!)}</b>.` : `🔗 З фури <b>${tgEscape(n(v)!)}</b> знято причіп.`,
+    holder ? `Забрано з фури ${tgEscape(n(holder)!)}: ${swap ? `вона отримала причіп ${tgEscape(n(old)!)}` : "вона лишилась без причепа"}.` : null,
+    old && !swap ? `Причіп ${tgEscape(n(old)!)}: ${tgEscape(why)}.` : null,
+  ].filter(Boolean).join("\n");
+  await notifyAdmins(text);
+  for (const x of new Set([...crewOf(v), ...(holder ? crewOf(holder) : [])])) await notifyDriver(x, text);
+}
+
+/** «Чиї фури»: замінити причіп на фурі. */
+export async function swapTrailer(form: FormData) {
+  await requireAdmin();
+  await hitch(await crewStore(), req(form, "id"), str(form, "trailer_id"), form);
+  done("/profile#owners");
+}
+
+/** «Чиї фури»: віддати причіп іншому власнику. to: stay — далі за тією ж фурою, none — без фури, або id фури. */
+export async function giveTrailer(form: FormData) {
+  await requireMain();
+  const store = await crewStore();
+  const id = req(form, "trailer_id");
+  const owner = req(form, "owner_id");
+  const to = str(form, "to") ?? "stay";
+  const [all, owners] = await Promise.all([store.all("vehicles"), store.all("owners")]);
+  const t = all.find((x) => x.id === id && x.kind === "trailer");
+  if (!t) fail("Причіп не знайдено");
+  const target = owners.find((o) => o.id === owner);
+  if (!target) fail("Власника не знайдено");
+  const truck = to === "stay" || to === "none" ? undefined : all.find((x) => x.id === to && x.kind === "truck");
+  if (truck ? truck.owner_id !== owner : to !== "stay" && to !== "none") fail("Ця фура не його: виберіть фуру нового власника");
+  const holder = all.find((x) => x.trailer_id === id);
+  const org = target.kind === "partner" ? target.id : "main";
+  // Іде в інший кабінет або лишається без фури: знімаємо з нинішньої.
+  if (holder && !truck && (to === "none" || org !== orgOf(t))) await hitch(store, holder.id, null, form);
+  else if (!holder && to === "none") {
+    const pick = str(form, "old_to");
+    if (pick && pick in TRAILER_OUT) {
+      await store.update("vehicles", id, { status: TRAILER_OUT[pick as TrailerOut].status });
+      await log("vehicle", id, "trailer_out", null, [TRAILER_OUT[pick as TrailerOut].label.toLowerCase(), str(form, "old_note")].filter(Boolean).join(" · "));
+    }
+  }
+  if (t.owner_id !== owner) {
+    // З фури, яка лишається в іншому кабінеті, причіп база відчепить сама: пишемо це в її історію.
+    if (truck && holder && org !== orgOf(t)) await hitch(store, holder.id, null, new FormData());
+    await needDb(store.moveVehicle({ vehicle: id, owner, trailer: false, drivers: false, history: false }));
+    // Між кабінетами не пишемо: партнер не має бачити імен наших власників.
+    if (org === orgOf(t)) await log("vehicle", id, "owner_id", owners.find((o) => o.id === t.owner_id)?.name ?? null, target.name);
+  }
+  if (truck) await hitch(store, truck.id, id, form);
+  done("/profile#owners");
 }
 
 /** Екіпаж міняє й фури партнерів, яких у себе не показуємо, тож наш адмін читає всі кабінети. */

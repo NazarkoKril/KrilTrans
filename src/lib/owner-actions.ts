@@ -75,9 +75,17 @@ export async function moveVehicle(form: FormData) {
   const ids = form.getAll("vehicle_id").filter((x): x is string => typeof x === "string" && x !== "");
   if (!ids.length) fail("Позначте, які машини перенести");
   const owner = str(form, "owner_id") ?? fail("Виберіть, кому перенести");
+  // Що переносимо: весь комплект, лише фуру чи лише причіп.
+  const what = str(form, "what") ?? "kit";
+  if (what === "trailer") {
+    const all = await (await baseStore()).all("vehicles");
+    const trailers = ids.map((x) => all.find((v) => v.id === x)).map((v) => (v?.kind === "truck" ? v.trailer_id : v?.id)).filter((x): x is string => Boolean(x));
+    if (!trailers.length) fail("На позначених фурах немає причепів");
+    ids.splice(0, ids.length, ...trailers);
+  }
   await returnGuests(ids, owner);
   for (const vehicle of ids)
-    await db(store.moveVehicle({ vehicle, owner, trailer: form.get("trailer") === "on", drivers: form.get("drivers") === "on", history: form.get("history") === "on" }));
+    await db(store.moveVehicle({ vehicle, owner, trailer: what === "kit", drivers: form.get("drivers") === "on", history: form.get("history") === "on" }));
   // Якщо фуру віддали власнику, якого в себе не показуємо, її сторінки в нас уже немає.
   const back = str(form, "back");
   const visible = (await store.all("vehicles")).some((v) => v.id === ids[0]);

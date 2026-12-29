@@ -24,7 +24,7 @@ export default async function ProfilePage() {
     : [[], [], [], [], null];
   vehicles.sort((a, b) => a.plate.localeCompare(b.plate));
   drivers.sort((a, b) => a.full_name.localeCompare(b.full_name, "uk"));
-  const view = { owners: d.owners, vehicleById: new Map(vehicles.map((v) => [v.id, v])), driverById: new Map(drivers.map((x) => [x.id, x])) };
+  const view = { owners: d.owners, changeLog: d.changeLog, vehicleById: new Map(vehicles.map((v) => [v.id, v])), driverById: new Map(drivers.map((x) => [x.id, x])) };
   const ownerName = (id: string) => d.owners.find((o) => o.id === id)?.name ?? "?";
   const noOwner = vehicles.filter((v) => !d.owners.some((o) => o.id === v.owner_id));
   const people = [

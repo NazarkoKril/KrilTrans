@@ -1,3 +1,5 @@
+import { TrailerPicker } from "@/components/trailer-forms";
+import { trailerOptions, trailerOut } from "@/lib/trailers";
 import { SlidePill } from "@/components/slide-pill";
 import { PendingButton } from "@/components/pending-button";
 import { ViewTransition } from "react";
@@ -77,7 +79,7 @@ function DataCard({ v, d }: { v: Vehicle; d: AppData }) {
   return (
     <Card
       title={v.kind === "truck" ? "Дані фури" : "Дані причепа"}
-      action={<History entries={d.changeLog.filter((e) => e.entity_id === v.id)} fields={["data", "photo"]} />}
+      action={<History entries={d.changeLog.filter((e) => e.entity_id === v.id)} fields={["data", "photo", "owner_id", ...(v.kind === "trailer" ? ["trailer_id", "trailer_out"] : [])]} />}
     >
       <Specs v={v} />
       <div className="mt-3">
@@ -91,7 +93,7 @@ function DataCard({ v, d }: { v: Vehicle; d: AppData }) {
             <form action={moveVehicle}>
               <input type="hidden" name="vehicle_id" value={v.id} />
               <input type="hidden" name="back" value={`/fleet/${v.id}`} />
-              <MoveFields owners={d.owners} except={v.owner_id} />
+              <MoveFields owners={d.owners} except={v.owner_id} trailer={v.kind === "trailer"} alone={!v.trailer_id} />
             </form>
           </Disclosure>
         </div>
@@ -129,8 +131,6 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
   const crewOptions = d.allDrivers.filter(sameOrg);
   // На фуру партнера можна поставити й нашого водія (якщо в нього там ще немає картки).
   const ourDrivers = v.org_id && v.org_id !== d.me.org ? d.drivers.filter((x) => (x.org_id ?? "main") === d.me.org && x.status !== "inactive" && !crewOptions.some((y) => y.linked_driver_id === x.id)) : [];
-  const freeTrailers = d.trailers.filter(sameOrg).filter((t) => !d.truckByTrailer.has(t.id) || t.id === v.trailer_id);
-  const busyTrailers = d.trailers.filter(sameOrg).filter((t) => d.truckByTrailer.has(t.id) && t.id !== v.trailer_id);
 
   return (
     <>
@@ -197,7 +197,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
             ) : (
               <div className="mt-5 text-sm">
                 <div className="mb-1 text-xs text-zinc-500">Зараз на фурі</div>
-                {truck ? <Plate vehicle={truck} className="text-lg" /> : <span className="text-zinc-500">вільний</span>}
+                {truck ? <Plate vehicle={truck} className="text-lg" /> : <span className="text-zinc-500">{trailerOut(v, truck, d.changeLog) ?? "вільний"}</span>}
               </div>
             )}
           </div>
@@ -248,18 +248,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
                       {Object.entries(VEHICLE_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label className="label">Причіп</label>
-                    <select name="trailer_id" defaultValue={v.trailer_id ?? ""} className="field">
-                      <option value="">— без причепа —</option>
-                      <optgroup label="Вільні">
-                        {freeTrailers.map((t) => <option key={t.id} value={t.id}>{vehicleName(t)}</option>)}
-                      </optgroup>
-                      <optgroup label="Переставити з іншої фури">
-                        {busyTrailers.map((t) => <option key={t.id} value={t.id}>{vehicleName(t)} — зараз на {vehicleName(d.truckByTrailer.get(t.id))}</option>)}
-                      </optgroup>
-                    </select>
-                  </div>
+                  <TrailerPicker key={v.trailer_id ?? "none"} current={trailer ? { id: trailer.id, name: vehicleName(trailer) } : null} options={trailerOptions(v, { vehicles: d.allVehicles, driverById: d.driverById, owners: d.owners, changeLog: d.changeLog })} />
                   <div>
                     <label className="label">Водій 1</label>
                     <select name="current_driver_id" defaultValue={v.current_driver_id ?? ""} className="field">

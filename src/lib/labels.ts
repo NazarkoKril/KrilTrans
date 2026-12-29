@@ -15,6 +15,16 @@ export const VEHICLE_STATUS: Record<VehicleStatus, { label: string; tone: string
   inactive: { label: "Не в роботі", tone: "bg-zinc-200 text-zinc-700" },
 };
 
+/** Куди дівається причіп, який зняли з фури. */
+export type TrailerOut = "free" | "repair" | "sale" | "sold" | "other";
+export const TRAILER_OUT: Record<TrailerOut, { label: string; status: VehicleStatus }> = {
+  free: { label: "Вільний, стоїть", status: "waiting" },
+  repair: { label: "На ремонт", status: "repair" },
+  sale: { label: "На продаж", status: "inactive" },
+  sold: { label: "Продано", status: "inactive" },
+  other: { label: "Інше", status: "inactive" },
+};
+
 export const DRIVER_STATUS: Record<DriverStatus, { label: string; tone: string }> = {
   working: { label: "Працює", tone: "bg-emerald-100 text-emerald-800" },
   rest: { label: "Відпочиває", tone: "bg-sky-100 text-sky-800" },
@@ -48,6 +58,8 @@ export const HANDOVER_CHECKS: Record<string, string> = {
 
 /** Назви полів для історії змін. */
 export const FIELD_LABEL: Record<string, string> = {
+  trailer_out: "Причіп знято",
+  owner_id: "Власник",
   expense: "Витрата",
   status: "Статус",
   current_driver_id: "Водій 1",
