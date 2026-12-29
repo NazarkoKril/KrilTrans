@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/session";
 import { demoView } from "@/lib/store";
-import { gpsDigits } from "@/lib/gps-access";
+import { gpsFilter } from "@/lib/gps-access";
 import { WIALON_ID_BASE } from "@/lib/integrations/wialon";
 import { freetrackConfigured, freetrackDay, freetrackSnapshotFast, kyivToday, plateDigits, type FtDay } from "@/lib/integrations/freetrack";
 
@@ -47,10 +47,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, demo: true, day: { ...DEMO, date, route, parkings, fuelEvents } });
   }
   try {
-    const allowed = await gpsDigits();
+    const allowed = await gpsFilter();
     if (allowed) {
       const unit = (await freetrackSnapshotFast()).snap.units.find((u) => u.id === id);
-      if (!unit || !allowed.has(plateDigits(unit.name))) return NextResponse.json({ ok: false, error: "Цієї фури немає у вашому кабінеті" }, { status: 403 });
+      if (!unit || !allowed(plateDigits(unit.name))) return NextResponse.json({ ok: false, error: "Цієї фури немає у вашому кабінеті" }, { status: 403 });
     }
     return NextResponse.json({ ok: true, day: await freetrackDay(id, date) });
   } catch (e) {

@@ -47,7 +47,7 @@ export function buildReport(id: ReportId, d: AppData, params: { month?: string }
     const perTruck: ReportSheet[] = dirs.map((dir) => {
       const expenses = d.expenses.filter((e) => e.direction_id === dir.id && inMonth(e.spent_on, month));
       const income = d.income.filter((x) => x.direction_id === dir.id && inMonth(x.period_to, month));
-      const trucks = d.ourVehicles.filter((v) => v.kind === "truck").filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
+      const trucks = d.allVehicles.filter((v) => v.kind === "truck").filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
       const rows: CellValue[][] = trucks.map((v) => {
         const vi = income.filter((x) => x.vehicle_id === v.id);
         const ve = expenses.filter((e) => e.vehicle_id === v.id || (e.vehicle_id && e.vehicle_id === v.trailer_id));

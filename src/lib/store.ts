@@ -225,16 +225,43 @@ export const orgOf = (row: unknown) => (row as { org_id?: string | null }).org_i
 /** Спільні таблиці без кабінету: доступ до них визначає роль, а не org_id. */
 const NO_ORG = new Set<TableName>(["directions", "tg_sessions", "owners", "partner_users", "app_admins"]);
 
+/** Чого з кабінету партнера ми не беремо, навіть коли ведемо його фури: його склад, пошта, закриття місяця. */
+const OWN_ONLY = new Set<TableName>(["inbox", "parts", "month_closes"]);
+const WHOLE = new Set<TableName>(["vehicles", "drivers", "acts", "act_lines", "pay_templates", "tg_notices"]);
+const LINKS = ["vehicle_id", "trailer_id", "driver_id", "act_id", "document_id"];
+
+/** Запис партнера, що стосується його фури чи водія (а не загальні витрати його фірми). */
+function aboutTruck(table: TableName, row: unknown) {
+  if (OWN_ONLY.has(table)) return false;
+  if (WHOLE.has(table)) return true;
+  const r = row as Rec;
+  if (table === "change_log") return r.entity !== "month";
+  return LINKS.some((k) => r[k]);
+}
+
+/** Кабінети, які бачить кабінет org: наша фірма — ще й партнерів, чиї фури ведемо як свої. */
+export async function scopeOf(base: Store, org: string): Promise<string[]> {
+  if (org !== MAIN_ORG) return [org];
+  const owners = await base.all("owners").catch(() => []);
+  return [MAIN_ORG, ...owners.filter((o) => o.kind === "partner" && o.shared !== false).map((o) => o.id)];
+}
+
 /**
- * Сховище одного кабінету: читає лише його записи, нові записує йому ж.
+ * Сховище одного кабінету (або кількох: перший — свій, решта — фури, які ведемо): читає лише його записи, нові записує йому ж.
  * Для партнера це другий замок: перший — правила RLS у самій базі.
  */
-export function orgStore(base: Store, org: string, guard = false): Store {
+export function orgStore(base: Store, orgs: string | string[], guard = false): Store {
+  const list = Array.isArray(orgs) ? orgs : [orgs];
+  const org = list[0];
+  const inScope = (table: TableName, r: unknown) => {
+    const o = orgOf(r);
+    return o === org || (list.includes(o) && aboutTruck(table, r));
+  };
   /** Сервісний ключ (бот) обходить RLS, тому перевіряємо самі, що запис із цього кабінету. */
   const check = async (table: TableName, id: string) => {
     if (!guard || NO_ORG.has(table)) return;
     const row = (await base.all(table)).find((r) => (r as { id?: string }).id === id);
-    if (row && orgOf(row) !== org) throw new Error(`${table}: чужий запис`);
+    if (row && !inScope(table, row)) throw new Error(`${table}: чужий запис`);
   };
   return {
     ...base,
@@ -248,7 +275,7 @@ export function orgStore(base: Store, org: string, guard = false): Store {
     },
     async all(table) {
       const rows = await base.all(table);
-      return NO_ORG.has(table) ? rows : rows.filter((r) => orgOf(r) === org);
+      return NO_ORG.has(table) ? rows : rows.filter((r) => inScope(table, r));
     },
     insert(table, row) {
       if (NO_ORG.has(table) || org === MAIN_ORG) return base.insert(table, row);
@@ -341,22 +368,22 @@ export async function baseStore(): Promise<Store> {
 
 /**
  * Сховище для поточного користувача (або демо, якщо Supabase не налаштовано).
- * Партнер і водії — лише свій кабінет. Адміну нашої фірми доступне все,
- * а коли він відкрив кабінет партнера — лише той кабінет.
+ * Партнер і водії — лише свій кабінет. Адмін нашої фірми — наша фірма й партнери,
+ * чиї фури ведемо як свої, а коли він відкрив кабінет партнера — лише той кабінет.
  */
 export async function getStore(): Promise<Store> {
   const base = await baseStore();
   const bot = botContext();
-  if (bot) return bot.actor ? orgStore(base, bot.actor.org, true) : base;
+  if (bot) return bot.actor ? orgStore(base, bot.actor.role === "admin" ? await scopeOf(base, bot.actor.org) : bot.actor.org, true) : base;
   const { getRole } = await import("./session");
   const me = await getRole();
-  return me.role === "admin" && me.main && me.org === MAIN_ORG ? base : orgStore(base, me.org);
+  return orgStore(base, me.role === "admin" ? me.scope : me.org);
 }
 
 /** Строго один кабінет, і для нашої фірми теж: зарплата, закриття місяця, склад, сповіщення. */
 export async function getOrgStore(): Promise<Store> {
   const bot = botContext();
-  if (bot) return getStore();
+  if (bot) return bot.actor ? orgStore(await baseStore(), bot.actor.org, true) : getStore();
   const { getRole } = await import("./session");
   return orgStore(await baseStore(), (await getRole()).org);
 }

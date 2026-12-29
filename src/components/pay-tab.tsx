@@ -92,14 +92,14 @@ export async function PayTab({ driverId, month }: { driverId: string; month: str
               <label className="label">Шаблон</label>
               <select name="pay_template_id" defaultValue={x.pay_template_id ?? ""} className="field">
                 <option value="">Без шаблону: лише своя ставка</option>
-                {d.payTemplates.map((t) => (
+                {d.payTemplates.filter((t) => (t.org_id ?? "main") === (x.org_id ?? "main")).map((t) => (
                   <option key={t.id} value={t.id}>{t.name}: {t.km_rate} ₴/км{t.monthly_deduction ? ` − ${t.monthly_deduction.toLocaleString("uk-UA")} ₴` : ""}{t.np_offset ? " − пошта" : ""}</option>
                 ))}
               </select>
             </div>
             <div><label className="label">Своя ставка, ₴ за км <span className="font-normal text-zinc-400">· якщо інша</span></label><input name="km_rate" inputMode="decimal" defaultValue={x.km_rate ?? ""} className="field" placeholder={terms.template ? String(terms.template.km_rate) : "напр. 7"} /></div>
             <div><label className="label">Своє відрахування, ₴/міс <span className="font-normal text-zinc-400">· якщо інше</span></label><input name="pay_deduction" inputMode="decimal" defaultValue={x.pay_deduction ?? ""} className="field" placeholder={terms.template ? String(terms.template.monthly_deduction) : "0"} /></div>
-            <div className="sm:col-span-2"><label className="label">Пошта для входу</label><input name="email" type="email" defaultValue={x.email ?? ""} className="field" placeholder="vodiy@gmail.com" /></div>
+            <div className="sm:col-span-2"><label className="label">Пошта для входу <span className="font-normal text-zinc-400">· пароль дає головний адмін: Профіль → Доступи</span></label><input name="email" type="email" defaultValue={x.email ?? ""} className="field" placeholder="vodiy@gmail.com" /></div>
             <div className="sm:col-span-2"><button className="btn">Зберегти</button></div>
           </form>
           {d.mode === "demo" && (

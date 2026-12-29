@@ -52,9 +52,19 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
               <label className="label">Як рахується зарплата</label>
               <input name="pay_note" className="field" placeholder="напр. 2,2 грн/км" />
             </div>
+            {d.owners.some((o) => o.kind === "partner" && o.shared !== false) && (
+              <div>
+                <label className="label">На чиїх фурах</label>
+                <select name="org_id" className="field" defaultValue="">
+                  <option value="">Наша фірма</option>
+                  {d.owners.filter((o) => o.kind === "partner" && o.shared !== false).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
             <div className="sm:col-span-2"><button className="btn">Додати</button></div>
           </form>
         </Disclosure>
+        {d.me.role === "admin" && d.me.head && <p className="mt-2 text-xs text-zinc-500">Щоб водій входив у свій кабінет, дайте йому пошту й пароль: <Link href="/profile#access" className="underline">Профіль → Доступи</Link></p>}
       </div>
 
       {groups.length === 0 && <Empty>Нічого не знайдено</Empty>}

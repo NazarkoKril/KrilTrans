@@ -16,7 +16,7 @@ import { DEFAULT_REQUIRED, isLow, lowStockText } from "./parts";
 import { applyNote, parseUploadNote, PROBLEM_SCOPE, unitsOfDriver } from "./problems";
 import { notifyAdmins, tgEscape } from "./telegram";
 import { getRole, requireAdmin, requireDriver, requireUser, saveDirection, setPreviewDriver } from "./session";
-import { createSupabaseServerClient, getOrgStore, getStore, orgOf, supabaseConfigured } from "./store";
+import { baseStore, createSupabaseServerClient, orgStore, getOrgStore, getStore, orgOf, supabaseConfigured } from "./store";
 import type {
   ChangeLog,
   Coupling,
@@ -195,7 +195,9 @@ export async function createVehicle(form: FormData) {
   }));
   const photo = await savePhoto(form, v.id);
   if (photo) await store.update("vehicles", v.id, { photo_path: photo });
-  done(`/fleet/${v.id}`);
+  // Фура партнера, яку ми в себе не показуємо, видна лише в профілі та в його кабінеті.
+  const visible = !owner || (await store.all("vehicles")).some((x) => x.id === v.id);
+  done(visible ? `/fleet/${v.id}` : "/profile#owners");
 }
 
 /** Номер машини один на всю програму: без цього GPS і акти не знали б, чия вона. */
@@ -360,9 +362,11 @@ export async function createHandover(form: FormData) {
 // ---------- водії ----------
 
 export async function createDriver(form: FormData) {
-  await requireAdmin();
+  const me = await requireAdmin();
   const store = await getStore();
+  const org = str(form, "org_id");
   const d = await store.insert("drivers", {
+    ...(me.main && org && me.scope.includes(org) ? { org_id: org } : {}),
     full_name: req(form, "full_name"),
     phone: str(form, "phone"),
     telegram_chat_id: str(form, "telegram_chat_id"),
@@ -1260,17 +1264,25 @@ export async function assignPayTemplates(form: FormData) {
 /** Закрити місяць: нарахувати км, зафіксувати розрахункові листи і цифри місяця. */
 export async function closeMonth(form: FormData) {
   const admin = await requireAdmin();
-  const store = await getOrgStore();
   const month = req(form, "month");
   if (!/^\d{4}-\d{2}$/.test(month)) fail("Невірний місяць");
-  if ((await closedMonths()).includes(month)) return done(`/payroll?month=${month}#close`);
+  const all = await getStore();
+  const waiting = [...(await all.all("driver_ledger")).filter((e) => e.status === "pending" && monthOf(e.on_date) <= month), ...(await all.all("km_reports")).filter((r) => r.status === "pending" && r.month <= month)];
+  if (waiting.length && form.get("force") !== "yes")
+    fail(`Спершу вирішіть ${waiting.length} записів водіїв, що чекають на погодження`);
+  // Разом зі своїм місяцем закриваємо й кабінети партнерів, чиї фури ведемо.
+  const base = await baseStore();
+  for (const org of admin.scope) await closeCabinet(orgStore(base, org), org, month, admin.email);
+  await log("month", month, "close", null, `місяць ${month} закрито`);
+  done(`/payroll?month=${month}#close`);
+}
+
+async function closeCabinet(store: Awaited<ReturnType<typeof getStore>>, org: string, month: string, by: string | null) {
+  if ((await store.all("month_closes")).some((m) => m.month === month)) return;
   const [drivers, ledger, acts, actLines, allVehicles, handovers, expenses, income, kmRates, kmReports, templates] = await Promise.all([
     store.all("drivers"), store.all("driver_ledger"), store.all("acts"), store.all("act_lines"), store.all("vehicles"),
-    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"), store.all("km_reports"), payTemplates(store, admin.org),
+    store.all("handovers"), store.all("expenses"), store.all("income"), store.all("km_rates"), store.all("km_reports"), payTemplates(store, org),
   ]);
-  const pending = [...ledger.filter((e) => e.status === "pending" && monthOf(e.on_date) <= month), ...kmReports.filter((r) => r.status === "pending" && r.month <= month)];
-  if (pending.length && form.get("force") !== "yes")
-    fail(`Спершу вирішіть ${pending.length} записів водіїв, що чекають на погодження`);
   const lastDay = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
   const now = new Date().toISOString();
   let payroll = 0;
@@ -1280,11 +1292,11 @@ export async function closeMonth(form: FormData) {
     const alreadyKm = ledger.some((e) => e.driver_id === driver.id && e.kind === "km_pay" && monthOf(e.on_date) === month);
     if (!alreadyKm) {
       const kmLine = p.lines.find((l) => l.kind === "km_pay" && l.date === lastDay);
-      if (p.km_pay) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "km_pay", amount: p.km_pay, description: kmLine?.description ?? `${p.km.toLocaleString("uk-UA")} км × ${p.km_rate} ₴`, source: "auto" }, admin.email));
-      if (p.deduction) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "deduction", amount: -p.deduction, description: FIXED_TEXT, source: "auto" }, admin.email));
-      if (p.np_paid) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "deduction", amount: -p.np_paid, description: NP_PAID_TEXT, source: "auto" }, admin.email));
+      if (p.km_pay) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "km_pay", amount: p.km_pay, description: kmLine?.description ?? `${p.km.toLocaleString("uk-UA")} км × ${p.km_rate} ₴`, source: "auto" }, by));
+      if (p.deduction) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "deduction", amount: -p.deduction, description: FIXED_TEXT, source: "auto" }, by));
+      if (p.np_paid) await store.insert("driver_ledger", ledgerRow({ driver_id: driver.id, on_date: lastDay, kind: "deduction", amount: -p.np_paid, description: NP_PAID_TEXT, source: "auto" }, by));
     }
-    await store.insert("payslips", { driver_id: driver.id, month, currency: "UAH", km: p.km, km_rate: p.km_rate, km_pay: p.km_pay, opening: p.opening, plus: p.plus, minus: p.minus, closing: p.closing, lines: p.lines, closed_at: now, closed_by: admin.email });
+    await store.insert("payslips", { driver_id: driver.id, month, currency: "UAH", km: p.km, km_rate: p.km_rate, km_pay: p.km_pay, opening: p.opening, plus: p.plus, minus: p.minus, closing: p.closing, lines: p.lines, closed_at: now, closed_by: by });
     payroll += p.net_pay;
   }
   const { revenueFor, inMonth, expenseTotal } = await import("./domain");
@@ -1292,7 +1304,7 @@ export async function closeMonth(form: FormData) {
   await store.insert("month_closes", {
     month,
     closed_at: now,
-    closed_by: admin.email,
+    closed_by: by,
     summary: {
       revenue: revenueFor(income.filter((x) => inMonth(x.period_to, month) && x.direction_id === "np"), kmRates),
       expenses: expenseTotal(mExp),
@@ -1301,21 +1313,23 @@ export async function closeMonth(form: FormData) {
       payroll: Math.round(payroll * 100) / 100,
     },
   });
-  await log("month", month, "close", null, `місяць ${month} закрито`);
-  done(`/payroll?month=${month}#close`);
 }
 
 /** Відкрити місяць знову (якщо знайшли помилку). Нарахування за км і листи цього місяця прибираються. */
 export async function reopenMonth(form: FormData) {
-  await requireAdmin();
-  const store = await getOrgStore();
+  const me = await requireAdmin();
   const month = req(form, "month");
+  const base = await baseStore();
+  for (const org of me.scope) await reopenCabinet(orgStore(base, org), month);
+  await log("month", month, "close", "закрито", "відкрито знову");
+  done(`/payroll?month=${month}#close`);
+}
+
+async function reopenCabinet(store: Awaited<ReturnType<typeof getStore>>, month: string) {
   for (const m of (await store.all("month_closes")).filter((x) => x.month === month)) await store.remove("month_closes", m.id);
   for (const p of (await store.all("payslips")).filter((x) => x.month === month)) await store.remove("payslips", p.id);
   for (const e of (await store.all("driver_ledger")).filter((x) => (x.kind === "km_pay" || x.kind === "deduction") && x.source === "auto" && monthOf(x.on_date) === month))
     await store.remove("driver_ledger", e.id);
-  await log("month", month, "close", "закрито", "відкрито знову");
-  done(`/payroll?month=${month}#close`);
 }
 
 /** Демо: подивитися програму очима водія. */

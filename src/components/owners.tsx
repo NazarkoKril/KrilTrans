@@ -1,8 +1,8 @@
-import { ArrowRight, Satellite } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Satellite } from "lucide-react";
 import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui";
-import { allowGps, moveVehicle, openOrg } from "@/lib/owner-actions";
+import { allowGps, moveVehicle, openOrg, shareOwner } from "@/lib/owner-actions";
 import type { AppData } from "@/lib/data";
 import { vehicleName } from "@/lib/domain";
 import type { Owner, Vehicle } from "@/lib/types";
@@ -32,12 +32,17 @@ export function MoveFields({ owners, except }: { owners: Owner[]; except?: strin
   );
 }
 
+/** Усі машини й водії, разом із тими, що в нас не показуються. */
+export type OwnersView = Pick<AppData, "owners" | "vehicleById" | "driverById">;
+
 /** Машини одного власника: позначити й перенести іншому. */
-export function OwnerGroup({ owner, list, d }: { owner: Owner | null; list: Vehicle[]; d: AppData }) {
+export function OwnerGroup({ owner, list, d }: { owner: Owner | null; list: Vehicle[]; d: OwnersView }) {
   const trucks = list.filter((v) => v.kind === "truck");
   // Причіп під фурою того самого власника видно в рядку фури.
   const trailers = list.filter((v) => v.kind === "trailer" && !trucks.some((t) => t.trailer_id === v.id));
   const names = (v: Vehicle) => [v.current_driver_id, v.second_driver_id].map((x) => (x ? d.driverById.get(x)?.full_name : null)).filter(Boolean).join(", ");
+  const partner = owner?.kind === "partner";
+  const shown = !partner || owner.shared !== false;
   return (
     <section className={`tile p-4 sm:p-5 ${owner ? "" : "ring-2 ring-amber-300"}`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -47,8 +52,16 @@ export function OwnerGroup({ owner, list, d }: { owner: Owner | null; list: Vehi
             Фур: {trucks.length}{trailers.length ? ` · причепів окремо: ${trailers.length}` : ""}{owner?.kind === "partner" ? " · окремий кабінет" : ""}{owner?.note ? ` · ${owner.note}` : ""}
           </p>
         </div>
-        {owner?.kind === "partner" && <OpenCabinet id={owner.id} />}
+        {partner && <OpenCabinet id={owner.id} />}
       </div>
+      {partner && (
+        <form action={shareOwner} className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm ${shown ? "bg-emerald-50 text-emerald-900" : "bg-zinc-100 text-zinc-700"}`}>
+          <input type="hidden" name="id" value={owner.id} />
+          <input type="hidden" name="on" value={shown ? "0" : "1"} />
+          <span className="flex items-center gap-2">{shown ? <Eye className="size-4 shrink-0" /> : <EyeOff className="size-4 shrink-0" />}{shown ? "Показується у вас, ведете як свої" : "У вас не показується, лише в його кабінеті"}</span>
+          <PendingButton className="btn-ghost py-1 text-xs">{shown ? "Сховати в мене" : "Показувати в мене"}</PendingButton>
+        </form>
+      )}
       {list.length === 0 ? <p className="text-sm text-zinc-500">Машин ще немає. Перенесіть сюди з іншого власника або додайте нову.</p> : (
         <form action={moveVehicle}>
           <ul className="divide-y divide-zinc-100">
@@ -56,7 +69,7 @@ export function OwnerGroup({ owner, list, d }: { owner: Owner | null; list: Vehi
               <li key={v.id} className="flex items-center gap-3 py-2 text-sm">
                 <input type="checkbox" name="vehicle_id" value={v.id} aria-label={`Позначити ${vehicleName(v)}`} className={check} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/fleet/${v.id}`} className="font-medium hover:underline">{vehicleName(v)}</Link>
+                  {shown ? <Link href={`/fleet/${v.id}`} className="font-medium hover:underline">{vehicleName(v)}</Link> : <span className="font-medium">{vehicleName(v)}</span>}
                   <span className="text-zinc-500"> · {v.kind === "trailer" ? "причіп" : [v.make, v.model].filter(Boolean).join(" ")}</span>
                   <div className="truncate text-xs text-zinc-500">{[v.trailer_id ? `причіп ${vehicleName(d.vehicleById.get(v.trailer_id))}` : null, names(v) || null].filter(Boolean).join(" · ")}</div>
                 </div>
@@ -83,18 +96,6 @@ export function OpenCabinet({ id, back = "/", label = "Відкрити кабі
       <input type="hidden" name="back" value={back} />
       <PendingButton className="btn-ghost py-1.5 text-xs">{label} <ArrowRight className="size-3.5" /></PendingButton>
     </form>
-  );
-}
-
-/** Адмін нашої фірми дивиться на машину чи водія партнера: гроші — у кабінеті партнера. */
-export function PartnerMoney({ org, d, back }: { org: string | undefined; d: AppData; back: string }) {
-  if (!org || org === d.me.org) return null;
-  const o = d.owners.find((x) => x.id === org);
-  return (
-    <div className="tile flex flex-col items-start gap-3 p-5">
-      <p className="text-sm text-zinc-600">Це власність партнера: <b>{o?.name ?? "інший власник"}</b>. Його гроші й зарплата водіїв ведуться окремо, щоб не змішуватись з вашими підсумками.</p>
-      <OpenCabinet id={org} back={back} label="Відкрити в кабінеті партнера" />
-    </div>
   );
 }
 

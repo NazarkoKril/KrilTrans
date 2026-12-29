@@ -24,7 +24,7 @@ export default async function TelegramPage({ searchParams }: PageProps<"/telegra
   const demo = !supabaseConfigured();
   const code = typeof sp.code === "string" ? sp.code : null;
   const err = typeof sp.err === "string" ? sp.err : null;
-  const activeDrivers = d.ourDrivers.filter((x) => x.status !== "inactive");
+  const activeDrivers = d.drivers.filter((x) => (x.org_id ?? "main") === me.org).filter((x) => x.status !== "inactive");
   const linkedIds = new Set(links.filter((l) => l.active && l.driver_id).map((l) => l.driver_id));
   const newDriver = activeDrivers.find((x) => !linkedIds.has(x.id) && !x.checked_in_at && x.phone) ?? activeDrivers.find((x) => !linkedIds.has(x.id) && x.phone);
   const newTruck = newDriver ? d.vehicles.find((v) => v.current_driver_id === newDriver.id || v.second_driver_id === newDriver.id) : undefined;

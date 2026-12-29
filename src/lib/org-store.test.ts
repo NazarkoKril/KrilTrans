@@ -3,7 +3,7 @@ import { buildDemoData } from "./demo-data";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
-const { orgOf, orgStore, sandboxStore } = await import("./store");
+const { orgOf, orgStore, sandboxStore, scopeOf } = await import("./store");
 
 describe("кабінет партнера", () => {
   const partner = "partner-demo";
@@ -44,5 +44,26 @@ describe("кабінет партнера", () => {
     expect(his.some((v) => v.id === truck.id) && his.some((v) => v.id === truck.trailer_id)).toBe(true);
     expect((await orgStore(base, partner).all("drivers")).some((x) => x.id === truck.current_driver_id)).toBe(true);
     expect((await orgStore(base, "main").all("expenses")).filter((e) => e.vehicle_id === truck.id)).toHaveLength(spent);
+  });
+
+  it("фури партнера ведемо як свої, поки їх не сховали; склад і пошта лишаються його", async () => {
+    const base = sandboxStore();
+    await orgStore(base, partner).insert("parts", { name: "Його фільтр", qty: 1, unit: "шт" } as never);
+    await orgStore(base, partner).insert("expenses", { amount: 5, description: "його офіс", vehicle_id: null } as never);
+    const shared = await scopeOf(base, "main");
+    expect(shared).toEqual(["main", partner]);
+    const ours = orgStore(base, shared);
+    const truck = (await ours.all("vehicles")).find((v) => v.owner_id === partner && v.kind === "truck")!;
+    expect(truck).toBeTruthy();
+    const e = await ours.insert("expenses", { amount: 7, vehicle_id: truck.id } as never);
+    expect(orgOf(e)).toBe(partner);
+    expect((await ours.all("expenses")).some((x) => x.id === e.id)).toBe(true);
+    expect((await ours.all("expenses")).some((x) => x.description === "його офіс")).toBe(false);
+    expect((await ours.all("parts")).some((x) => x.name === "Його фільтр")).toBe(false);
+
+    await base.update("owners", partner, { shared: false });
+    const hidden = orgStore(base, await scopeOf(base, "main"));
+    expect((await hidden.all("vehicles")).some((v) => v.owner_id === partner)).toBe(false);
+    expect(await scopeOf(base, partner)).toEqual([partner]);
   });
 });

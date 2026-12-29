@@ -1,7 +1,7 @@
 import "server-only";
 import { formatDate, vehicleName } from "../domain";
 import { PROBLEM_SCOPE } from "../problems";
-import { getServiceStore, getStore, MAIN_ORG, orgStore, supabaseConfigured, demoView, type Store } from "../store";
+import { baseStore, getServiceStore, getStore, MAIN_ORG, orgOf, orgStore, scopeOf, supabaseConfigured, demoView, type Store } from "../store";
 import { botContext } from "./context";
 import { wheelPositions } from "../tires";
 import { editMessage, esc, send, sendPhoto, type Keyboard } from "./tg";
@@ -13,25 +13,28 @@ async function noticeOrg(): Promise<string> {
   return (await (await import("../session")).getRole()).org;
 }
 
-/**
- * Сховище для сповіщень: один кабінет. Водій у базі не бачить, хто з адмінів
- * прив'язаний до бота, тож читаємо сервісним ключем.
- */
-async function noticeStore(): Promise<Store> {
-  const org = await noticeOrg();
+/** Водій у базі не бачить, хто з адмінів прив'язаний до бота, тож читаємо сервісним ключем. */
+async function rawStore(): Promise<Store> {
   const service = !botContext() && supabaseConfigured() && process.env.SUPABASE_SERVICE_ROLE_KEY && !(await demoView());
-  return orgStore(service ? getServiceStore() : await getStore(), org);
+  return service ? getServiceStore() : baseStore();
+}
+
+/** Сховище для сповіщень: лише кабінет, у якому щось сталося (нашій фірмі — ще й фури, які ведемо). */
+async function noticeStore(): Promise<Store> {
+  const raw = await rawStore();
+  return orgStore(raw, await scopeOf(raw, await noticeOrg()));
 }
 
 /**
- * Чати адмінів одного кабінету. Старий список з налаштувань
- * (TELEGRAM_OWNER_CHAT_IDS) — лише для нашої фірми.
+ * Чати адмінів кабінету. Якщо ведемо фури партнера як свої, його сповіщення
+ * отримують і наші адміни. Старий список з налаштувань (TELEGRAM_OWNER_CHAT_IDS) — лише наш.
  */
 export async function adminChats(of?: { store: Store; org: string }): Promise<string[]> {
   const org = of?.org ?? (await noticeOrg());
-  const s = of ? orgStore(of.store, of.org) : await noticeStore();
-  const linked = (await s.all("tg_links")).filter((l) => l.role === "admin" && l.active && l.chat_id).map((l) => l.chat_id!);
-  const env = (org === MAIN_ORG ? process.env.TELEGRAM_OWNER_CHAT_IDS ?? "" : "").split(",").map((x) => x.trim()).filter(Boolean);
+  const raw = of?.store ?? (await rawStore());
+  const orgs = org === MAIN_ORG || !(await scopeOf(raw, MAIN_ORG)).includes(org) ? [org] : [org, MAIN_ORG];
+  const linked = (await raw.all("tg_links")).filter((l) => l.role === "admin" && l.active && l.chat_id && orgs.includes(orgOf(l))).map((l) => l.chat_id!);
+  const env = (orgs.includes(MAIN_ORG) ? process.env.TELEGRAM_OWNER_CHAT_IDS ?? "" : "").split(",").map((x) => x.trim()).filter(Boolean);
   return [...new Set([...linked, ...env])];
 }
 

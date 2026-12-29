@@ -22,8 +22,9 @@ function TemplateFields({ t }: { t?: PayTemplate }) {
 
 /** Шаблони зарплати: змінити ставки для всіх одразу і швидко розставити, хто на якому. */
 export function PayTemplates({ d, back }: { d: AppData; back: string }) {
-  const active = d.ourDrivers.filter((x) => x.status !== "inactive");
-  const usage = (id: string) => d.ourDrivers.filter((x) => x.pay_template_id === id);
+  const own = d.drivers.filter((x) => (x.org_id ?? "main") === d.me.org);
+  const active = own.filter((x) => x.status !== "inactive");
+  const usage = (id: string) => own.filter((x) => x.pay_template_id === id);
   const b = `${back}#templates`;
   return (
     <section id="templates" className="mb-6 scroll-mt-24">
@@ -33,7 +34,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
         {!d.payTemplatesSaved && d.mode === "supabase" && <span className="mt-1 block text-amber-700">Шаблони ще не в базі. Запустіть у Supabase файл 0010_pay_templates_stock.sql, і їх можна буде змінювати та призначати.</span>}
       </p>
       <div className="grid gap-3 lg:grid-cols-3">
-        {d.payTemplates.map((t) => {
+        {d.ownTemplates.map((t) => {
           const who = usage(t.id);
           return (
             <div key={t.id} className="tile p-4">
@@ -85,7 +86,7 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
                     </Link>
                     <select name={`t_${x.id}`} defaultValue={x.pay_template_id ?? ""} className="field w-full py-1.5 sm:w-64">
                       <option value="">Без шаблону{x.km_rate ? ` (${x.km_rate} ₴/км)` : ""}</option>
-                      {d.payTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      {d.ownTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
                   </li>
                 );
@@ -95,11 +96,11 @@ export function PayTemplates({ d, back }: { d: AppData; back: string }) {
           </form>
         </Card>
         <div className="space-y-3">
-          {d.payTemplates.length > 0 && <Card title="Один шаблон усім">
+          {d.ownTemplates.length > 0 && <Card title="Один шаблон усім">
             <form action={assignPayTemplates} className="flex flex-wrap gap-2">
               <input type="hidden" name="back" value={b} />
               <select name="all" className="field min-w-0 flex-1">
-                {d.payTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                {d.ownTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
               <button className="btn">Поставити всім</button>
             </form>

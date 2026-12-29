@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireHead, requireMain, saveOrg } from "./session";
-import { getStore, supabaseConfigured } from "./store";
+import { forgetPassword, knownPasswords, makePassword, readPassword, realLogins, savePassword, serviceClient } from "./passwords";
+import { baseStore, getStore } from "./store";
 
 const str = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -23,7 +24,7 @@ async function db<T>(p: Promise<T>): Promise<T> {
     return await p;
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    if (/column|relation|does not exist|schema cache|move_vehicle\(/i.test(m)) fail("Спершу оновіть базу: Supabase → SQL Editor → вставте файл 0011_partners_owners.sql → Run");
+    if (/column|relation|does not exist|schema cache|move_vehicle\(/i.test(m)) fail("Спершу оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql → Run");
     if (/duplicate|unique/i.test(m)) fail("Така пошта вже має доступ");
     throw e;
   }
@@ -38,14 +39,21 @@ export async function saveOwner(form: FormData) {
   const note = str(form, "note");
   const all = await db(store.all("owners"));
   if (id) await store.update("owners", id, { name, note });
-  else await store.insert("owners", { name, note, kind: form.get("kind") === "partner" ? "partner" : "own", sort: Math.max(0, ...all.map((o) => o.sort)) + 1 });
+  else await db(store.insert("owners", { name, note, kind: form.get("kind") === "partner" ? "partner" : "own", ...(form.get("kind") === "partner" ? { shared: form.get("shared") === "on" } : {}), sort: Math.max(0, ...all.map((o) => o.sort)) + 1 }));
+  done("/profile#owners");
+}
+
+/** Показувати фури партнера в нашій фірмі й вести як свої, чи лише в його кабінеті. */
+export async function shareOwner(form: FormData) {
+  await requireMain();
+  await db((await getStore()).update("owners", str(form, "id") ?? fail("Немає власника"), { shared: form.get("on") === "1" }));
   done("/profile#owners");
 }
 
 /** Прибрати власника, за яким нічого не записано. */
 export async function deleteOwner(form: FormData) {
   await requireMain();
-  const store = await getStore();
+  const store = await baseStore();
   const id = str(form, "id") ?? fail("Немає власника");
   const [vehicles, drivers, expenses, users] = await Promise.all([store.all("vehicles"), store.all("drivers"), store.all("expenses"), db(store.all("partner_users"))]);
   if (vehicles.some((v) => v.owner_id === id)) fail("За цим власником ще є машини. Спершу перенесіть їх іншому.");
@@ -64,7 +72,10 @@ export async function moveVehicle(form: FormData) {
   const owner = str(form, "owner_id") ?? fail("Виберіть, кому перенести");
   for (const vehicle of ids)
     await db(store.moveVehicle({ vehicle, owner, trailer: form.get("trailer") === "on", drivers: form.get("drivers") === "on", history: form.get("history") === "on" }));
-  done(str(form, "back") ?? "/profile#owners");
+  // Якщо фуру віддали власнику, якого в себе не показуємо, її сторінки в нас уже немає.
+  const back = str(form, "back");
+  const visible = (await store.all("vehicles")).some((v) => v.id === ids[0]);
+  done(back && visible ? back : "/profile#owners");
 }
 
 /** Дозволити GPS для машини, яку партнер додав сам. */
@@ -81,51 +92,116 @@ export async function openOrg(form: FormData) {
   done(str(form, "back") ?? "/");
 }
 
-/** Дати доступ: партнеру — до його кабінету, адміну — до всього. Вхід з паролем створюється тут же. */
-export async function grantAccess(form: FormData) {
-  await requireHead();
-  const store = await getStore();
-  const email = (str(form, "email") ?? "").toLowerCase();
-  const name = str(form, "name") ?? fail("Напишіть ім'я");
-  const password = str(form, "password") ?? "";
-  const ownerId = str(form, "owner_id") ?? fail("Виберіть, до чого дати доступ");
+export type IssuedLogin = { name: string; email: string; password: string };
+
+const cleanEmail = (v: string | null) => {
+  const email = (v ?? "").toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("Перевірте пошту");
-  if (password.length < 8) fail("Пароль має бути не коротший за 8 символів");
-  const [owners, partners, admins, drivers] = await Promise.all([db(store.all("owners")), db(store.all("partner_users")), store.all("app_admins"), store.all("drivers")]);
-  const asAdmin = ownerId === "admin";
-  if (!asAdmin && !owners.some((o) => o.id === ownerId && o.kind === "partner")) fail("Партнера не знайдено");
-  if ([...partners, ...admins].some((x) => x.email.toLowerCase() === email)) fail("Ця пошта вже має доступ");
-  if (drivers.some((x) => x.email?.toLowerCase() === email)) fail("Ця пошта записана у водія. Для партнера потрібна інша.");
-  await createLogin(email, password);
-  if (asAdmin) await db(store.insert("app_admins", { email, name, is_head: false }));
-  else await db(store.insert("partner_users", { email, name, owner_id: ownerId }));
-  done("/profile?granted=1#access");
+  return email;
+};
+
+/** Хто з якою поштою входить: адміни, партнери, водії всіх кабінетів. */
+async function whoHas() {
+  const store = await baseStore();
+  const [admins, partners, drivers] = await Promise.all([store.all("app_admins"), db(store.all("partner_users")), store.all("drivers")]);
+  return { store, admins, partners, drivers };
 }
 
-/** Акаунт для входу. Якщо він лишився з минулого разу — ставимо новий пароль. */
-async function createLogin(email: string, password: string) {
-  if (!supabaseConfigured()) return;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) fail("Немає SUPABASE_SERVICE_ROLE_KEY у налаштуваннях хостингу");
-  const { createClient } = await import("@supabase/supabase-js");
-  const { auth } = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false } });
-  const { error } = await auth.admin.createUser({ email, password, email_confirm: true });
-  if (!error) return;
-  if (!/already|exists|registered/i.test(error.message)) fail(`Вхід не створено: ${error.message}`);
-  const { data } = await auth.admin.listUsers({ perPage: 1000 });
-  const user = data.users.find((u) => u.email?.toLowerCase() === email) ?? fail("Вхід з цією поштою вже є, але змінити його не вдалося");
-  const r = await auth.admin.updateUserById(user.id, { password, email_confirm: true });
-  if (r.error) fail(`Пароль не змінено: ${r.error.message}`);
+/**
+ * Дати доступ: пошта + роль. Водія чи власника, якого ще немає, створює тут же,
+ * пароль придумує програма. Повертає логін і пароль, щоб передати людині.
+ */
+export async function giveAccess(_: IssuedLogin | null, form: FormData): Promise<IssuedLogin | null> {
+  await requireHead();
+  const role = str(form, "role");
+  const email = cleanEmail(str(form, "email"));
+  const { store, admins, partners, drivers } = await whoHas();
+  const owners = await db(store.all("owners"));
+  const isPartner = (id: string | null) => owners.some((o) => o.id === id && o.kind === "partner");
+  const driver = role === "driver" ? drivers.find((x) => x.id === str(form, "driver_id")) : undefined;
+  const owner = role === "partner" ? owners.find((o) => o.id === str(form, "owner_id") && o.kind === "partner") : undefined;
+  if (!ROLES.has(role ?? "")) fail("Виберіть, хто це");
+  if ([...partners, ...admins].some((x) => x.email.toLowerCase() === email) || drivers.some((x) => x.id !== driver?.id && x.email?.toLowerCase() === email))
+    fail("Ця пошта вже має доступ. Пароль для неї — у списку «Хто має доступ».");
+  const name = driver?.full_name ?? str(form, "name") ?? owner?.name ?? fail("Напишіть ім'я");
+  const password = makePassword();
+  await db(knownPasswords()); // таблиця паролів є? Інакше вхід створили б, а пароль загубили
+  await setLogin(email, password);
+  if (role === "driver") {
+    const org = str(form, "org_id");
+    if (driver) {
+      if (driver.email && driver.email.toLowerCase() !== email) await forgetPassword(driver.email.toLowerCase());
+      await store.update("drivers", driver.id, { email });
+    } else
+      await store.insert("drivers", {
+        full_name: name, phone: str(form, "phone"), email, telegram_chat_id: null, direction_id: "np", status: "working", pay_note: null, notes: null,
+        ...(isPartner(org) ? { org_id: org! } : {}),
+      });
+  } else if (role === "partner") {
+    const o = owner ?? (await db(store.insert("owners", { name, note: null, kind: "partner", shared: form.get("shared") === "on", sort: Math.max(0, ...owners.map((x) => x.sort)) + 1 })));
+    await db(store.insert("partner_users", { email, name, owner_id: o.id }));
+  } else await db(store.insert("app_admins", { email, name, is_head: false }));
+  revalidatePath("/", "layout");
+  return { name, email, password };
+}
+const ROLES = new Set<string>(["driver", "partner", "admin"]);
+
+/** Чи може головний адмін бачити й міняти пароль цієї пошти (свій пароль сюди не входить). */
+async function managed(raw: string) {
+  const email = cleanEmail(raw);
+  const { admins, partners, drivers } = await whoHas();
+  const p = admins.find((x) => x.email.toLowerCase() === email && !x.is_head) ?? partners.find((x) => x.email.toLowerCase() === email);
+  const d = drivers.find((x) => x.email?.toLowerCase() === email);
+  if (admins.some((x) => x.is_head && x.email.toLowerCase() === email) || (!p && !d)) fail("У цієї пошти немає доступу");
+  return { email, name: p?.name ?? d?.full_name ?? email };
+}
+
+/** Нагадати пароль. */
+export async function showPassword(raw: string): Promise<IssuedLogin | null> {
+  await requireHead();
+  const who = await managed(raw);
+  const password = await readPassword(who.email);
+  return password ? { ...who, password } : null;
+}
+
+/** Новий пароль замість забутого. */
+export async function newPassword(raw: string): Promise<IssuedLogin | null> {
+  await requireHead();
+  const who = await managed(raw);
+  await db(knownPasswords());
+  const password = makePassword();
+  await setLogin(who.email, password);
+  revalidatePath("/profile");
+  return { ...who, password };
+}
+
+/** Акаунт для входу з цим паролем. Якщо він уже є — ставимо новий пароль. Пароль запам'ятовуємо зашифрованим. */
+async function setLogin(email: string, password: string) {
+  if (await realLogins()) {
+    const { auth } = serviceClient();
+    const { error } = await auth.admin.createUser({ email, password, email_confirm: true });
+    if (error) {
+      if (!/already|exists|registered/i.test(error.message)) fail(`Вхід не створено: ${error.message}`);
+      const { data } = await auth.admin.listUsers({ perPage: 1000 });
+      const user = data.users.find((u) => u.email?.toLowerCase() === email) ?? fail("Вхід з цією поштою вже є, але змінити його не вдалося");
+      const r = await auth.admin.updateUserById(user.id, { password, email_confirm: true });
+      if (r.error) fail(`Пароль не змінено: ${r.error.message}`);
+    }
+  }
+  await db(savePassword(email, password));
 }
 
 /** Забрати доступ: людина одразу перестає щось бачити. Дані лишаються. */
 export async function revokeAccess(form: FormData) {
   await requireHead();
-  const store = await getStore();
   const id = str(form, "id") ?? fail("Немає доступу");
-  if (form.get("type") === "admin") {
-    if ((await store.all("app_admins")).find((a) => a.id === id)?.is_head) fail("Головного адміна прибрати не можна");
-    await store.remove("app_admins", id);
-  } else await store.remove("partner_users", id);
+  const { store, admins, partners, drivers } = await whoHas();
+  const type = form.get("type");
+  const row = type === "admin" ? admins.find((a) => a.id === id) : type === "driver" ? drivers.find((x) => x.id === id) : partners.find((p) => p.id === id);
+  if (!row) fail("Доступ уже забрано");
+  if ("is_head" in row && row.is_head) fail("Головного адміна прибрати не можна");
+  if (type === "driver") await store.update("drivers", id, { email: null });
+  else await store.remove(type === "admin" ? "app_admins" : "partner_users", id);
+  if (row.email) await forgetPassword(row.email.toLowerCase());
   done("/profile#access");
 }

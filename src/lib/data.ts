@@ -13,40 +13,37 @@ export const loadAll = cache(async () => {
   const user = await requireUser();
   const store = await getStore();
   const me = await getRole();
-  // Адмін нашої фірми бачить машини, водіїв і документи всіх, але гроші, склад і пошту — лише нашої фірми,
-  // щоб підсумки не змішувались. Гроші партнера — у його кабінеті. Решті сховище й так віддає лише своє.
-  const ours = <T,>(rows: T[]) => (me.role === "admin" && me.main ? rows.filter((r) => orgOf(r) === me.org) : rows);
-  const money = <T extends "expenses" | "km_rates" | "income" | "acts" | "act_lines" | "inbox" | "driver_ledger" | "payslips" | "month_closes" | "km_reports" | "parts" | "trips">(t: T) => store.all(t).then(ours);
+  // Сховище вже віддає лише те, що людина має бачити: свій кабінет і партнерів, чиї фури ведемо.
   const [directions, allVehicles, drivers, documents, expenses, kmRates, income, events, handovers, changeLog, acts, actLines, inbox, ledger, payslips, monthCloses, tires, tireEvents, trips, problems, kmReports, parts, tireRequests, payTemplates, owners] =
     await Promise.all([
       store.all("directions"),
       store.all("vehicles"),
       store.all("drivers"),
       store.all("documents"),
-      money("expenses"),
-      money("km_rates"),
-      money("income"),
+      store.all("expenses"),
+      store.all("km_rates"),
+      store.all("income"),
       store.all("calendar_events"),
       store.all("handovers"),
       store.all("change_log"),
-      money("acts"),
-      money("act_lines"),
-      money("inbox"),
-      money("driver_ledger"),
-      money("payslips"),
-      money("month_closes"),
-      // Шини на машинах — усі, на складі — лише свої.
-      store.all("tires").then((rows) => rows.filter((t) => t.vehicle_id || ours([t]).length)),
+      store.all("acts"),
+      store.all("act_lines"),
+      store.all("inbox"),
+      store.all("driver_ledger"),
+      store.all("payslips"),
+      store.all("month_closes"),
+      store.all("tires"),
       store.all("tire_events"),
-      money("trips"),
+      store.all("trips"),
       store.all("problems"),
-      money("km_reports"),
-      money("parts"),
-      store.all("tire_requests").then(ours),
+      store.all("km_reports"),
+      store.all("parts"),
+      store.all("tire_requests"),
       // Таблиця з'являється після оновлення бази 0010; до того — стандартні шаблони.
-      store.all("pay_templates").then(ours).catch(() => null),
+      store.all("pay_templates").catch(() => null),
       store.all("owners").catch(() => null),
     ]);
+  const ownTemplates = withDefaults(payTemplates?.filter((t) => orgOf(t) === me.org), me.org);
   allVehicles.sort((a, b) => a.plate.localeCompare(b.plate));
   const vehicles = allVehicles.filter((v) => v.kind === "truck");
   const trailers = allVehicles.filter((v) => v.kind === "trailer");
@@ -58,10 +55,6 @@ export const loadAll = cache(async () => {
     /** Власники фур (порожньо, поки базу не оновили). Партнер бачить лише себе. */
     owners: (owners ?? []).filter((o) => me.org === "main" || o.id === me.org).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "uk")),
     ownersReady: Boolean(owners),
-    /** Водії цього кабінету: для зарплати. */
-    ourDrivers: ours(drivers),
-    /** Машини цього кабінету: для грошових підсумків. */
-    ourVehicles: ours(allVehicles),
     mode: store.mode,
     today: todayKyiv(),
     direction: await getDirection(),
@@ -81,7 +74,7 @@ export const loadAll = cache(async () => {
     /** Листи з пошти, найновіші зверху. */
     inbox: inbox.sort((a, b) => (a.received_at < b.received_at ? 1 : -1)),
     /** Події календаря; відхилені запити водіїв не показуються. */
-    events: events.filter((e) => e.status !== "rejected" && (e.status !== "pending" || ours([e]).length > 0)),
+    events: events.filter((e) => e.status !== "rejected"),
     /** Усі події разом з відхиленими запитами (для кабінету водія). */
     allEvents: events,
     /** Рахунки водіїв, новіші зверху. */
@@ -91,9 +84,11 @@ export const loadAll = cache(async () => {
     problems: problems.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     tireRequests: tireRequests.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     /** Шаблони зарплати (з бази або стандартні три). */
-    payTemplates: withDefaults(payTemplates, me.org),
+    payTemplates: [...ownTemplates, ...withDefaults(payTemplates?.filter((t) => orgOf(t) !== me.org), "")],
+    /** Лише свого кабінету: їх можна змінювати. */
+    ownTemplates,
     /** Чи є таблиця шаблонів у базі (інакше редагувати ще не можна). */
-    payTemplatesSaved: Boolean(payTemplates?.length),
+    payTemplatesSaved: Boolean(payTemplates?.some((t) => orgOf(t) === me.org)),
     parts: parts.sort((a, b) => a.name.localeCompare(b.name)),
     kmReports: kmReports.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     tires,
@@ -101,7 +96,7 @@ export const loadAll = cache(async () => {
     tireEvents: tireEvents.sort((a, b) => (a.date === b.date ? (a.created_at < b.created_at ? 1 : -1) : a.date < b.date ? 1 : -1)),
     closedMonths: monthCloses.map((m) => m.month).sort(),
     monthCloses,
-    handovers: handovers.filter((h) => h.status !== "pending" || ours([h]).length > 0).sort((a, b) => (a.handed_on < b.handed_on ? 1 : -1)),
+    handovers: handovers.sort((a, b) => (a.handed_on < b.handed_on ? 1 : -1)),
     changeLog: changeLog.sort((a, b) => (a.at < b.at ? 1 : -1)),
     /** Будь-яка одиниця: фура або причіп. */
     vehicleById: new Map(allVehicles.map((v) => [v.id, v])),

@@ -183,9 +183,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           const km = income.reduce((s, x) => s + x.km, 0);
           const fromActs = income.filter((x) => x.act_id).length;
           const estimated = income.filter((x) => x.amount == null).length;
-          const trucks = d.ourVehicles.filter((v) => v.kind === "truck").filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
+          const trucks = d.allVehicles.filter((v) => v.kind === "truck").filter((v) => v.direction_id === dir.id || expenses.some((e) => e.vehicle_id === v.id));
           const generalRate = rateOn(d.kmRates, dir.id, "", d.today);
-          const ownRates = d.ourVehicles
+          const ownRates = d.allVehicles
             .filter((v) => v.direction_id === dir.id)
             .map((v) => ({ v, r: rateOn(d.kmRates, dir.id, v.id, d.today) }))
             .filter(({ r }) => r && r.vehicle_id);

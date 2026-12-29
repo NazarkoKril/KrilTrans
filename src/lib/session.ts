@@ -50,7 +50,7 @@ const currentUser = cache(async (): Promise<{ email: string | null }> => {
  * main — адмін нашої фірми; head — головний, лише він керує доступами.
  */
 export type Role =
-  | { role: "admin"; email: string | null; name: string | null; org: string; main: boolean; head: boolean }
+  | { role: "admin"; email: string | null; name: string | null; org: string; /** Чиї записи видно: свій кабінет, а нашій фірмі — ще й партнерів, чиї фури ведемо. */ scope: string[]; main: boolean; head: boolean }
   | { role: "driver"; email: string | null; driverId: string; org: string };
 
 const AS_DRIVER_COOKIE = "kt_as_driver";
@@ -66,26 +66,26 @@ export async function getRole(): Promise<Role> {
   if (bot)
     return bot.role === "driver"
       ? { role: "driver", email: bot.email ?? bot.name, driverId: bot.driverId, org: bot.org }
-      : { role: "admin", email: bot.email ?? bot.name, name: bot.name, org: bot.org, main: bot.org === "main", head: false };
+      : { role: "admin", email: bot.email ?? bot.name, name: bot.name, org: bot.org, scope: [bot.org], main: bot.org === "main", head: false };
   return currentRole();
 }
 
 const currentRole = cache(async (): Promise<Role> => {
   const user = await requireUser();
-  const { baseStore, demoView, orgOf } = await import("./store");
+  const { baseStore, demoView, orgOf, scopeOf } = await import("./store");
   const store = await baseStore();
   const email = user.email?.toLowerCase();
   const c = await cookies();
   // Адмін нашої фірми може відкрити кабінет партнера, щоб бачити програму його очима.
   const opened = async () => {
     const want = c.get(ORG_COOKIE)?.value;
-    if (!want || want === "main") return "main";
-    return (await store.all("owners").catch(() => [])).find((o) => o.id === want && o.kind === "partner")?.id ?? "main";
+    const org = !want || want === "main" ? "main" : (await store.all("owners").catch(() => [])).find((o) => o.id === want && o.kind === "partner")?.id ?? "main";
+    return { org, scope: await scopeOf(store, org) };
   };
   if (!supabaseConfigured()) {
     const as = c.get(AS_DRIVER_COOKIE)?.value;
     const d = as ? (await store.all("drivers")).find((x) => x.id === as) : undefined;
-    return d ? { role: "driver", email: null, driverId: d.id, org: orgOf(d) } : { role: "admin", email: null, name: "Назар", org: await opened(), main: true, head: true };
+    return d ? { role: "driver", email: null, driverId: d.id, org: orgOf(d) } : { role: "admin", email: null, name: "Назар", ...(await opened()), main: true, head: true };
   }
   if (!email) redirect("/login?denied=1");
   // Ролі беремо зі справжньої бази, навіть коли увімкнено демо. Усе питаємо одночасно — один обмін з базою.
@@ -97,9 +97,9 @@ const currentRole = cache(async (): Promise<Role> => {
   ]);
   const demo = await demoView();
   const a = admins.data?.[0] as { name?: string | null; is_head?: boolean } | undefined;
-  if (a) return { role: "admin", email: user.email, name: a.name ?? null, org: await opened(), main: true, head: Boolean(a.is_head) };
+  if (a) return { role: "admin", email: user.email, name: a.name ?? null, ...(await opened()), main: true, head: Boolean(a.is_head) };
   const p = partners.data?.[0] as { name: string; owner_id: string } | undefined;
-  if (p) return { role: "admin", email: user.email, name: p.name, org: demo ? "main" : p.owner_id, main: false, head: false };
+  if (p) return { role: "admin", email: user.email, name: p.name, org: demo ? "main" : p.owner_id, scope: [demo ? "main" : p.owner_id], main: false, head: false };
   const d = drivers.data?.[0] as { id: string; org_id?: string } | undefined;
   if (d) return { role: "driver", email: user.email, driverId: d.id, org: orgOf(d) };
   redirect("/login?denied=1");

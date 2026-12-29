@@ -62,6 +62,8 @@ export interface Owner {
   kind: "own" | "partner";
   note: string | null;
   sort: number;
+  /** Партнер: чи ведемо його фури як свої. false — вони лише в його кабінеті. */
+  shared?: boolean;
 }
 
 /** Вхід партнера: пошта, з якою він бачить лише кабінет свого власника. */
@@ -366,6 +368,7 @@ export interface LedgerEntry {
  * км × ставка − фіксоване відрахування за місяць − те, що Нова пошта виплатила водію сама.
  */
 export interface PayTemplate {
+  org_id?: string;
   id: string;
   name: string;
   /** Ставка, грн за км. */

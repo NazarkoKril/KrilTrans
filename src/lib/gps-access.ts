@@ -1,18 +1,25 @@
 import "server-only";
 import { plateDigits } from "./integrations/freetrack";
 import { getRole } from "./session";
-import { getServiceStore, getStore, MAIN_ORG, orgOf, supabaseConfigured } from "./store";
+import { baseStore, getServiceStore, getStore, MAIN_ORG, orgOf, supabaseConfigured } from "./store";
 
 /**
- * Які трекери можна показати. null — усі (наша фірма). Для партнера — лише
- * цифри номерів його машин, для яких адмін дозволив GPS. Трекер знаходимо за
- * цифрами номера, тож якщо такі самі цифри має чужа машина, не показуємо.
+ * Чи можна показати трекер із такими цифрами номера. null — усі. Наша фірма бачить
+ * усі, крім фур партнерів, яких вирішили в себе не показувати. Партнер — лише свої,
+ * для яких адмін дозволив GPS. Якщо такі самі цифри має чужа машина, партнерові не показуємо.
  */
-export async function gpsDigits(): Promise<Set<string | null> | null> {
+export async function gpsFilter(): Promise<((digits: string | null) => boolean) | null> {
   const me = await getRole();
-  if (me.org === MAIN_ORG) return null;
+  const base = supabaseConfigured() ? getServiceStore() : await baseStore();
+  const everyone = (await base.all("vehicles")).filter((v) => v.kind === "truck" || me.org !== MAIN_ORG);
+  if (me.org === MAIN_ORG) {
+    const scope = me.role === "admin" ? me.scope : [me.org];
+    const hidden = new Set(everyone.filter((v) => !scope.includes(orgOf(v))).map((v) => plateDigits(v.plate)));
+    for (const v of everyone) if (scope.includes(orgOf(v))) hidden.delete(plateDigits(v.plate));
+    return hidden.size ? (d) => !hidden.has(d) : null;
+  }
   const mine = (await (await getStore()).all("vehicles")).filter((v) => v.kind === "truck" && v.gps_ok);
-  const everyone = await (supabaseConfigured() ? getServiceStore() : await getStore()).all("vehicles");
   const foreign = new Set(everyone.filter((v) => orgOf(v) !== me.org).map((v) => plateDigits(v.plate)));
-  return new Set(mine.map((v) => plateDigits(v.plate)).filter((d) => d !== null && !foreign.has(d)));
+  const ok = new Set(mine.map((v) => plateDigits(v.plate)).filter((d) => d !== null && !foreign.has(d)));
+  return (d) => ok.has(d);
 }

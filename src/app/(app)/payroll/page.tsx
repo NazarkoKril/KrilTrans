@@ -32,7 +32,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const back = `/payroll?month=${month}`;
   const data = { ledger: d.ledger, acts: d.acts, actLines: d.actLines, allVehicles: d.allVehicles, handovers: d.handovers, kmReports: d.kmReports, payTemplates: d.payTemplates };
 
-  const rows = d.ourDrivers
+  const rows = d.drivers
     .filter((x) => x.status !== "inactive" || d.ledger.some((e) => e.driver_id === x.id))
     .map((x) => {
       const slip = d.payslips.find((p) => p.driver_id === x.id && p.month === month);

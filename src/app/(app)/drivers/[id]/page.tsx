@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { PartnerMoney } from "@/components/owners";
 import { notFound } from "next/navigation";
 import { DocList } from "@/components/doc-list";
 import { DocumentForm, EventForm } from "@/components/forms";
@@ -49,8 +48,7 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
         ))}
       </nav>
 
-      {tab === "pay" && (x.org_id ?? "main") !== d.me.org && <PartnerMoney org={x.org_id} d={d} back={`${back}?tab=pay`} />}
-      {tab === "pay" && (x.org_id ?? "main") === d.me.org && <PayTab driverId={x.id} month={payMonth} />}
+      {tab === "pay" && <PayTab driverId={x.id} month={payMonth} />}
 
       {tab === "overview" && <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">

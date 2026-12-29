@@ -13,7 +13,7 @@ import { History } from "@/components/history";
 import { findDuplicates } from "@/lib/alerts";
 import { Badge, Card, DirectionDot, Disclosure, Empty } from "@/components/ui";
 import { Avatar, Crew, Plate, VehiclePhoto } from "@/components/vehicle";
-import { MoveFields, OwnerBadge, PartnerMoney } from "@/components/owners";
+import { MoveFields, OwnerBadge } from "@/components/owners";
 import { moveVehicle } from "@/lib/owner-actions";
 import { updateCrew } from "@/lib/actions";
 import { loadAll, type AppData } from "@/lib/data";
@@ -122,8 +122,11 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
   const problems = d.problems.filter((p) => problemUnits(p).includes(v.id));
   const openProblems = problems.filter((p) => p.status === "open");
 
-  const freeTrailers = d.trailers.filter((t) => !d.truckByTrailer.has(t.id) || t.id === v.trailer_id);
-  const busyTrailers = d.trailers.filter((t) => d.truckByTrailer.has(t.id) && t.id !== v.trailer_id);
+  // Екіпаж і причіп лише того самого власника, інакше кабінети змішались би.
+  const sameOrg = (r: { org_id?: string }) => (r.org_id ?? "main") === (v.org_id ?? "main");
+  const crewOptions = d.drivers.filter(sameOrg);
+  const freeTrailers = d.trailers.filter(sameOrg).filter((t) => !d.truckByTrailer.has(t.id) || t.id === v.trailer_id);
+  const busyTrailers = d.trailers.filter(sameOrg).filter((t) => d.truckByTrailer.has(t.id) && t.id !== v.trailer_id);
 
   return (
     <>
@@ -249,14 +252,14 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
                     <label className="label">Водій 1</label>
                     <select name="current_driver_id" defaultValue={v.current_driver_id ?? ""} className="field">
                       <option value="">— немає —</option>
-                      {d.drivers.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+                      {crewOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="label">Водій 2 (якщо екіпаж із двох)</label>
                     <select name="second_driver_id" defaultValue={v.second_driver_id ?? ""} className="field">
                       <option value="">— немає —</option>
-                      {d.drivers.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+                      {crewOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
                     </select>
                   </div>
                   <div>
@@ -372,7 +375,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
           </div>
           <Card title="Нова передача">
             <p className="mb-3 text-xs text-zinc-500">Записує новий екіпаж і пробіг у фуру, а фото й відео пошкоджень зберігаються тут.</p>
-            <HandoverForm vehicle={v} drivers={d.drivers} />
+            <HandoverForm vehicle={v} drivers={d.drivers.filter((x) => (x.org_id ?? "main") === (v.org_id ?? "main"))} />
           </Card>
         </div>
       )}
@@ -426,7 +429,6 @@ function HandoverSummary({ h, d }: { h: AppData["handovers"][number]; d: AppData
 }
 
 function MoneyTab({ v, d, month, currency, back }: { v: Vehicle; d: AppData; month: string; currency: string; back: string }) {
-  if (v.org_id && v.org_id !== d.me.org) return <PartnerMoney org={v.org_id} d={d} back={back} />;
   const income = d.income.filter((x) => x.vehicle_id === v.id).sort((a, b) => (a.period_to < b.period_to ? 1 : -1));
   const expenses = d.expenses.filter((e) => e.vehicle_id === v.id).sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1));
   const mIncome = income.filter((x) => inMonth(x.period_to, month));
