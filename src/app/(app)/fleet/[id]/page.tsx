@@ -4,6 +4,7 @@ import { trailerOptions, trailerOut } from "@/lib/trailers";
 import { SlidePill } from "@/components/slide-pill";
 import { PendingButton } from "@/components/pending-button";
 import { ViewTransition } from "react";
+import { BookOpen } from "lucide-react";
 import { ActItem } from "@/components/acts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -164,6 +165,7 @@ export default async function VehiclePage({ params, searchParams }: PageProps<"/
             <p className="text-sm text-zinc-500">
               {v.make} {v.model} {v.power_hp && `· ${v.power_hp} к.с.`} {v.year && `· ${v.year}`}
             </p>
+            <Link href={`/print/book/${v.id}`} className="btn-ghost mt-3"><BookOpen className="size-4" /> Технічна книжка</Link>
 
             {isTruck ? (
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -520,7 +522,7 @@ function RepairsCard({ v, d, q }: { v: Vehicle; d: AppData; q: string }) {
   const sorted = [...groups.values()].sort((a, b) => (a[0].spent_on < b[0].spent_on ? 1 : -1));
   const total = list.reduce((s, e) => s + Number(e.amount), 0);
   return (
-    <Card title={`Ремонти і запчастини: ${formatMoney(total, "UAH")}`}>
+    <Card title={`Ремонти і запчастини: ${formatMoney(total, "UAH")}`} action={<Link href={`/print/book/${v.id}`} className="text-xs text-zinc-500 underline">технічна книжка</Link>}>
       <form className="mb-3 flex gap-2">
         <input name="rq" defaultValue={q} placeholder="Пошук: колодки, наряд 1234, СТО…" className="field py-1.5 text-sm" />
         <PendingButton className="btn-ghost py-1.5 text-sm">Знайти</PendingButton>

@@ -1,6 +1,8 @@
 /* Темна тема: шкали кольорів перевертаються (50↔950, 100↔900 …),
    тож усі компоненти автоматично мають правильний контраст.
    Згенеровано з tailwindcss/theme.css. */
+/* Лише на екрані: на папері й у PDF кольори завжди світлі. */
+@media screen {
 html.dark {
   color-scheme: dark;
   --color-zinc-50: oklch(14.1% 0.005 285.823);
@@ -127,7 +129,8 @@ html.dark {
   --color-white: oklch(21% 0.006 285.885);
   --color-black: #fff;
 }
-@media (prefers-color-scheme: dark) {
+}
+@media screen and (prefers-color-scheme: dark) {
   html.theme-system {
     color-scheme: dark;
   --color-zinc-50: oklch(14.1% 0.005 285.823);
