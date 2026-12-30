@@ -64,11 +64,35 @@ export function PasswordButtons({ email, known }: { email: string; known: boolea
         >
           <KeyRound className="size-3.5" /> {known ? "Новий пароль" : "Зробити пароль"}
         </button>
-        {!known && !login && <span className="text-xs text-zinc-400">старий пароль програмі невідомий</span>}
+        
       </div>
+      {!known && !login && <p className="mt-1.5 text-xs text-zinc-500">Старий пароль програма не знає, тому показати його не може. Зробіть новий, і далі його завжди буде видно тут.</p>}
       {note && <p className="mt-1 text-xs text-rose-700">{note}</p>}
       {login && <div className="mt-2"><LoginCard login={login} /></div>}
     </div>
+  );
+}
+
+/** Вхід водія на його сторінці: нагадати пароль, зробити новий або вперше дати доступ. */
+export function DriverLogin({ id, email, known }: { id: string; email: string | null; known: boolean }) {
+  const [state, action] = useActionState(giveAccess, null);
+  if (state && state.email === email?.toLowerCase()) return <LoginCard login={state} />;
+  if (email)
+    return (
+      <>
+        <p className="text-xs text-zinc-500">Логін</p>
+        <p className="text-sm font-medium break-all select-all">{email}</p>
+        <PasswordButtons email={email.toLowerCase()} known={known} />
+      </>
+    );
+  return (
+    <form action={action} className="space-y-2">
+      <p className="text-sm text-zinc-500">Водій ще не має входу. Впишіть його пошту, а пароль придумає програма.</p>
+      <input type="hidden" name="role" value="driver" />
+      <input type="hidden" name="driver_id" value={id} />
+      <input name="email" type="email" required autoComplete="off" aria-label="Пошта водія" className="field" placeholder="name@gmail.com" />
+      <PendingButton className="btn"><UserPlus className="size-4" /> Створити вхід і пароль</PendingButton>
+    </form>
   );
 }
 

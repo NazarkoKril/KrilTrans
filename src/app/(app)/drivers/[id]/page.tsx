@@ -9,7 +9,9 @@ import { DocumentForm, EventForm } from "@/components/forms";
 import { Badge, Card, DirectionDot, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { PayTab } from "@/components/pay-tab";
 import { updateDriverStatus } from "@/lib/actions";
+import { DriverLogin } from "@/components/access";
 import { loadAll } from "@/lib/data";
+import { knownPasswords } from "@/lib/passwords";
 import { History } from "@/components/history";
 import { formatDate, personOf } from "@/lib/domain";
 import { DRIVER_STATUS, EVENT_KIND } from "@/lib/labels";
@@ -31,6 +33,10 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
   const events = d.events.filter((e) => e.driver_id === x.id).sort((a, b) => (a.starts_on < b.starts_on ? 1 : -1));
   const tab = sp.tab === "pay" ? "pay" : "overview";
   const payMonth = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : month;
+
+  // Логін і пароль бачить лише головний адмін; сам пароль приходить окремо, після натискання.
+  const issues = d.me.role === "admin" && d.me.head && d.me.org === "main" && !x.linked_driver_id && tab === "overview";
+  const known = issues ? await knownPasswords().catch(() => null) : null;
 
   return (
     <>
@@ -124,6 +130,14 @@ export default async function DriverPage({ params, searchParams }: PageProps<"/d
               )}
             </p>
           </Card>
+
+          {issues && (
+            <Card title="Вхід у програму">
+              {known
+                ? <DriverLogin key={x.id} id={x.id} email={x.email ?? null} known={known.has(x.email?.toLowerCase() ?? "")} />
+                : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Щоб бачити й видавати паролі, один раз оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql → Run.</p>}
+            </Card>
+          )}
         </div>
       </div>}
     </>

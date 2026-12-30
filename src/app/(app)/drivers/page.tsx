@@ -65,7 +65,7 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
             <div className="sm:col-span-2"><PendingButton className="btn">Додати</PendingButton></div>
           </form>
         </Disclosure>
-        {d.me.role === "admin" && d.me.head && <p className="mt-2 text-xs text-zinc-500">Щоб водій входив у свій кабінет, дайте йому пошту й пароль: <Link href="/profile#access" className="underline">Профіль → Доступи</Link></p>}
+        {d.me.role === "admin" && d.me.head && <p className="mt-2 text-xs text-zinc-500">Забув пароль або ще не має входу? Відкрийте водія: логін і пароль у картці «Вхід у програму».</p>}
       </div>
 
       {groups.length === 0 && <Empty>Нічого не знайдено</Empty>}

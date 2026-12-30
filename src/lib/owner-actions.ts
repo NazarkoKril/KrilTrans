@@ -196,7 +196,7 @@ export async function newPassword(raw: string): Promise<IssuedLogin | null> {
   await db(knownPasswords());
   const password = makePassword();
   await setLogin(who.email, password);
-  revalidatePath("/profile");
+  revalidatePath("/", "layout");
   return { ...who, password };
 }
 
