@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireHead, requireMain, saveOrg } from "./session";
-import { forgetPassword, knownPasswords, makePassword, readPassword, realLogins, savePassword, serviceClient } from "./passwords";
+import { forgetPassword, knownPasswords, makePassword, readPassword, readPasswords, realLogins, savePassword, serviceClient } from "./passwords";
 import { baseStore, getStore } from "./store";
 
 const str = (f: FormData, k: string) => {
@@ -187,6 +187,14 @@ export async function showPassword(raw: string): Promise<IssuedLogin | null> {
   const who = await managed(raw);
   const password = await readPassword(who.email);
   return password ? { ...who, password } : null;
+}
+
+/** Паролі всіх, хто має доступ, для списку «Логіни й паролі» у профілі. Свій пароль головного адміна сюди не входить. */
+export async function allPasswords(): Promise<Record<string, string>> {
+  await requireHead();
+  const [{ admins, partners, drivers }, saved] = await Promise.all([whoHas(), db(readPasswords())]);
+  const people = [...admins.filter((a) => !a.is_head), ...partners, ...drivers].flatMap((x) => (x.email ? [x.email.toLowerCase()] : []));
+  return Object.fromEntries(people.flatMap((e) => (saved.get(e) ? [[e, saved.get(e)!]] : [])));
 }
 
 /** Новий пароль замість забутого. */

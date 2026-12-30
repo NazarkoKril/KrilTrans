@@ -1,5 +1,6 @@
 import { PendingButton } from "@/components/pending-button";
 import Link from "next/link";
+import { KeyRound } from "lucide-react";
 import { Badge, DirectionDot, Disclosure, Empty, PageHeader } from "@/components/ui";
 import { createDriver } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
@@ -24,7 +25,8 @@ export default async function DriversPage({ searchParams }: PageProps<"/drivers"
 
   return (
     <>
-      <PageHeader title="Водії" subtitle={`${drivers.length} водіїв`} />
+      <PageHeader title="Водії" subtitle={`${drivers.length} водіїв`}
+        action={d.me.role === "admin" && d.me.head && d.me.org === "main" && <Link href="/profile#access" className="btn"><KeyRound className="size-4" /> Логіни й паролі</Link>} />
       <div className="mb-4 flex flex-wrap items-start gap-2">
         <form className="flex gap-2">
           <input name="q" defaultValue={q} placeholder="Пошук: прізвище, телефон…" className="field max-w-xs" />

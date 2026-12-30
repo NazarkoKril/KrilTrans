@@ -5,12 +5,13 @@ import { PendingButton } from "@/components/pending-button";
 import { Badge, Card, Disclosure, PageHeader } from "@/components/ui";
 import { logout } from "@/lib/actions";
 import { loadAll } from "@/lib/data";
-import { deleteOwner, revokeAccess, saveOwner } from "@/lib/owner-actions";
+import { deleteOwner, saveOwner } from "@/lib/owner-actions";
 import { requireAdmin } from "@/lib/session";
 import { knownPasswords } from "@/lib/passwords";
 import { baseStore } from "@/lib/store";
 import { ShareFields } from "@/components/share-fields";
-import { AccessForm, PasswordButtons } from "@/components/access";
+import { AccessForm } from "@/components/access";
+import { LoginsTable } from "@/components/logins";
 
 /** Профіль: хто увійшов, чиї фури і (лише для головного адміна) доступи. */
 export default async function ProfilePage() {
@@ -55,6 +56,43 @@ export default async function ProfilePage() {
 
       {home && d.ownersReady && (
         <>
+          <section id="access" className="mb-8 scroll-mt-36">
+            <h2 className="mb-1 text-lg font-semibold">{me.head ? "Логіни й паролі" : "Доступи"}</h2>
+            <p className="mb-3 text-sm text-zinc-500">{me.head ? "Логіни й паролі бачите лише ви. Щоб дати новий доступ, візьміть у людини пошту й виберіть роль, а пароль зробить програма." : "Доступи додає і забирає головний адмін."}</p>
+            <div className="space-y-3">
+              {me.head && known ? (
+                <LoginsTable rows={people.map((p) => ({ ...p, email: p.email.toLowerCase(), known: known.has(p.email.toLowerCase()) }))} />
+              ) : (
+                <Card title="Хто має доступ">
+                  <ul className="divide-y divide-zinc-100 text-sm">
+                    {people.map((p) => (
+                      <li key={p.type + p.id} className="flex items-start gap-3 py-2.5">
+                        {p.type === "driver" ? <Truck className="mt-0.5 size-4 shrink-0 text-zinc-500" /> : p.type === "admin" ? <ShieldCheck className="size-4 shrink-0 text-emerald-600" /> : <UserRound className="size-4 shrink-0 text-sky-600" />}
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">{p.name}</div>
+                          <div className="text-xs break-words text-zinc-500">{p.email} · {p.what}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+              {me.head && (known ? (
+                <Disclosure label="＋ Дати новий доступ">
+                  <AccessForm drivers={drivers.filter((x) => !x.email && !x.linked_driver_id && x.status !== "inactive").map((x) => ({ id: x.id, name: x.full_name }))} partners={cabinets.map((o) => ({ id: o.id, name: o.name }))} />
+                </Disclosure>
+              ) : (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Щоб бачити й видавати паролі, один раз оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql і 0013_owner_options_guest_driver.sql → Run.</p>
+              ))}
+              {cabinets.length > 0 && (
+                <Card>
+                  <p className="mb-2 text-xs text-zinc-500">Подивитися програму очима партнера:</p>
+                  <div className="flex flex-wrap gap-2">{cabinets.map((o) => <OpenCabinet key={o.id} id={o.id} label={o.name} />)}</div>
+                </Card>
+              )}
+            </div>
+          </section>
+
           <section id="owners" className="mb-8 scroll-mt-24">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -99,46 +137,6 @@ export default async function ProfilePage() {
             </div>
           </section>
 
-          <section id="access" className="scroll-mt-24">
-            <h2 className="mb-1 text-lg font-semibold">Доступи</h2>
-            <p className="mb-3 text-sm text-zinc-500">{me.head ? "Людина дає вам пошту, ви вибираєте роль, програма робить пароль. Логіни й паролі бачите лише ви." : "Доступи додає і забирає головний адмін."}</p>
-            <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-              <Card title="Хто має доступ">
-                <ul className="divide-y divide-zinc-100 text-sm">
-                  {people.map((p) => (
-                    <li key={p.type + p.id} className="flex items-start gap-3 py-2.5">
-                      {p.type === "driver" ? <Truck className="mt-0.5 size-4 shrink-0 text-zinc-500" /> : p.type === "admin" ? <ShieldCheck className="size-4 shrink-0 text-emerald-600" /> : <UserRound className="size-4 shrink-0 text-sky-600" />}
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{p.name}</div>
-                        <div className="text-xs break-words text-zinc-500">{p.email} · {p.what}</div>
-                        {me.head && !p.head && known && <PasswordButtons email={p.email.toLowerCase()} known={known.has(p.email.toLowerCase())} />}
-                      </div>
-                      {me.head && !p.head && (
-                        <form action={revokeAccess}>
-                          <input type="hidden" name="id" value={p.id} />
-                          <input type="hidden" name="type" value={p.type} />
-                          <PendingButton className="btn-ghost py-1 text-xs text-rose-700" confirm={`Забрати доступ у «${p.name}»? Дані лишаться.`}>Забрати</PendingButton>
-                        </form>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {cabinets.length > 0 && (
-                  <div className="mt-4 border-t border-zinc-100 pt-3">
-                    <p className="mb-2 text-xs text-zinc-500">Подивитися програму очима партнера:</p>
-                    <div className="flex flex-wrap gap-2">{cabinets.map((o) => <OpenCabinet key={o.id} id={o.id} label={o.name} />)}</div>
-                  </div>
-                )}
-              </Card>
-              {me.head && (
-                <Card title="Дати доступ">
-                  {known
-                    ? <AccessForm drivers={drivers.filter((x) => !x.email && !x.linked_driver_id && x.status !== "inactive").map((x) => ({ id: x.id, name: x.full_name }))} partners={cabinets.map((o) => ({ id: o.id, name: o.name }))} />
-                    : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Щоб видавати паролі, один раз оновіть базу: Supabase → SQL Editor → вставте файл 0012_shared_owners_logins.sql і 0013_owner_options_guest_driver.sql → Run.</p>}
-                </Card>
-              )}
-            </div>
-          </section>
         </>
       )}
 

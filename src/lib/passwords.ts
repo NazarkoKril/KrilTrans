@@ -70,3 +70,12 @@ export async function forgetPassword(email: string) {
   if (!(await realLogins())) return void demo.delete(email);
   await serviceClient().from("access_logins").delete().eq("email", email);
 }
+
+/** Усі збережені паролі: пошта → пароль (null, якщо не розшифрувався). */
+export async function readPasswords(): Promise<Map<string, string | null>> {
+  if (!(await realLogins())) return new Map(demo);
+  const { data, error } = await serviceClient().from("access_logins").select("email, secret");
+  if (error) throw new Error(`access_logins: ${error.message}`);
+  const k = key();
+  return new Map(data.map((r) => [r.email as string, unseal(r.secret as string, k)]));
+}
